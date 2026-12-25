@@ -29,9 +29,13 @@ Common cases and what each means:
 | `no net is assigned to this class` | A `.kicad_dru` rule mapped onto a class no net belongs to | Assign the nets with `class "NAME"`, or keep the rule in KiCad |
 | `the component is on the board but not in the schematic` | The board is ahead of the drawing | Review the imported part; it is still on the board |
 | `the board declares no stackup` | The exporter's default thickness applies | Declare a `stackup` in the source if the real stack matters |
+| `reference … is not a name Synth can write` | The part is on the board under the nearest name the source can hold: `REF**` is `REF`, `LED 1` is `LED_1`, `2R1` is `_2R1` | Nothing to do, or give the part a reference of its own in KiCad |
+| `reference … is on the board more than once` | Each later footprint with that reference is imported under the next free name, such as `H1_2` | Give each footprint its own reference in KiCad |
+| `the footprint has no reference` | The part is imported as `REF`, KiCad's placeholder | Give the footprint a reference in KiCad |
 | `the footprint is marked do-not-populate` | Synth has no DNP attribute, so the part is imported as populated | Remove it from the BOM yourself, or leave it unplaced in KiCad |
 | `the board has no Edge.Cuts` | No outline was imported; the export is auto-sized | Add a closed outline on Edge.Cuts |
 | `Edge.Cuts chain(s) did not close` | No outline was imported; the export is auto-sized | Close the gap, or accept that only closed loops bound the board |
+| `Edge.Cuts chain(s) did not close and were left out` | A closed boundary holds every part, so it is the outline; the open chains beside it are not on the exported board | Remove the stray lines from Edge.Cuts, or close them if they are meant as cutouts |
 | `the board outline is not a rectangle at the origin` | Only a rectangle at the origin can be an `outline` statement; the polygon is in the placement sidecar | Nothing to do: a normal export reproduces the sidecar polygon |
 | `clearance` is scoped by a condition Synth cannot express | Only `A.NetClass == 'NAME'` rules map onto a net class | Keep the rule in `.kicad_dru`, or apply it per class |
 | `Synth stackups cover 2, 4 or 6 copper layers` | The board's layer count is outside the stackup rule | Keep the stackup in KiCad; Synth routes with its default |

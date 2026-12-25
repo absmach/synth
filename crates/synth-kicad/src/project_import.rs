@@ -218,7 +218,7 @@ pub fn import_kicad_project(
             file: request.board.display().to_string(),
             detail: e.to_string(),
         })?;
-    let board = PcbBoard::parse(&text).map_err(|e| ProjectImportError::NotABoard {
+    let mut board = PcbBoard::parse(&text).map_err(|e| ProjectImportError::NotABoard {
         file: request.board.display().to_string(),
         detail: e.to_string(),
     })?;
@@ -254,6 +254,7 @@ pub fn import_kicad_project(
         });
     }
     report.layers = u32::try_from(layers).unwrap_or(u32::MAX);
+    name_footprints(&mut board, &mut report);
 
     refuse_occupied(request.out_dir)?;
     std::fs::create_dir_all(request.out_dir).map_err(|e| ProjectImportError::Write {
@@ -436,42 +437,15 @@ fn match_parts<'a>(
         power_nets: BTreeSet::new(),
         no_connects: Vec::new(),
     };
-    let mut seen_refdes: BTreeSet<String> = BTreeSet::new();
-    let mut copied_footprints: BTreeMap<String, String> = BTreeMap::new();
+    // Footprint id to each distinct set of pads the board has under it, with
+    // the copy written for that set.
+    let mut copied_footprints: BTreeMap<String, Vec<(Vec<String>, String)>> = BTreeMap::new();
     let mut copy_differs: BTreeMap<String, bool> = BTreeMap::new();
     let mut generated: Vec<Generated> = Vec::new();
 
     for footprint in &board.footprints {
+        // `name_footprints` gave every footprint a name the source can write.
         let refdes = footprint.reference.trim().to_string();
-        if refdes.is_empty() {
-            report.warn(
-                "W-SYNTH-KICAD-103",
-                "footprint",
-                &footprint.lib_id,
-                "footprint has no Reference property; it was not imported",
-            );
-            continue;
-        }
-        if !is_identifier(&refdes) {
-            report.warn(
-                "W-SYNTH-KICAD-103",
-                "footprint",
-                &refdes,
-                format!(
-                    "reference `{refdes}` is not a valid Synth identifier; it was not imported"
-                ),
-            );
-            continue;
-        }
-        if !seen_refdes.insert(refdes.clone()) {
-            report.warn(
-                "W-SYNTH-KICAD-103",
-                "footprint",
-                &refdes,
-                "duplicate reference designator; only the first footprint was imported",
-            );
-            continue;
-        }
         if footprint.dnp {
             report.warn(
                 "W-SYNTH-KICAD-103",
@@ -482,11 +456,19 @@ fn match_parts<'a>(
         }
 
         // Decided once per footprint id, on its first instance, like the copy.
+        // A part turned past a quarter turn needs a copy of its own to
+        // carry the rest of the turn, which a registry part cannot.
+        let odd_turn = split_turn(footprint).1.abs() > 1e-6;
         let match_result = find_part(footprint, registry).filter(|(_, how)| {
-            !(matches!(*how, "footprint" | "footprint_value")
+            let other_pads = matches!(*how, "footprint" | "footprint_value")
                 && *copy_differs
                     .entry(footprint.lib_id.clone())
-                    .or_insert_with(|| board_copy_differs(footprint, generated_dir)))
+                    .or_insert_with(|| board_copy_differs(footprint, generated_dir));
+            // A match by footprint name stands for the library's pads. When
+            // the board's are others, the board's own copy is the part.
+            let library_pads = matches!(*how, "footprint" | "footprint_value")
+                && library_has_other_pads(footprint);
+            !odd_turn && !other_pads && !library_pads
         });
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
             (
@@ -497,15 +479,21 @@ fn match_parts<'a>(
             )
         } else {
             let pins = footprint_pins(footprint, report);
-            // Every instance of one footprint id shares the first instance's
-            // copy, as KiCad's own library would: instances differ only in
-            // their reference text and how their turn is written.
-            let footprint_id = if let Some(copied) = copied_footprints.get(&footprint.lib_id) {
-                copied.clone()
+            // Instances of one footprint id share a copy while their pads
+            // are the same, as KiCad's own library would have it. A board
+            // edited by hand can carry two different footprints under one
+            // id (a pad made larger on one instance, a hole moved); each gets
+            // a copy of its own, or one instance would take the other's pads.
+            let pads = pad_signature(footprint);
+            let known = copied_footprints
+                .entry(footprint.lib_id.clone())
+                .or_default();
+            let footprint_id = if let Some((_, id)) = known.iter().find(|(set, _)| *set == pads) {
+                id.clone()
             } else {
-                let copied = copy_board_footprint(footprint, generated_dir, report);
-                copied_footprints.insert(footprint.lib_id.clone(), copied.clone());
-                copied
+                let id = copy_board_footprint(footprint, generated_dir, report);
+                known.push((pads, id.clone()));
+                id
             };
             let kind = infer_kind(&refdes, &footprint_id, pins.len());
             let (id, written) = generated_id(
@@ -741,10 +729,18 @@ fn copy_board_footprint(
     user_registry: &Path,
     report: &mut ImportReport,
 ) -> String {
-    if footprint_in_kicad_library(&footprint.lib_id) {
+    let in_library = footprint_in_kicad_library(&footprint.lib_id);
+    if in_library && !library_has_other_pads(footprint) {
         return footprint.lib_id.clone();
     }
     let (library, base) = footprint_copy_id(&footprint.lib_id);
+    // Under the library's own name the copy would be taken for the library's
+    // footprint, whose pads are others.
+    let base = if in_library {
+        format!("{base}_board")
+    } else {
+        base
+    };
     let dir = footprint_copy_dir(user_registry).join(format!("{library}.pretty"));
     let refuse = |report: &mut ImportReport, lib_id: String, detail: String| {
         report.warn("W-SYNTH-KICAD-106", "footprint", &footprint.lib_id, detail);
@@ -804,6 +800,158 @@ fn copy_board_footprint(
         });
     }
     lib_id
+}
+
+/// What tells two instances of one footprint id apart: each pad's number,
+/// kind, shape, place, size, hole and layers, in the footprint's own frame.
+/// Numbers are rounded to a tenth of a micrometre and an angle is taken as a
+/// turn from 0 to 360, so the two ways KiCad writes one pad compare equal.
+fn pad_signature(footprint: &Footprint) -> Vec<String> {
+    footprint_module(footprint, "").map_or_else(Vec::new, |module| pad_keys(&module))
+}
+
+/// The key of every pad in a footprint's text, sorted.
+fn pad_keys(module: &str) -> Vec<String> {
+    let mut pads = Vec::new();
+    let mut from = 0;
+    while let Some(found) = module[from..].find("(pad ") {
+        let start = from + found;
+        let Some(end) = list_end(module, start) else {
+            break;
+        };
+        pads.push(pad_key(&module[start..end]));
+        from = end;
+    }
+    pads.sort();
+    pads
+}
+
+/// How far a pad may sit from, or differ in size or hole from, the library's
+/// pad of the same number and still be that pad. Library releases nudge pads
+/// by a few hundredths of a millimetre (an 0603's by 0.04 mm between two of
+/// them); that is the same land pattern, and the part stays the registry's.
+const SAME_PAD_MM: f64 = 0.05;
+
+/// True when KiCad's library has a footprint under this id whose pads are not
+/// the ones this board has under it.
+///
+/// A board keeps the footprint as it was when the part was placed, and the
+/// library moves on: a pad reshaped, resized or renumbered in a later
+/// release. The board was made with its own pads, so they are what comes
+/// in. A battery holder whose 8 mm rectangular land has since become a
+/// 17.8 mm circle is another footprint under an old name.
+fn library_has_other_pads(footprint: &Footprint) -> bool {
+    if !footprint_in_kicad_library(&footprint.lib_id) {
+        return false;
+    }
+    let Some(library) = synth_layout::kicad_footprint_loader::inline_body(&footprint.lib_id) else {
+        return false;
+    };
+    footprint_module(footprint, "").is_some_and(|module| pads_differ(&module, &library))
+}
+
+/// Whether two footprint texts have pads that are not the same land pattern:
+/// another count, number or kind of pad, another outline, or a place, size
+/// or hole further off than [`SAME_PAD_MM`]. A rounded rectangle and a
+/// square-cornered one of the same size are one outline, and layers are not
+/// compared: the library and a board write the same layers in different ways.
+fn pads_differ(a: &str, b: &str) -> bool {
+    let (a, b) = (pad_shapes(a), pad_shapes(b));
+    let near = |x: &[f64], y: &[f64]| {
+        x.len() == y.len() && x.iter().zip(y).all(|(p, q)| (p - q).abs() <= SAME_PAD_MM)
+    };
+    a.len() != b.len()
+        || a.iter()
+            .zip(&b)
+            .any(|(p, q)| p.0 != q.0 || !near(&p.1, &q.1) || !near(&p.2, &q.2) || !near(&p.3, &q.3))
+}
+
+/// A pad for [`pads_differ`]: number, kind and outline; place; size; hole.
+type PadShape = (String, Vec<f64>, Vec<f64>, Vec<f64>);
+
+/// Each pad of a footprint text as its number, kind and outline, then its
+/// place, its size and its hole; sorted so that two texts of one land
+/// pattern line up.
+fn pad_shapes(module: &str) -> Vec<PadShape> {
+    let mut pads = Vec::new();
+    let mut from = 0;
+    while let Some(found) = module[from..].find("(pad ") {
+        let start = from + found;
+        let Some(end) = list_end(module, start) else {
+            break;
+        };
+        let pad = &module[start..end];
+        let numbers = |key: &str| -> Vec<f64> {
+            pad.find(key)
+                .map(|at| &pad[at + key.len()..])
+                .and_then(|rest| rest.split(')').next())
+                .map_or_else(Vec::new, |list| {
+                    list.split_whitespace()
+                        .filter_map(|token| token.parse::<f64>().ok())
+                        .collect()
+                })
+        };
+        let head: Vec<&str> = pad.split_whitespace().skip(1).take(3).collect();
+        let outline = match head.get(2).copied().unwrap_or_default() {
+            "roundrect" => "rect",
+            other => other,
+        };
+        let name = head.first().copied().unwrap_or_default().trim_matches('"');
+        let kind = head.get(1).copied().unwrap_or_default();
+        let mut at = numbers("(at ");
+        at.truncate(2);
+        pads.push((
+            format!("{name} {kind} {outline}"),
+            at,
+            numbers("(size "),
+            numbers("(drill "),
+        ));
+        from = end;
+    }
+    pads.sort_by(|p, q| {
+        let place = |v: &[f64]| {
+            (
+                v.first().copied().unwrap_or(0.0),
+                v.get(1).copied().unwrap_or(0.0),
+            )
+        };
+        p.0.cmp(&q.0)
+            .then(place(&p.1).0.total_cmp(&place(&q.1).0))
+            .then(place(&p.1).1.total_cmp(&place(&q.1).1))
+    });
+    pads
+}
+
+/// One pad of [`pad_signature`].
+fn pad_key(pad: &str) -> String {
+    let head: Vec<&str> = pad.split_whitespace().take(4).collect();
+    let numbers = |key: &str| -> Vec<f64> {
+        pad.find(key)
+            .map(|at| &pad[at + key.len()..])
+            .and_then(|rest| rest.split(')').next())
+            .map_or_else(Vec::new, |list| {
+                list.split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok())
+                    .collect()
+            })
+    };
+    let rounded =
+        |values: &[f64]| -> Vec<i64> { values.iter().map(|v| (v * 1e4).round() as i64).collect() };
+    let at = numbers("(at ");
+    let turn = at.get(2).copied().unwrap_or(0.0).rem_euclid(360.0);
+    let layers = pad
+        .find("(layers ")
+        .and_then(|at| pad[at..].split(')').next())
+        .unwrap_or_default();
+    format!(
+        "{} at {:?} turn {} size {:?} drill {:?} offset {:?} {layers}",
+        head.join(" "),
+        rounded(&at[..at.len().min(2)]),
+        (turn * 1e4).round() as i64,
+        rounded(&numbers("(size ")),
+        rounded(&numbers("(drill ")),
+        rounded(&numbers("(offset ")),
+    )
 }
 
 /// True when the user registry already holds a copy of this board-local
@@ -890,26 +1038,365 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     }
     let body = crate::pcb::strip_footprint_head(&footprint.source);
     let body = strip_instance_placement(&body)?;
+    // The placement holds quarter turns only. Whatever the instance is turned
+    // past one is turned into the copy itself, so the part placed at the
+    // quarter turn has every pad where the board has it.
+    // The board's outline already holds what the footprint draws on
+    // Edge.Cuts. Left in the copy as well, the exported board would have each
+    // of those edges twice, which KiCad reads as a broken outline.
+    let body = without_edge_drawings(&body);
+    let (placed_deg, left_deg) = split_turn(footprint);
+    let body = if left_deg.abs() < 1e-6 {
+        body
+    } else {
+        turn_footprint_body(&body, left_deg)
+    };
     // Put the body back in the footprint's own frame, the inverse of what the
     // exporter does: mirror it to the front for a bottom-side part, and undo
     // the footprint's turn on every pad angle (KiCad writes a pad's absolute
     // orientation). A back-side part's instance angle is the negated one, so
     // its turn is added rather than subtracted.
     let (body, turn) = if footprint.layer.starts_with('B') {
-        (
-            crate::pcb::flip_footprint_body(&body),
-            footprint.rotation_deg,
-        )
+        (crate::pcb::flip_footprint_body(&body), placed_deg)
     } else {
-        (body, -footprint.rotation_deg)
+        (body, -placed_deg)
     };
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
     let body = strip_pad_nets(&body)?;
+    let body = with_closed_courtyards(&body);
     Some(format!(
         "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
         escape(name),
         body.trim_end()
     ))
+}
+
+/// How near two ends of courtyard lines must be to count as joined, in
+/// hundredths of a millimetre: KiCad's own tolerance for chaining an outline.
+const COURTYARD_JOIN: f64 = 100.0;
+
+/// A courtyard line or arc: where its text begins and ends, and its two ends
+/// in hundredths of a millimetre.
+type Stroke = (usize, usize, (i32, i32), (i32, i32));
+
+/// `body` with its courtyards made into closed outlines.
+///
+/// A courtyard is the closed outline a part keeps other parts out of. Old
+/// and home-made footprints often draw it some other way: three sides of a
+/// module with the fourth undrawn, corners that stop short of each other,
+/// or a closed box with a cross through it to mark an antenna's keep-out.
+/// KiCad reports each placed copy of such a footprint as an error, on a board
+/// that has nothing wrong with it. The copy Synth keeps is put right:
+///
+/// - lines that run from one loose end to another across an outline that is
+///   closed without them (the cross) are left out;
+/// - otherwise each loose end is joined to the loose end nearest to it with
+///   a straight line, which is the side the drawing left out.
+///
+/// A loose end is a point where an odd number of lines end. Nothing is done
+/// for a layer with none, with an odd number of them, or with lines that
+/// span no area; and arcs written the old way, by centre and angle, are not
+/// followed.
+fn with_closed_courtyards(body: &str) -> String {
+    let mut body = body.trim_end().to_string();
+    for layer in ["F.CrtYd", "B.CrtYd"] {
+        let marks = [format!("(layer \"{layer}\")"), format!("(layer {layer})")];
+        // Each courtyard line or arc: where its text is, and its two ends.
+        let mut strokes: Vec<Stroke> = Vec::new();
+        let mut template = None;
+        let mut followed = true;
+        let mut pos = 0;
+        while let Some(found) = body[pos..].find("(fp_") {
+            let start = pos + found;
+            let Some(end) = list_end(&body, start) else {
+                break;
+            };
+            pos = end;
+            let drawing = &body[start..end];
+            let (line, arc) = (
+                drawing.starts_with("(fp_line"),
+                drawing.starts_with("(fp_arc"),
+            );
+            if !(line || arc) || !marks.iter().any(|mark| drawing.contains(mark.as_str())) {
+                continue;
+            }
+            let point = |key: &str| -> Option<(i32, i32)> {
+                let rest = &drawing[drawing.find(key)? + key.len()..];
+                let mut numbers = rest
+                    .split(')')
+                    .next()?
+                    .split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok());
+                let (x, y) = (numbers.next()?, numbers.next()?);
+                Some((
+                    (x * COURTYARD_JOIN).round() as i32,
+                    (y * COURTYARD_JOIN).round() as i32,
+                ))
+            };
+            let (Some(a), Some(b)) = (point("(start "), point("(end ")) else {
+                followed = false;
+                continue;
+            };
+            if arc && drawing.contains("(angle ") {
+                followed = false;
+            }
+            if line && template.is_none() {
+                template = Some(drawing.to_string());
+            }
+            strokes.push((start, end, a, b));
+        }
+        let Some(template) = template.filter(|_| followed) else {
+            continue;
+        };
+        let loose_of = |strokes: &[Stroke]| {
+            let mut ends: Vec<(i32, i32)> = strokes.iter().flat_map(|s| [s.2, s.3]).collect();
+            ends.sort_unstable();
+            let odd = ends
+                .chunk_by(|a, b| a == b)
+                .filter(|group| group.len() % 2 == 1);
+            odd.map(|group| group[0]).collect::<Vec<_>>()
+        };
+        let span = |pick: fn(&(i32, i32)) -> i32| {
+            let all = strokes.iter().flat_map(|s| [pick(&s.2), pick(&s.3)]);
+            all.clone().max().unwrap_or(0) - all.min().unwrap_or(0)
+        };
+        let mut loose = loose_of(&strokes);
+        if loose.is_empty() || loose.len() % 2 == 1 || span(|p| p.0) == 0 || span(|p| p.1) == 0 {
+            continue;
+        }
+        // Lines from loose end to loose end: without them, is it closed?
+        let (across, rest): (Vec<Stroke>, Vec<Stroke>) = strokes
+            .iter()
+            .copied()
+            .partition(|s| loose.contains(&s.2) && loose.contains(&s.3));
+        // Where the sides themselves run between loose ends (a box with both
+        // diagonals), the lines to leave out are those that cut through
+        // another: a side meets its neighbours only at its ends.
+        let (cutting, kept): (Vec<Stroke>, Vec<Stroke>) = strokes.iter().copied().partition(|s| {
+            loose.contains(&s.2)
+                && loose.contains(&s.3)
+                && strokes
+                    .iter()
+                    .any(|other| cuts((s.2, s.3), (other.2, other.3)))
+        });
+        let closed = |left: &[Stroke]| left.len() >= 3 && loose_of(left).is_empty();
+        let extra = if !across.is_empty() && closed(&rest) {
+            across
+        } else if !cutting.is_empty() && closed(&kept) {
+            cutting
+        } else {
+            Vec::new()
+        };
+        if !extra.is_empty() {
+            for (start, end, ..) in extra.iter().rev() {
+                let from = body[..*start].trim_end().len();
+                body.replace_range(from..*end, "");
+            }
+            continue;
+        }
+        while let Some(from) = loose.pop() {
+            let far =
+                |p: &(i32, i32)| i64::from(p.0 - from.0).pow(2) + i64::from(p.1 - from.1).pow(2);
+            let Some(nearest) = (0..loose.len()).min_by_key(|&i| far(&loose[i])) else {
+                break;
+            };
+            let to = loose.swap_remove(nearest);
+            let mm = |v: i32| f64::from(v) / COURTYARD_JOIN;
+            let side = with_list(
+                &template,
+                "(start ",
+                &format!("(start {} {})", mm(from.0), mm(from.1)),
+            );
+            let side = with_list(&side, "(end ", &format!("(end {} {})", mm(to.0), mm(to.1)));
+            let side = without_list(&without_list(&side, "(uuid "), "(tstamp ");
+            body.push_str("\n\t");
+            body.push_str(&side);
+        }
+    }
+    body
+}
+
+/// Whether two straight lines cross at a point inside both of them.
+fn cuts(a: ((i32, i32), (i32, i32)), b: ((i32, i32), (i32, i32))) -> bool {
+    let side = |p: (i32, i32), q: (i32, i32), r: (i32, i32)| {
+        let turn = i64::from(q.0 - p.0) * i64::from(r.1 - p.1)
+            - i64::from(q.1 - p.1) * i64::from(r.0 - p.0);
+        turn.signum()
+    };
+    side(a.0, a.1, b.0) * side(a.0, a.1, b.1) < 0 && side(b.0, b.1, a.0) * side(b.0, b.1, a.1) < 0
+}
+
+/// `text` with its first list that begins with `head` replaced by `new`.
+fn with_list(text: &str, head: &str, new: &str) -> String {
+    let Some(start) = text.find(head) else {
+        return text.to_string();
+    };
+    let Some(end) = list_end(text, start) else {
+        return text.to_string();
+    };
+    format!("{}{new}{}", &text[..start], &text[end..])
+}
+
+/// `text` without its first list that begins with `head`.
+fn without_list(text: &str, head: &str) -> String {
+    with_list(text, head, "")
+}
+
+/// `body` less every drawing (`fp_line`, `fp_arc`, …) on Edge.Cuts.
+fn without_edge_drawings(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(fp_") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        let drawing = &body[start..end];
+        let text = drawing.starts_with("(fp_text");
+        let keep = text || !drawing.contains("(layer \"Edge.Cuts\"");
+        out.push_str(&body[pos..if keep { end } else { start }]);
+        pos = end;
+    }
+    out.push_str(&body[pos..]);
+    out
+}
+
+/// The turn a footprint instance is placed at, as the board file would write
+/// it, and what is left of its real turn past that, both in degrees.
+///
+/// The placed turn is the quarter turn [`board_positions`] gives the part,
+/// which it picks on the angle the exporter writes: the negated one for a
+/// back-side part. Taking it from the same function keeps the two in step at
+/// 45 degrees, where rounding could go either way.
+fn split_turn(footprint: &Footprint) -> (f64, f64) {
+    let bottom = footprint.layer.to_ascii_lowercase().starts_with("b.");
+    let written = if bottom {
+        -footprint.rotation_deg
+    } else {
+        footprint.rotation_deg
+    };
+    let (quarter, exact) = quarter_turn(written);
+    if exact {
+        return (footprint.rotation_deg, 0.0);
+    }
+    let quarter = f64::from(quarter.degrees());
+    let placed = if bottom { -quarter } else { quarter };
+    (placed, footprint.rotation_deg - placed)
+}
+
+/// `body` turned by `degrees` about the footprint's origin, as KiCad turns a
+/// footprint: a point `(x, y)` goes to `(x cos + y sin, -x sin + y cos)`.
+///
+/// Every pad, text and drawing moves. A pad's own angle is left as it is,
+/// since the board writes it absolute; so is everything inside a pad, which
+/// is in the pad's frame and turns with it. A rectangle becomes a polygon
+/// first: turned by anything but a quarter it is no longer a rectangle.
+fn turn_footprint_body(body: &str, degrees: f64) -> String {
+    let body = rectangles_as_polygons(body);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let turned = |x: f64, y: f64| (x * cos + y * sin, -x * sin + y * cos);
+    let mut pads: Vec<(usize, usize)> = Vec::new();
+    let mut from = 0;
+    while let Some(found) = body[from..].find("(pad ") {
+        let start = from + found;
+        let Some(end) = list_end(&body, start) else {
+            break;
+        };
+        pads.push((start, end));
+        from = end;
+    }
+    let heads = ["(at ", "(start ", "(end ", "(mid ", "(center ", "(xy "];
+    let mut out = String::with_capacity(body.len() + 256);
+    let mut pos = 0;
+    let mut nexts = crate::pcb::NextOf::new(&heads);
+    while pos < body.len() {
+        let Some((start, head)) = nexts.from(&body, pos) else {
+            break;
+        };
+        let Some(end) = list_end(&body, start) else {
+            break;
+        };
+        out.push_str(&body[pos..start]);
+        pos = end;
+        let list = &body[start..end];
+        // A pad's own place moves; nothing else inside the pad does.
+        let inside_pad = pads.iter().find(|(a, b)| *a < start && start < *b);
+        let own_place =
+            inside_pad.is_some_and(|(a, _)| head == "(at " && !body[*a + 1..start].contains('('));
+        if inside_pad.is_some() && !own_place {
+            out.push_str(list);
+            continue;
+        }
+        let words: Vec<&str> = list[head.len()..list.len() - 1]
+            .split_whitespace()
+            .collect();
+        let number = |index: usize| words.get(index).and_then(|w| w.parse::<f64>().ok());
+        let (Some(x), Some(y)) = (number(0), number(1)) else {
+            out.push_str(list);
+            continue;
+        };
+        let point = turned(x, y);
+        out.push_str(head);
+        out.push_str(&coordinate(point.0));
+        out.push(' ');
+        out.push_str(&coordinate(point.1));
+        for word in &words[2..] {
+            out.push(' ');
+            out.push_str(word);
+        }
+        out.push(')');
+    }
+    out.push_str(&body[pos..]);
+    out
+}
+
+/// A millimetre value as the board file writes one: six decimals at most,
+/// with no trailing zeros and no `-0`.
+fn coordinate(value: f64) -> String {
+    let text = format!("{value:.6}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" { "0" } else { text }.to_string()
+}
+
+/// Every `(fp_rect (start a b) (end c d) …)` of `body` as the `fp_poly` with
+/// the same four corners, the rest of the list kept as it is.
+fn rectangles_as_polygons(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(fp_rect") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        out.push_str(&body[pos..start]);
+        pos = end;
+        let rect = &body[start..end];
+        let corner = |key: &str| -> Option<(usize, usize, f64, f64)> {
+            let at = rect.find(key)?;
+            let close = at + rect[at..].find(')')?;
+            let mut numbers = rect[at + key.len()..close]
+                .split_whitespace()
+                .map(str::parse::<f64>);
+            Some((at, close + 1, numbers.next()?.ok()?, numbers.next()?.ok()?))
+        };
+        let (Some(first), Some(second)) = (corner("(start "), corner("(end ")) else {
+            out.push_str(rect);
+            continue;
+        };
+        let (x0, y0, x1, y1) = (first.2, first.3, second.2, second.3);
+        let points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .iter()
+            .map(|(x, y)| format!("(xy {} {})", coordinate(*x), coordinate(*y)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        out.push_str("(fp_poly (pts ");
+        out.push_str(&points);
+        out.push(')');
+        // What follows the two corners: stroke, fill, layer, uuid.
+        out.push_str(&rect[first.1.max(second.1)..]);
+    }
+    out.push_str(&body[pos..]);
+    out
 }
 
 /// The end offset of the list that opens at `start` (one past its `)`),
@@ -1977,7 +2464,27 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
         return None;
     }
     let (loops, open) = outline_loops(&board.edge_cuts);
-    if open > 0 {
+    let cutouts = loops.len().saturating_sub(1);
+    let outer = loops
+        .into_iter()
+        .map(|points| {
+            let (min_x, max_x, min_y, max_y) = bbox(&points);
+            (points, (max_x - min_x) * (max_y - min_y))
+        })
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(points, _)| points);
+    // A stray line on Edge.Cuts beside a closed boundary does not take the
+    // boundary away: the loop that holds every part is the board. With no
+    // such loop there is nothing to tell the board's size from.
+    let outer = outer.filter(|points| {
+        let (min_x, max_x, min_y, max_y) = bbox(points);
+        open == 0
+            || board.footprints.iter().all(|footprint| {
+                let (x, y) = (footprint.at.x_mm(), footprint.at.y_mm());
+                (min_x..=max_x).contains(&x) && (min_y..=max_y).contains(&y)
+            })
+    });
+    let Some(outer) = outer else {
         report.warn(
             "W-SYNTH-KICAD-103",
             "outline",
@@ -1987,16 +2494,17 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
             ),
         );
         return None;
+    };
+    if open > 0 {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "outline",
+            &board_name,
+            format!(
+                "{open} Edge.Cuts chain(s) did not close and were left out; the closed boundary round every part is the outline"
+            ),
+        );
     }
-    let cutouts = loops.len().saturating_sub(1);
-    let outer = loops
-        .into_iter()
-        .map(|points| {
-            let (min_x, max_x, min_y, max_y) = bbox(&points);
-            (points, (max_x - min_x) * (max_y - min_y))
-        })
-        .max_by(|(_, a), (_, b)| a.total_cmp(b))
-        .map(|(points, _)| points)?;
     if cutouts > 0 {
         report.warn(
             "W-SYNTH-KICAD-103",
@@ -2041,10 +2549,18 @@ pub fn board_extent_mm(text: &str) -> Option<(f64, f64)> {
 fn outline_loops(
     segments: &[(synth_drc::pcb_read::Point, synth_drc::pcb_read::Point)],
 ) -> (Vec<Vec<(f64, f64)>>, usize) {
-    const TOL_NM: i64 = 1_000;
-    let near = |a: &synth_drc::pcb_read::Point, b: &synth_drc::pcb_read::Point| {
-        (a.x_nm - b.x_nm).abs() <= TOL_NM && (a.y_nm - b.y_nm).abs() <= TOL_NM
+    // KiCad joins outline ends up to 0.01 mm apart (its default chaining
+    // tolerance), so a board it reads as closed has gaps up to that size.
+    const TOL_NM: i64 = 10_000;
+    type P = synth_drc::pcb_read::Point;
+    // How far apart two ends are, when that is within the tolerance. An
+    // outline can have segments shorter than the tolerance, so a chain goes on
+    // from the nearest end, not the first one in reach.
+    let gap = |a: &P, b: &P| -> Option<i64> {
+        let (dx, dy) = ((a.x_nm - b.x_nm).abs(), (a.y_nm - b.y_nm).abs());
+        (dx <= TOL_NM && dy <= TOL_NM).then_some(dx.max(dy))
     };
+    let near = |a: &P, b: &P| gap(a, b).is_some();
     let mut remaining = segments.to_vec();
     let mut loops = Vec::new();
     let mut open = 0_usize;
@@ -2052,17 +2568,29 @@ fn outline_loops(
         let mut points = vec![start, end];
         loop {
             let tip = *points.last().expect("the chain has a tip");
-            if points.len() > 2 && near(&tip, &points[0]) {
+            let next = remaining
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (a, b))| {
+                    let (to_a, to_b) = (gap(a, &tip), gap(b, &tip));
+                    match (to_a, to_b) {
+                        (Some(x), Some(y)) if y < x => Some((y, index, false)),
+                        (Some(x), _) => Some((x, index, true)),
+                        (None, Some(y)) => Some((y, index, false)),
+                        (None, None) => None,
+                    }
+                })
+                .min();
+            // Back at the start, unless a segment begins nearer than that.
+            let home = (points.len() > 2).then(|| gap(&tip, &points[0])).flatten();
+            if home.is_some_and(|home| next.is_none_or(|(far, _, _)| home <= far)) {
                 break;
             }
-            let Some(index) = remaining
-                .iter()
-                .position(|(a, b)| near(a, &tip) || near(b, &tip))
-            else {
+            let Some((_, index, from_a)) = next else {
                 break;
             };
             let (a, b) = remaining.swap_remove(index);
-            points.push(if near(&a, &tip) { b } else { a });
+            points.push(if from_a { b } else { a });
         }
         if points.len() > 2 && near(points.last().expect("a tip"), &points[0]) {
             points.pop();
@@ -2316,7 +2844,7 @@ fn placement_sidecar(
             "footprint",
             &refdes,
             format!(
-                "rotation {degrees}° is not a quarter turn; placed at {rotation}° in the sidecar"
+                "rotation {degrees}° is not a quarter turn; the part is placed at {rotation}° and its own footprint copy carries the rest of the turn"
             ),
         );
     }
@@ -2344,11 +2872,8 @@ fn board_positions(board: &PcbBoard) -> (SidecarLayout, Vec<(String, f64)>) {
         ..SidecarLayout::default()
     };
     let mut snapped = Vec::new();
-    for footprint in &board.footprints {
-        let refdes = footprint.reference.trim();
-        if refdes.is_empty() || !is_identifier(refdes) {
-            continue;
-        }
+    for (footprint, refdes) in board.footprints.iter().zip(footprint_names(board)) {
+        let refdes = refdes.as_str();
         // KiCad negates a back-side footprint's angle when it flips the part
         // to B.Cu; the exporter negates it back. Store the exporter's value so
         // a re-export carries the angle the KiCad file had.
@@ -2380,6 +2905,90 @@ fn board_positions(board: &PcbBoard) -> (SidecarLayout, Vec<(String, f64)>) {
             });
     }
     (sidecar, snapped)
+}
+
+/// The name each footprint of `board` takes in the Synth source, in the
+/// board's own order: its reference when that is a name the source can write
+/// and no earlier footprint has it, else the nearest free name.
+///
+/// A mounting hole left at `REF**`, a logo, `LED 1` and a second `H1` are
+/// all on the board, with pads and holes a router has to keep clear of, so
+/// none of them is left out for its name. A board whose names are already
+/// usable and distinct gets them back unchanged.
+fn footprint_names(board: &PcbBoard) -> Vec<String> {
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut names: Vec<Option<String>> = board
+        .footprints
+        .iter()
+        .map(|footprint| {
+            let refdes = footprint.reference.trim();
+            (is_identifier(refdes) && taken.insert(refdes.to_string())).then(|| refdes.to_string())
+        })
+        .collect();
+    for (name, footprint) in names.iter_mut().zip(&board.footprints) {
+        if name.is_some() {
+            continue;
+        }
+        let base = usable_name(footprint.reference.trim());
+        // At most one name per footprint is taken, so one of these is free.
+        let free = (1..=board.footprints.len() + 1)
+            .map(|n| {
+                if n == 1 {
+                    base.clone()
+                } else {
+                    format!("{base}_{n}")
+                }
+            })
+            .find(|candidate| !taken.contains(candidate))
+            .unwrap_or(base);
+        taken.insert(free.clone());
+        *name = Some(free);
+    }
+    names.into_iter().flatten().collect()
+}
+
+/// `reference` with every character a Synth name cannot hold turned into an
+/// underscore: `LED 1` is `LED_1`, `REF**` is `REF`, `2R1` is `_2R1`, and a
+/// reference with nothing left is `REF`, KiCad's own placeholder.
+fn usable_name(reference: &str) -> String {
+    let mut name = String::new();
+    for c in reference.chars() {
+        if c.is_ascii_alphanumeric() {
+            name.push(c);
+        } else if !name.ends_with('_') {
+            name.push('_');
+        }
+    }
+    let name = name.trim_matches('_');
+    match name.chars().next() {
+        None => "REF".to_string(),
+        Some(first) if first.is_ascii_digit() => format!("_{name}"),
+        Some(_) => name.to_string(),
+    }
+}
+
+/// Give every footprint the name [`footprint_names`] chose for it, and say
+/// which ones changed.
+fn name_footprints(board: &mut PcbBoard, report: &mut ImportReport) {
+    let names = footprint_names(board);
+    for (footprint, name) in board.footprints.iter_mut().zip(names) {
+        let reference = footprint.reference.trim().to_string();
+        if reference != name {
+            let detail = if reference.is_empty() {
+                format!("the footprint has no reference; it is imported as `{name}`")
+            } else if is_identifier(&reference) {
+                format!(
+                    "reference `{reference}` is on the board more than once; this one is imported as `{name}`"
+                )
+            } else {
+                format!(
+                    "reference `{reference}` is not a name Synth can write; it is imported as `{name}`"
+                )
+            };
+            report.warn("W-SYNTH-KICAD-103", "footprint", &name, detail);
+        }
+        footprint.reference = name;
+    }
 }
 
 /// The sidecar's rotation is a quarter turn. A footprint at any other angle is
@@ -2420,7 +3029,380 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::infer_kind;
+    use super::{
+        PcbBoard, footprint_module, footprint_names, infer_kind, outline_loops, pad_signature,
+        split_turn, turn_footprint_body,
+    };
+
+    /// A board with one footprint on `layer`, turned by `turn`, with one pad
+    /// two millimetres along its own x axis.
+    fn board_with_turned_part(layer: &str, turn: f64) -> PcbBoard {
+        PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n\
+             (footprint \"Lib:Part\" (layer \"{layer}\") (at 10 10 {turn})\n  \
+             (property \"Reference\" \"SP1\" (at 0 0 {turn}) (layer \"F.SilkS\"))\n  \
+             (pad \"1\" smd rect (at 2 0 {turn}) (size 1 0.5) (layers \"{layer}\"))))"
+        ))
+        .expect("the board parses")
+    }
+
+    /// The first two numbers after `key` in `text`.
+    fn pair(text: &str, key: &str) -> (f64, f64) {
+        let rest = &text[text.find(key).expect("the key is there") + key.len()..];
+        let mut numbers = rest
+            .split(|c: char| c.is_whitespace() || c == ')')
+            .filter_map(|word| word.parse::<f64>().ok());
+        (numbers.next().expect("x"), numbers.next().expect("y"))
+    }
+
+    #[test]
+    fn a_part_at_an_odd_angle_keeps_its_pads_where_the_board_has_them() {
+        // Turned 20 degrees, the pad is at (2 cos 20, -2 sin 20) from the
+        // origin on the board. The part is placed at 0, so the copy has to
+        // hold the pad there itself.
+        let board = board_with_turned_part("F.Cu", 20.0);
+        let footprint = &board.footprints[0];
+        assert_eq!(split_turn(footprint), (0.0, 20.0));
+        let module = footprint_module(footprint, "Part").expect("a copy");
+        let (x, y) = pair(&module, "(pad \"1\" smd rect (at ");
+        let (sin, cos) = 20f64.to_radians().sin_cos();
+        assert!(
+            (x - 2.0 * cos).abs() < 1e-5 && (y + 2.0 * sin).abs() < 1e-5,
+            "({x}, {y})"
+        );
+        // Placed at 0 the pad keeps its whole 20 degrees.
+        assert!(
+            module.contains("(pad \"1\" smd rect (at 1.879385 -0.68404 20)"),
+            "{module}"
+        );
+    }
+
+    #[test]
+    fn a_part_at_a_quarter_turn_is_copied_as_before() {
+        let board = board_with_turned_part("F.Cu", 90.0);
+        let footprint = &board.footprints[0];
+        assert_eq!(split_turn(footprint), (90.0, 0.0));
+        let module = footprint_module(footprint, "Part").expect("a copy");
+        assert_eq!(pair(&module, "(pad \"1\" smd rect (at "), (2.0, 0.0));
+    }
+
+    #[test]
+    fn two_parts_at_different_odd_angles_do_not_share_a_copy() {
+        let twenty = board_with_turned_part("F.Cu", 20.0);
+        let thirty = board_with_turned_part("F.Cu", 30.0);
+        assert_ne!(
+            pad_signature(&twenty.footprints[0]),
+            pad_signature(&thirty.footprints[0])
+        );
+    }
+
+    #[test]
+    fn turning_a_body_moves_drawings_and_leaves_a_pads_inside_alone() {
+        let body = "(fp_rect (start -1 -2) (end 1 2) (layer \"F.CrtYd\"))\n\
+                    (pad \"1\" smd custom (at 2 0) (size 1 1) \
+                    (primitives (gr_poly (pts (xy 0.5 0.5) (xy 1 0)))))";
+        let turned = turn_footprint_body(body, 90.0);
+        // A quarter turn takes (x, y) to (y, -x).
+        assert!(
+            turned.contains("(fp_poly (pts (xy -2 1) (xy -2 -1) (xy 2 -1) (xy 2 1))"),
+            "{turned}"
+        );
+        assert!(
+            turned.contains("(pad \"1\" smd custom (at 0 -2)"),
+            "{turned}"
+        );
+        assert!(turned.contains("(xy 0.5 0.5) (xy 1 0)"), "{turned}");
+    }
+
+    /// A board with one footprint `Lib:Hole` per entry of `pads`, each with
+    /// the pad text given.
+    fn board_of_holes(pads: &[&str]) -> PcbBoard {
+        let footprints = pads
+            .iter()
+            .enumerate()
+            .map(|(index, pad)| {
+                format!(
+                    "(footprint \"Lib:Hole\" (layer \"F.Cu\") (at {index}0 10)\n  \
+                     (property \"Reference\" \"H{index}\" (at 0 0) (layer \"F.SilkS\"))\n  {pad})"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n{footprints})"
+        ))
+        .expect("the board parses")
+    }
+
+    #[test]
+    fn a_back_side_footprint_of_many_drawings_is_copied_in_good_time() {
+        // A logo: forty thousand polygons and no arc, so one of the heads the
+        // mirroring looks for never comes. Searching for it afresh at every
+        // list took minutes; it has to take a moment.
+        let polygons =
+            "(fp_poly (pts (xy 0 0) (xy 1 0) (xy 1 1)) (layer \"B.SilkS\"))\n".repeat(40_000);
+        let board = PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n\
+             (footprint \"Lib:Logo\" (layer \"B.Cu\") (at 10 10)\n  \
+             (property \"Reference\" \"G1\" (at 0 0) (layer \"B.SilkS\"))\n{polygons}))"
+        ))
+        .expect("the board parses");
+        let started = std::time::Instant::now();
+        let module = footprint_module(&board.footprints[0], "Logo").expect("a copy");
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+        // Mirrored to the front: y negated, layers swapped.
+        assert!(module.contains("(xy 1 -1)") && module.contains("F.SilkS"));
+    }
+
+    #[test]
+    fn a_pad_the_library_nudged_is_the_same_and_one_it_reshaped_is_not() {
+        let board = "(pad \"1\" smd roundrect (at -0.7875 0) (size 0.8 0.95) \
+                     (roundrect_rratio 0.2439) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\"))";
+        // Two releases of one 0603: 0.04 mm apart, corners rounded a shade more.
+        let nudged = "(pad \"1\" smd roundrect (at -0.825 0) (size 0.8 0.95) \
+                      (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (roundrect_rratio 0.25))";
+        assert!(!super::pads_differ(board, nudged));
+        // Square corners in an older release are the same land.
+        let square = "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\"))";
+        assert!(!super::pads_differ(board, square));
+        // A battery land that became a large circle is another footprint.
+        let land = "(pad \"2\" smd rect (at 0 0) (size 8 5.56) (layers \"F.Cu\"))";
+        let circle = "(pad \"2\" smd circle (at 0 0) (size 17.8 17.8) (layers \"F.Cu\"))";
+        assert!(super::pads_differ(land, circle));
+        // So is one that moved, grew, changed its hole or gained a pad.
+        for other in [
+            "(pad \"1\" smd rect (at -0.9 0) (size 0.8 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 1.0 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" thru_hole rect (at -0.8 0) (size 0.8 0.95) (drill 0.4) (layers \"*.Cu\"))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95)) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95))",
+        ] {
+            assert!(super::pads_differ(board, other), "{other}");
+        }
+    }
+
+    #[test]
+    fn an_open_courtyard_gets_its_missing_sides() {
+        let line = |a: (f64, f64), b: (f64, f64), layer: &str| {
+            format!(
+                "(fp_line (start {} {}) (end {} {}) (stroke (width 0.05) (type solid)) \
+                 (layer \"{layer}\") (uuid \"u\"))\n",
+                a.0, a.1, b.0, b.1
+            )
+        };
+        // A module drawn on three sides, the antenna end left open; and a
+        // second gap where two corners stop short of each other.
+        let open = line((-8.0, -6.0), (-8.0, 6.0), "F.CrtYd")
+            + &line((-8.0, 6.0), (8.0, 6.0), "F.CrtYd")
+            + &line((8.0, 6.0), (8.0, 0.5), "F.CrtYd")
+            + &line((8.0, -0.5), (8.0, -6.0), "F.CrtYd")
+            + &line((-8.0, -6.0), (-7.0, -6.0), "F.SilkS");
+        let closed = super::with_closed_courtyards(&open);
+        // Two sides added: across the open end, and over the short gap.
+        assert_eq!(closed.matches("\"F.CrtYd\"").count(), 6, "{closed}");
+        assert!(
+            closed.contains("(start 8 -6) (end -8 -6)")
+                || closed.contains("(start -8 -6) (end 8 -6)")
+        );
+        assert!(
+            closed.contains("(start 8 -0.5) (end 8 0.5)")
+                || closed.contains("(start 8 0.5) (end 8 -0.5)")
+        );
+        // The added sides carry no identity of the line they were modelled on.
+        assert_eq!(closed.matches("(uuid").count(), 5);
+        // A box with a cross through it, as a module marks its antenna's
+        // keep-out: the box is the courtyard, and the cross goes.
+        let crossed = line((0.0, -8.4), (16.0, -8.4), "F.CrtYd")
+            + &line((16.0, -8.4), (16.0, -2.6), "F.CrtYd")
+            + &line((16.0, -2.6), (0.0, -2.6), "F.CrtYd")
+            + &line((0.0, -2.6), (0.0, -8.4), "F.CrtYd")
+            + &line((0.0, -8.4), (16.0, -2.6), "F.CrtYd")
+            + &line((16.0, -8.4), (0.0, -2.6), "F.CrtYd");
+        let boxed = super::with_closed_courtyards(&crossed);
+        assert_eq!(boxed.matches("\"F.CrtYd\"").count(), 4, "{boxed}");
+        assert!(!boxed.contains("(start 0 -8.4) (end 16 -2.6)"), "{boxed}");
+        assert!(!boxed.contains("(start 16 -8.4) (end 0 -2.6)"), "{boxed}");
+        // Closed already, it is left as it is; so is a lone line, which no
+        // side can make into an area.
+        assert_eq!(super::with_closed_courtyards(&closed), closed.trim_end());
+        let single = line((0.0, 0.0), (5.0, 0.0), "F.CrtYd");
+        assert_eq!(super::with_closed_courtyards(&single), single.trim_end());
+    }
+
+    #[test]
+    fn instances_of_one_footprint_with_different_pads_are_told_apart() {
+        let board = board_of_holes(&[
+            "(pad \"0\" thru_hole circle (at 0 0) (size 0.8382 0.8382) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+            // The same pad, with its turn written out and a trailing zero.
+            "(pad \"0\" thru_hole circle (at 0 0 360) (size 0.83820 0.8382) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+            // A larger pad, moved: another footprint under the same id.
+            "(pad \"0\" thru_hole circle (at 0 -0.0635) (size 0.9 0.9) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+        ]);
+        let [first, same, other] = [0, 1, 2].map(|i| pad_signature(&board.footprints[i]));
+        assert!(!first.is_empty());
+        assert_eq!(first, same);
+        assert_ne!(first, other);
+    }
+
+    /// A board whose footprints carry `references`, in that order.
+    fn board_with(references: &[&str]) -> PcbBoard {
+        let footprints = references
+            .iter()
+            .map(|reference| {
+                format!(
+                    "(footprint \"Lib:Part\" (layer \"F.Cu\") (at 10 10)\n  \
+                     (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.SilkS\")))"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n{footprints})"
+        ))
+        .expect("the board parses")
+    }
+
+    /// A 10 mm square on Edge.Cuts whose last corner misses by `gap` mm.
+    fn square_with_gap(gap: f64) -> PcbBoard {
+        let end = 10.0 - gap;
+        PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (gr_line (start 0 0) (end 10 0) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 10 0) (end 10 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 10 10) (end 0 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 0 10) (end 0 {end}) (layer \"Edge.Cuts\")))"
+        ))
+        .expect("the board parses")
+    }
+
+    #[test]
+    fn an_outline_of_segments_shorter_than_the_join_gap_is_one_loop() {
+        // A fine curve: 400 points 5 um apart round a small circle. Each end
+        // has several others within the 0.01 mm KiCad joins, and only the
+        // nearest is the next point of the outline.
+        let count = 400;
+        let radius = 0.005 * f64::from(count) / std::f64::consts::TAU;
+        let point = |i: i32| {
+            let turn = std::f64::consts::TAU * f64::from(i % count) / f64::from(count);
+            format!(
+                "{:.6} {:.6}",
+                10.0 + radius * turn.cos(),
+                10.0 + radius * turn.sin()
+            )
+        };
+        let lines: String = (0..count)
+            .map(|i| {
+                format!(
+                    "(gr_line (start {}) (end {}) (layer \"Edge.Cuts\"))\n",
+                    point(i),
+                    point(i + 1)
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        let board = PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n{lines})"
+        ))
+        .expect("the board parses");
+        let (loops, open) = outline_loops(&board.edge_cuts);
+        assert_eq!((loops.len(), open), (1, 0));
+        assert_eq!(loops[0].len(), 400);
+    }
+
+    #[test]
+    fn an_outline_drawn_inside_a_footprint_is_the_boards_outline() {
+        // Three sides drawn on the board, the fourth by a footprint turned a
+        // quarter and placed at (10, 0): its line from (0, 0) to (10, 0) runs
+        // from (10, 0) to (10, -10) on the board... so it is drawn to fit.
+        let board = PcbBoard::parse(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (gr_line (start 0 0) (end 10 0) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 0 0) (end 0 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 0 10) (end 10 10) (layer \"Edge.Cuts\"))\n\
+             (footprint \"Lib:Edge\" (layer \"F.Cu\") (at 10 10 90)\n  \
+             (property \"Reference\" \"J1\" (at 0 0) (layer \"F.SilkS\"))\n  \
+             (fp_line (start 0 0) (end 10 0) (layer \"Edge.Cuts\"))\n  \
+             (fp_line (start 1 1) (end 2 1) (layer \"F.SilkS\"))))",
+        )
+        .expect("the board parses");
+        // Turned a quarter at (10, 10), (10, 0) in the footprint is (10, 0)
+        // on the board: the missing side.
+        let (loops, open) = outline_loops(&board.edge_cuts);
+        assert_eq!((loops.len(), open), (1, 0), "{:?}", board.edge_cuts);
+        // The copy leaves the edge to the board and keeps the silk.
+        let module = footprint_module(&board.footprints[0], "Edge").expect("a copy");
+        assert!(!module.contains("Edge.Cuts"), "{module}");
+        assert!(module.contains("F.SilkS"), "{module}");
+    }
+
+    #[test]
+    fn a_stray_line_beside_a_closed_boundary_does_not_take_the_outline_away() {
+        let board = PcbBoard::parse(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (gr_rect (start 0 0) (end 20 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 30 0) (end 35 0) (layer \"Edge.Cuts\"))\n\
+             (footprint \"Lib:Part\" (layer \"F.Cu\") (at 5 5)\n  \
+             (property \"Reference\" \"R1\" (at 0 0) (layer \"F.SilkS\"))))",
+        )
+        .expect("the board parses");
+        let mut report = super::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        let outline = super::board_outline(&board, &mut report).expect("an outline");
+        assert_eq!(outline.polygon.len(), 4);
+        assert!(
+            report
+                .skipped
+                .iter()
+                .any(|s| s.detail.contains("were left out")),
+            "{:?}",
+            report.skipped
+        );
+    }
+
+    #[test]
+    fn an_outline_kicad_reads_as_closed_is_closed_here_too() {
+        // Ends 2.5 um apart, as old boards have them: inside the 0.01 mm
+        // KiCad joins, so the board has an outline and keeps its size.
+        let (loops, open) = outline_loops(&square_with_gap(10.0 - 0.0025).edge_cuts);
+        assert_eq!((loops.len(), open), (1, 0));
+        // A gap KiCad would not join is still an open outline.
+        let (loops, open) = outline_loops(&square_with_gap(10.0 - 0.05).edge_cuts);
+        assert!(loops.is_empty() && open > 0, "{loops:?}, {open} open");
+    }
+
+    #[test]
+    fn a_footprint_whose_reference_is_no_name_is_kept_under_one_that_is() {
+        // KiCad's placeholder on a mounting hole, a reference with a space,
+        // one that starts with a digit, one with nothing in it, and a logo.
+        let board = board_with(&["REF**", "LED 1", "2R1", "", "G***", "nRF24L01+"]);
+        assert_eq!(
+            footprint_names(&board),
+            ["REF", "LED_1", "_2R1", "REF_2", "G", "nRF24L01"]
+        );
+    }
+
+    #[test]
+    fn two_footprints_with_one_reference_are_both_kept() {
+        // The second `H1` is a second hole in the board, not a mistake to drop.
+        // `H1_2` is taken by a part of its own, so the second `H1` moves on.
+        let board = board_with(&["H1", "R1", "H1", "H1_2", "REF**", "REF**"]);
+        assert_eq!(
+            footprint_names(&board),
+            ["H1", "R1", "H1_3", "H1_2", "REF", "REF_2"]
+        );
+    }
+
+    #[test]
+    fn usable_and_distinct_references_come_back_unchanged() {
+        let board = board_with(&["R1", "U1", "C12", "J_USB"]);
+        assert_eq!(footprint_names(&board), ["R1", "U1", "C12", "J_USB"]);
+    }
 
     #[test]
     fn a_designator_outranks_a_footprint_that_does_not_tell() {
