@@ -1,0 +1,43 @@
+{
+  "disconnected_pads_after": 300,
+  "disconnected_pads_before": 440,
+  "excluded_plane_nets": [
+    "GND"
+  ],
+  "fragmented": [
+    [
+      "GND",
+      8,
+      13
+    ]
+  ],
+  "gained": [
+    "+5V",
+    "/D8",
+    "/D9",
+    "/FPGA/~{RAM_OE_B1}",
+    "/FPGA/~{RAM_WE_B1}",
+    "Net-(J14-Pin_1)",
+    "Net-(J14-Pin_2)",
+    "Net-(J14-Pin_3)",
+    "Net-(J14-Pin_4)",
+    "Net-(J14-Pin_5)",
+    "Net-(J18-Pin_1)"
+  ],
+  "gained_zone": [],
+  "joins_compared": 190,
+  "joins_needed_after": 294,
+  "joins_needed_before": 433,
+  "lost": [],
+  "lost_zone": [],
+  "nets_compared": 190,
+  "rejected_on_excluded_plane_nets_alone": false,
+  "verdict": "accept",
+  "worsened": [
+    [
+      "GND",
+      14,
+      18
+    ]
+  ]
+}

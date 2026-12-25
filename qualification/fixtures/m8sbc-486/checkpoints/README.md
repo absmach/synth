@@ -4,7 +4,7 @@ These boards were generated from the M8SBC-486 fixture through the Synth MCP
 qualification runner. Routing started from that generated board. No copper was
 copied from another motherboard.
 
-`m8sbc-486-mini-itx-phase2e.kicad_pcb` is the latest saved candidate. The
+`m8sbc-486-mini-itx-phase2g.kicad_pcb` is the latest saved candidate. The
 Mini-ITX outline and four mounting holes are preserved. Its ISA graphics slot
 can host one card; a second graphics card is not required.
 
@@ -27,10 +27,14 @@ can host one card; a second graphics card is not required.
   unrouted nets and the same three unresolved nets. The two U1 ground pads
   flagged for starved thermals (A9 and M17) are solid-connected; they need
   assembly review.
+- The four GND zone clearances were reduced from 0.15 mm to the declared
+  0.127 mm fabrication clearance. Whole-board readback still finds 85
+  unrouted nets, two partial signal nets, and 13 disconnected GND components.
+  Ground connectivity remains open work.
 - KiCad 10.0.9 ERC reports zero violations with the bundled symbol library.
   The independent netlist comparison matches all 190 connected net groups
   across 335 pad groups, with zero parity findings.
-- KiCad DRC reports zero errors and 433 unconnected items. Two silkscreen
+- KiCad DRC reports zero errors and 293 unconnected items. Two silkscreen
   warnings remain. The remaining open copper blocks fabrication output.
 
 The `.kicad_pcb`, `.kicad_pro`, `.kicad_sch`, `.kicad_sym`, `.kicad_dru`, and
