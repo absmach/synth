@@ -1,0 +1,157 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46
+      },
+      "rules": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46,
+        "min_hole_to_hole": 0.2,
+        "min_via_drill": 0.2
+      },
+      "rule_severities": {}
+    }
+  },
+  "boards": [],
+  "meta": {
+    "filename": "intel_486_mainboard_prompt.kicad_pro",
+    "uuid": "8e656af6-9eaf-5a03-bcf4-ce0d38f7abff",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 1.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.128,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "+5V plane",
+        "pcb_color": "rgba(160, 191, 67, 1.000)",
+        "priority": 1,
+        "schematic_color": "rgba(160, 191, 67, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.128,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "GND plane",
+        "pcb_color": "rgba(67, 187, 191, 1.000)",
+        "priority": 2,
+        "schematic_color": "rgba(67, 187, 191, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "net_colors": null,
+    "netclass_assignments": null,
+    "netclass_patterns": []
+  },
+  "schematic": {
+    "annotate_start_num": 0,
+    "drawing": {},
+    "variants": []
+  },
+  "sheets": [
+    [
+      "f520e0e2-4803-5da6-89b0-c0a87ebf6b8e",
+      ""
+    ]
+  ],
+  "kicad_routing_tools": {
+    "fab_floor_origin": {
+      "min_hole_clearance": 0.2,
+      "min_through_hole_diameter": 0.2,
+      "min_track_width": 0.127,
+      "min_via_annular_width": 0.13,
+      "min_via_diameter": 0.46
+    },
+    "records_rev": 5,
+    "repo_rules": {
+      "min_via_drill": 0.2
+    },
+    "same_net_pad_clearance": 0.1,
+    "route_laps": [
+      {
+        "lost": [],
+        "gained": [
+          "/A7",
+          "/AVR/AVR_MISO",
+          "/AVR/AVR_MOSI",
+          "/AVR/AVR_SCK",
+          "/AVR/FPGA_DONE",
+          "/AVR/FPGA_REQ_RESET",
+          "/AVR/RESET_BTN",
+          "/AVR/RXD",
+          "/AVR/TXD"
+        ],
+        "verdict": "accept",
+        "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "/AVR/XTAL1",
+          "/AVR/XTAL2",
+          "/AVR/~{AVR_PEN}",
+          "/AVR/~{AVR_RESET}",
+          "/AVR/~{FPGA_PROG}",
+          "/CLK_PIT",
+          "/CPU/CLKMUL",
+          "/CPU/CPU_CLK",
+          "/CPU/~{BE0}",
+          "/CPU_RESET"
+        ],
+        "verdict": "accept",
+        "attackers": {}
+      }
+    ]
+  }
+}

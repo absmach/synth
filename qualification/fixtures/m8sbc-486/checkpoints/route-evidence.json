@@ -1,6 +1,6 @@
 {
   "schema_version": "synth.m8sbc-routing-checkpoint.v1",
-  "board": "m8sbc-486-mini-itx-phase2c.kicad_pcb",
+  "board": "m8sbc-486-mini-itx-phase2d.kicad_pcb",
   "form_factor": "Mini-ITX",
   "board_size_mm": [170, 170],
   "source_fixture": "qualification/fixtures/m8sbc-486",
@@ -18,12 +18,13 @@
       {"selected": 50, "routed": 50, "multipoint_pads_connected": 183, "multipoint_pads_total": 183},
       {"selected": 12, "routed": 11, "multipoint_pads_connected": 126, "multipoint_pads_total": 127},
       {"selected": 1, "routed": 1, "multipoint_pads_connected": 8, "multipoint_pads_total": 8},
-      {"selected": 12, "routed": 9, "multipoint_pads_connected": 12, "multipoint_pads_total": 13}
+      {"selected": 12, "routed": 9, "multipoint_pads_connected": 12, "multipoint_pads_total": 13},
+      {"selected": 12, "routed": 10}
     ],
     "whole_board_connectivity": {
       "status": "incomplete",
-      "issues": 119,
-      "unrouted_nets": 116,
+      "issues": 109,
+      "unrouted_nets": 106,
       "partially_routed_nets": ["/A8", "/AVR/FPGA_CCLK", "/AVR/FPGA_DIN"]
     }
   },
@@ -32,7 +33,7 @@
     "erc_violations": 0,
     "drc_errors": 0,
     "drc_warnings": 2,
-    "drc_unconnected_items": 486,
+    "drc_unconnected_items": 468,
     "netlist_parity_violations": 0,
     "schematic_connected_nets": 190,
     "pcb_connected_nets": 190,
@@ -43,6 +44,6 @@
   "scope_gaps": [
     "Intel 486 PGA-168 fallback rather than i5-9400/B360",
     "PCIe, NVMe, and SATA are absent",
-    "116 nets remain unrouted; /A8 is partial and two AVR/FPGA links are unrouted"
+    "106 nets remain unrouted; /A8 is partial and two AVR/FPGA links are unrouted"
   ]
 }
