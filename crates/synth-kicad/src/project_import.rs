@@ -1026,12 +1026,9 @@ fn turn_footprint_body(body: &str, degrees: f64) -> String {
     let heads = ["(at ", "(start ", "(end ", "(mid ", "(center ", "(xy "];
     let mut out = String::with_capacity(body.len() + 256);
     let mut pos = 0;
+    let mut nexts = crate::pcb::NextOf::new(&heads);
     while pos < body.len() {
-        let next = heads
-            .iter()
-            .filter_map(|head| body[pos..].find(head).map(|at| (pos + at, *head)))
-            .min_by_key(|(at, _)| *at);
-        let Some((start, head)) = next else {
+        let Some((start, head)) = nexts.from(&body, pos) else {
             break;
         };
         let Some(end) = list_end(&body, start) else {
@@ -2855,6 +2852,27 @@ mod tests {
              (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n{footprints})"
         ))
         .expect("the board parses")
+    }
+
+    #[test]
+    fn a_back_side_footprint_of_many_drawings_is_copied_in_good_time() {
+        // A logo: forty thousand polygons and no arc, so one of the heads the
+        // mirroring looks for never comes. Searching for it afresh at every
+        // list took minutes; it has to take a moment.
+        let polygons =
+            "(fp_poly (pts (xy 0 0) (xy 1 0) (xy 1 1)) (layer \"B.SilkS\"))\n".repeat(40_000);
+        let board = PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n\
+             (footprint \"Lib:Logo\" (layer \"B.Cu\") (at 10 10)\n  \
+             (property \"Reference\" \"G1\" (at 0 0) (layer \"B.SilkS\"))\n{polygons}))"
+        ))
+        .expect("the board parses");
+        let started = std::time::Instant::now();
+        let module = footprint_module(&board.footprints[0], "Logo").expect("a copy");
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+        // Mirrored to the front: y negated, layers swapped.
+        assert!(module.contains("(xy 1 -1)") && module.contains("F.SilkS"));
     }
 
     #[test]
