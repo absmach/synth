@@ -1,0 +1,26 @@
+{
+  "disconnected_pads_after": 434,
+  "disconnected_pads_before": 470,
+  "fragmented": [],
+  "gained": [
+    "/D0",
+    "/D1",
+    "/D10",
+    "/D11",
+    "/D12",
+    "/D13",
+    "/D14",
+    "/D15",
+    "/D16",
+    "/D17"
+  ],
+  "gained_zone": [],
+  "joins_compared": 190,
+  "joins_needed_after": 429,
+  "joins_needed_before": 465,
+  "lost": [],
+  "lost_zone": [],
+  "nets_compared": 190,
+  "verdict": "accept",
+  "worsened": []
+}
