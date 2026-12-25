@@ -1,0 +1,282 @@
+(footprint "Connector_Mini-DIN_Female_6Pin_2rows"
+	(version 20240108)
+	(generator "synth-import-kicad")
+(layer "F.Cu")
+		
+		
+		(descr "A footprint for the generic 6 pin Mini-DIN through hole connector with shell.")
+		(tags "mini din 6pin connector socket")
+		(property "Reference" "J13"
+			(at 8.733 7.841 0)
+			(layer "F.SilkS")
+			(uuid "64d28b2b-c0f3-4250-a0e5-0558250ac961")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "KB"
+			(at -0.03 10.15 0)
+			(layer "F.Fab")
+			(uuid "b1d7bb1c-76ae-4c60-b364-b6d9bb83e179")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Datasheet" "http://service.powerdynamics.com/ec/Catalog17/Section%2011.pdf"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "beca0363-99c1-4eba-bebc-17b1775eb908")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Description" "6-pin Mini-DIN connector"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "e2091559-570a-47bf-8f03-dc3166d8fc19")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property ki_fp_filters "MINI?DIN*")
+		(path "/49c3128c-49f0-451c-bde3-bf7412e8a8c9/2bc49ed6-5d5a-4767-afe8-782328b4f0be")
+		(sheetname "/FPGA/")
+		(sheetfile "fpga.kicad_sch")
+		(attr through_hole)
+		(fp_line
+			(start 6.8 -4.4)
+			(end 6.8 8.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "3422115a-49d4-439c-9c15-16699ae6550b")
+		)
+		(fp_line
+			(start -9.4 8.6)
+			(end 6.8 8.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "bca0204b-453a-4a4f-bb22-c33e90cc5ecd")
+		)
+		(fp_line
+			(start -9.4 -4.4)
+			(end 6.8 -4.4)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "f26727b9-a465-4180-9900-1082bced2cbe")
+		)
+		(fp_line
+			(start -9.4 -4.4)
+			(end -9.4 8.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "4550cc20-1ea5-434e-9ff4-aa48d0a71d2a")
+		)
+		(fp_line
+			(start 7.19 9)
+			(end 7.19 -5.05)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "c33bc75a-ae12-4817-82b8-eb2e4e97bd87")
+		)
+		(fp_line
+			(start 7.19 9)
+			(end -9.81 9)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "256f12b1-efac-4b8c-a12e-55ef18a1ac9a")
+		)
+		(fp_line
+			(start -9.81 -5.05)
+			(end 7.19 -5.05)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "8cdf808e-620d-4a86-94e5-1604b06456ac")
+		)
+		(fp_line
+			(start -9.81 -5.05)
+			(end -9.81 9)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "212d89ce-f3ec-4b97-a68e-6b6bdeb6fee1")
+		)
+		(fp_line
+			(start 6.7 8.5)
+			(end -9.3 8.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "ce28879b-0e3d-45e1-8c79-b771935d7c0a")
+		)
+		(fp_line
+			(start 6.7 -4.3)
+			(end 6.7 8.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "6dd30da3-a5df-42d1-ac32-0c05523d741e")
+		)
+		(fp_line
+			(start -9.3 8.5)
+			(end -9.3 -4.3)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "9eca4b45-c999-40b0-bf0c-50e7bedbbb7a")
+		)
+		(fp_line
+			(start -9.3 -4.3)
+			(end 6.7 -4.3)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "1129db54-d924-4502-8833-908e6bb33a31")
+		)
+		(fp_text user "${REFERENCE}"
+			(at -1.27 -6.35 0)
+			(layer "F.Fab")
+			(uuid "172a30cb-5f1a-43a9-83bb-326434fd0838")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "1" thru_hole rect
+			(at 0 0 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "passive")
+			(uuid "d7ca5334-2ad0-459a-b0d8-d1fb7e93d47d")
+		)
+		(pad "2" thru_hole circle
+			(at -2.6 0 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "passive+no_connect")
+			(uuid "3010e9ef-6275-4351-b44d-460a11554da4")
+		)
+		(pad "3" thru_hole circle
+			(at 2.1 0 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "passive")
+			(uuid "c79a8510-f3c5-40c7-9dcc-0b262ff94c59")
+		)
+		(pad "4" thru_hole circle
+			(at -4.7 0 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "passive")
+			(uuid "4ceb5dcd-b299-44d3-b36a-cbc0690f9702")
+		)
+		(pad "5" thru_hole circle
+			(at 2.1 -2.8 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "passive")
+			(uuid "432653ae-9840-4544-968b-20d7377ca331")
+		)
+		(pad "6" thru_hole circle
+			(at -4.7 -2.8 0)
+			(size 1.6 1.6)
+			(drill 0.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "passive+no_connect")
+			(uuid "aea65f4d-0f57-4bcb-809e-493f07f24d0b")
+		)
+		(pad "7" thru_hole oval
+			(at -8.15 2.85 0)
+			(size 2 3.5)
+			(drill oval 1 2.5)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "input")
+			(uuid "b5587319-7243-4933-b206-d8d33ff6de7d")
+		)
+		(pad "7" thru_hole oval
+			(at -1.3 3.65 0)
+			(size 4 2)
+			(drill oval 3 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "input")
+			(uuid "168f1100-89d7-4bb7-81de-b37995e8e945")
+		)
+		(pad "7" thru_hole oval
+			(at 5.55 2.85 0)
+			(size 2 3.5)
+			(drill oval 1 2.5)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			
+			(pintype "input")
+			(uuid "57c5ee93-e3c5-4136-8eec-2013ec0cd255")
+		)
+		(embedded_fonts no)
+)
