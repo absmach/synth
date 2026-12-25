@@ -524,7 +524,9 @@ impl Pad {
             (size.1 / 2.0 - radius).max(0.0),
         );
         let (sin, cos) = self.angle_deg.to_radians().sin_cos();
+        let (ox, oy) = self.copper_offset();
         let to_board = |qx: f64, qy: f64| {
+            let (qx, qy) = (qx + ox, qy + oy);
             Point::new(
                 self.at
                     .x_nm
@@ -552,16 +554,21 @@ impl Pad {
     /// rectangle, oval or circle. For a supported custom pad take the
     /// minimum across the anchor and its extensions. DFM rules use
     /// [`Self::copper_distance_nm`] for a conservative bounding box.
+    ///
+    /// The copper is where a drill offset puts it. Measured about the hole
+    /// instead, a track that ends on the copper of an offset pad is a
+    /// millimetre away from it and the net reads as open.
     #[must_use]
     pub fn signed_distance_nm(&self, p: Point) -> f64 {
         let size = (self.size_nm.0 as f64, self.size_nm.1 as f64);
-        let anchor = self.distance_in_frame(p, (0.0, 0.0), size);
+        let (ox, oy) = self.copper_offset();
+        let anchor = self.distance_in_frame(p, (ox, oy), size);
         let boxes = self
             .copper_extensions
             .iter()
             .fold(anchor, |distance, &(a, b)| {
                 let (offset, extent) = extension_frame(a, b);
-                distance.min(self.distance_in_frame(p, offset, extent))
+                distance.min(self.distance_in_frame(p, (offset.0 + ox, offset.1 + oy), extent))
             });
         let (x, y) = self.to_pad_frame(p);
         self.copper_polygons
@@ -571,12 +578,20 @@ impl Pad {
             })
     }
 
-    /// A board point in this pad's own frame.
+    /// How far the copper's centre is from the pad's `at`, in the pad's own
+    /// frame: the drill offset.
+    fn copper_offset(&self) -> (f64, f64) {
+        (self.drill_offset_nm.0 as f64, self.drill_offset_nm.1 as f64)
+    }
+
+    /// A board point in the frame of this pad's copper: the pad's own axes,
+    /// about the centre of its copper.
     fn to_pad_frame(&self, p: Point) -> (f64, f64) {
         let (sin, cos) = self.angle_deg.to_radians().sin_cos();
         let dx = p.x_nm.saturating_sub(self.at.x_nm) as f64;
         let dy = p.y_nm.saturating_sub(self.at.y_nm) as f64;
-        (dx * cos - dy * sin, dx * sin + dy * cos)
+        let (ox, oy) = self.copper_offset();
+        (dx * cos - dy * sin - ox, dx * sin + dy * cos - oy)
     }
 
     /// Distance in nanometres from a track centreline `a`-`b` to this pad's
@@ -589,14 +604,8 @@ impl Pad {
     /// [`Self::signed_distance_nm`] describes.
     #[must_use]
     pub fn segment_distance_nm(&self, a: Point, b: Point) -> f64 {
-        let (sin, cos) = self.angle_deg.to_radians().sin_cos();
-        let to_pad = |p: Point| {
-            let dx = p.x_nm.saturating_sub(self.at.x_nm) as f64;
-            let dy = p.y_nm.saturating_sub(self.at.y_nm) as f64;
-            (dx * cos - dy * sin, dx * sin + dy * cos)
-        };
-        let (ax, ay) = to_pad(a);
-        let (bx, by) = to_pad(b);
+        let (ax, ay) = self.to_pad_frame(a);
+        let (bx, by) = self.to_pad_frame(b);
         let size = (self.size_nm.0 as f64, self.size_nm.1 as f64);
         let (hx, hy) = (size.0 / 2.0, size.1 / 2.0);
         let radius = self.corner_radius_nm(size);
@@ -3035,8 +3044,31 @@ mod tests {
         // Copper centre (21, 20), radius 1.5: its edge is at 22.5, not 21.5.
         assert!(pad.copper_distance_nm(at(22.5)).abs() < 1.0);
         assert!(pad.copper_distance_nm(at(18.5)) > 0.0);
-        // The router's measure is untouched by the offset.
-        assert!(pad.signed_distance_nm(at(21.5)).abs() < 1.0);
+        // Every measure is to the copper where it is.
+        assert!(pad.signed_distance_nm(at(22.5)).abs() < 1.0);
+        assert!(pad.signed_distance_nm(at(18.5)) > 0.0);
+        // A track along x = 22.6 passes 0.1 mm from the copper's edge.
+        let track = |x: f64| {
+            let end = |y: f64| Point::new(mm_to_nm(x), mm_to_nm(y));
+            pad.segment_distance_nm(end(10.0), end(30.0))
+        };
+        assert!((track(22.6) - 100_000.0).abs() < 1.0);
+        assert!(track(21.0) <= 0.0);
+    }
+
+    #[test]
+    fn a_turned_offset_pad_has_its_copper_where_kicad_draws_it() {
+        // A 2 mm square land at a quarter turn, its copper 0.5 mm back along
+        // its own x axis: on the board that is 0.5 mm down the y axis.
+        let mut pad = pad_at_origin("rect", 2.0, 2.0, 90.0, 0.0);
+        pad.at = Point::new(mm_to_nm(140.27), mm_to_nm(94.25));
+        pad.drill_offset_nm = (mm_to_nm(-0.5), 0);
+        let at = |x: f64, y: f64| Point::new(mm_to_nm(x), mm_to_nm(y));
+        // Copper spans x 139.27 to 141.27 and y 93.75 to 95.75.
+        assert!(pad.signed_distance_nm(at(140.27, 95.65)) < 0.0);
+        assert!(pad.signed_distance_nm(at(140.27, 93.65)) > 0.0);
+        // A track that ends just inside its lower left corner touches it.
+        assert!(pad.segment_distance_nm(at(132.17, 95.65), at(139.27, 95.65)) <= 1.0);
     }
 
     #[test]
