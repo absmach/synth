@@ -1,6 +1,6 @@
 {
   "schema_version": "synth.m8sbc-routing-checkpoint.v1",
-  "board": "m8sbc-486-mini-itx-phase2g.kicad_pcb",
+  "board": "m8sbc-486-mini-itx-phase2h.kicad_pcb",
   "form_factor": "Mini-ITX",
   "board_size_mm": [170, 170],
   "source_fixture": "qualification/fixtures/m8sbc-486",
@@ -21,13 +21,14 @@
       {"selected": 12, "routed": 9, "multipoint_pads_connected": 12, "multipoint_pads_total": 13},
       {"selected": 12, "routed": 10},
       {"selected": 12, "routed": 10},
-      {"selected": 12, "routed": 11, "multipoint_pads_connected": 145, "multipoint_pads_total": 145}
+      {"selected": 12, "routed": 11, "multipoint_pads_connected": 145, "multipoint_pads_total": 145},
+      {"selected": 2, "routed": 0, "nets": ["/A8", "/A17"], "reason": "no legal escape at the 0.46 mm minimum via"}
     ],
     "whole_board_connectivity": {
       "status": "incomplete",
       "issues": 88,
       "unrouted_nets": 85,
-      "partially_routed_nets": ["GND (13 components)", "/A8", "/A17"]
+      "partially_routed_nets": ["GND (U2 pad 33 isolated)", "/A8", "/A17"]
     }
   },
   "independent_checks": {
@@ -35,7 +36,7 @@
     "erc_violations": 0,
     "drc_errors": 0,
     "drc_warnings": 2,
-    "drc_unconnected_items": 293,
+    "drc_unconnected_items": 283,
     "netlist_parity_violations": 0,
     "schematic_connected_nets": 190,
     "pcb_connected_nets": 190,
@@ -46,7 +47,7 @@
   "scope_gaps": [
     "Intel 486 PGA-168 fallback rather than i5-9400/B360",
     "PCIe, NVMe, and SATA are absent",
-    "85 nets remain unrouted; /A8 and /A17 are partial; GND remains 13 components",
+    "85 nets remain unrouted; U2 GND, /A8 and /A17 remain disconnected",
     "U1 GND pads A9 and M17 are solid connected and require assembly review"
   ]
 }
