@@ -1,0 +1,42 @@
+{
+  "disconnected_pads_after": 470,
+  "disconnected_pads_before": 484,
+  "excluded_plane_nets": [
+    "GND"
+  ],
+  "fragmented": [
+    [
+      "GND",
+      3,
+      4
+    ]
+  ],
+  "gained": [
+    "/AVR/XTAL1",
+    "/AVR/XTAL2",
+    "/AVR/~{AVR_PEN}",
+    "/AVR/~{AVR_RESET}",
+    "/AVR/~{FPGA_PROG}",
+    "/CLK_PIT",
+    "/CPU/CLKMUL",
+    "/CPU/CPU_CLK",
+    "/CPU/~{BE0}",
+    "/CPU_RESET"
+  ],
+  "gained_zone": [],
+  "joins_compared": 190,
+  "joins_needed_after": 465,
+  "joins_needed_before": 483,
+  "lost": [],
+  "lost_zone": [],
+  "nets_compared": 190,
+  "rejected_on_excluded_plane_nets_alone": false,
+  "verdict": "accept",
+  "worsened": [
+    [
+      "GND",
+      3,
+      8
+    ]
+  ]
+}
