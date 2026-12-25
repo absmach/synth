@@ -3362,7 +3362,67 @@ fn part_no_connect_pins(parts: &[MatchedPart<'_>]) -> BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PcbBoard, copper_sizes, footprint_names, infer_kind, outline_loops};
+    use super::{
+        PcbBoard, copper_sizes, footprint_module, footprint_names, infer_kind, outline_loops,
+        pad_signature,
+    };
+
+    /// A board with one footprint `Lib:Hole` per entry of `pads`, each with
+    /// the pad text given.
+    fn board_of_holes(pads: &[&str]) -> PcbBoard {
+        let footprints = pads
+            .iter()
+            .enumerate()
+            .map(|(index, pad)| {
+                format!(
+                    "(footprint \"Lib:Hole\" (layer \"F.Cu\") (at {index}0 10)\n  \
+                     (property \"Reference\" \"H{index}\" (at 0 0) (layer \"F.SilkS\"))\n  {pad})"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n{footprints})"
+        ))
+        .expect("the board parses")
+    }
+
+    #[test]
+    fn a_back_side_footprint_of_many_drawings_is_copied_in_good_time() {
+        // A logo: forty thousand polygons and no arc, so one of the heads the
+        // mirroring looks for never comes. Searching for it afresh at every
+        // list took minutes; it has to take a moment.
+        let polygons =
+            "(fp_poly (pts (xy 0 0) (xy 1 0) (xy 1 1)) (layer \"B.SilkS\"))\n".repeat(40_000);
+        let board = PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n\
+             (footprint \"Lib:Logo\" (layer \"B.Cu\") (at 10 10)\n  \
+             (property \"Reference\" \"G1\" (at 0 0) (layer \"B.SilkS\"))\n{polygons}))"
+        ))
+        .expect("the board parses");
+        let started = std::time::Instant::now();
+        let module = footprint_module(&board.footprints[0], "Logo").expect("a copy");
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+        // Mirrored to the front: y negated, layers swapped.
+        assert!(module.contains("(xy 1 -1)") && module.contains("F.SilkS"));
+    }
+
+    #[test]
+    fn instances_of_one_footprint_with_different_pads_are_told_apart() {
+        let board = board_of_holes(&[
+            "(pad \"0\" thru_hole circle (at 0 0) (size 0.8382 0.8382) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+            // The same pad, with its turn written out and a trailing zero.
+            "(pad \"0\" thru_hole circle (at 0 0 360) (size 0.83820 0.8382) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+            // A larger pad, moved: another footprint under the same id.
+            "(pad \"0\" thru_hole circle (at 0 -0.0635) (size 0.9 0.9) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+        ]);
+        let [first, same, other] = [0, 1, 2].map(|i| pad_signature(&board.footprints[i]));
+        assert!(!first.is_empty());
+        assert_eq!(first, same);
+        assert_ne!(first, other);
+    }
 
     #[test]
     fn retraced_zone_edge_at_the_seam_has_no_area() {
