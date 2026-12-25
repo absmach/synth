@@ -1072,6 +1072,17 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     ))
 }
 
+/// Whether a pad is on a net: `(net 0 "")` and `(net "")` name none.
+fn pad_has_net(pad: &str) -> bool {
+    let Some(at) = pad.find("(net ") else {
+        return false;
+    };
+    let named = pad[at + 5..].split(')').next().unwrap_or("");
+    named
+        .split_whitespace()
+        .any(|word| !matches!(word, "0" | "\"\""))
+}
+
 /// `body` with every through-hole pad that is only a hole written as one.
 ///
 /// A mounting hole is often drawn as a plated pad the size of its drill: no
@@ -1107,7 +1118,7 @@ fn bare_holes_unplated(body: &str) -> String {
             && size.len() == 2
             && size[0] <= hole.0 + 1e-3
             && size[1] <= hole.1 + 1e-3
-            && !pad.contains("(net ")
+            && !pad_has_net(pad)
             && !pad.contains("(primitives");
         out.push_str(&body[pos..start]);
         if bare && let Some(kind) = pad.find(" thru_hole ") {
@@ -3243,6 +3254,8 @@ mod tests {
         // No copper past the drill and no net: a mounting hole.
         let hole = super::bare_holes_unplated(&pad("(size 3.2 3.2) (drill 3.2)"));
         assert!(hole.starts_with("(pad \"1\" np_thru_hole circle"), "{hole}");
+        let unnamed = super::bare_holes_unplated(&pad("(size 3.2 3.2) (drill 3.2) (net 0 \"\")"));
+        assert!(unnamed.contains(" np_thru_hole "), "{unnamed}");
         let slot = super::bare_holes_unplated(&pad("(size 1 2) (drill oval 1 2)"));
         assert!(slot.contains(" np_thru_hole "), "{slot}");
         // A ring, however thin, or a net, and it stays the plated pad it is.
