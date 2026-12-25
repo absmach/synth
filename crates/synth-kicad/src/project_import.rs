@@ -1063,11 +1063,132 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     };
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
     let body = strip_pad_nets(&body)?;
+    let body = with_closed_courtyards(&body);
     Some(format!(
         "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
         escape(name),
         body.trim_end()
     ))
+}
+
+/// How near two ends of courtyard lines must be to count as joined, in
+/// hundredths of a millimetre: KiCad's own tolerance for chaining an outline.
+const COURTYARD_JOIN: f64 = 100.0;
+
+/// `body` with the gaps in its courtyards closed.
+///
+/// A courtyard is the closed outline a part keeps other parts out of. Old
+/// and home-made footprints often leave it open: three sides of a module
+/// with the antenna end undrawn, or corners that stop short of each other.
+/// KiCad reports each placed copy of such a footprint as an error, on a board
+/// that has nothing wrong with it. The copy Synth keeps gets the missing
+/// sides: each loose end is joined to the loose end nearest to it with a
+/// straight line, which is the side the drawing left out.
+///
+/// Nothing is done for a layer with no loose end, with an odd number of them,
+/// or with lines that span no area; and arcs written the old way, by centre
+/// and angle, are not followed.
+fn with_closed_courtyards(body: &str) -> String {
+    let mut out = body.trim_end().to_string();
+    for layer in ["F.CrtYd", "B.CrtYd"] {
+        let marks = [format!("(layer \"{layer}\")"), format!("(layer {layer})")];
+        let mut ends: Vec<(i32, i32)> = Vec::new();
+        let mut template = None;
+        let mut followed = true;
+        let mut pos = 0;
+        while let Some(found) = body[pos..].find("(fp_") {
+            let start = pos + found;
+            let Some(end) = list_end(body, start) else {
+                break;
+            };
+            pos = end;
+            let drawing = &body[start..end];
+            let (line, arc) = (
+                drawing.starts_with("(fp_line"),
+                drawing.starts_with("(fp_arc"),
+            );
+            if !(line || arc) || !marks.iter().any(|mark| drawing.contains(mark.as_str())) {
+                continue;
+            }
+            let point = |key: &str| -> Option<(i32, i32)> {
+                let rest = &drawing[drawing.find(key)? + key.len()..];
+                let mut numbers = rest
+                    .split(')')
+                    .next()?
+                    .split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok());
+                let (x, y) = (numbers.next()?, numbers.next()?);
+                Some((
+                    (x * COURTYARD_JOIN).round() as i32,
+                    (y * COURTYARD_JOIN).round() as i32,
+                ))
+            };
+            let (Some(a), Some(b)) = (point("(start "), point("(end ")) else {
+                followed = false;
+                continue;
+            };
+            if arc && drawing.contains("(angle ") {
+                followed = false;
+            }
+            if line && template.is_none() {
+                template = Some(drawing);
+            }
+            ends.extend([a, b]);
+        }
+        let Some(template) = template.filter(|_| followed) else {
+            continue;
+        };
+        // A point where an odd number of lines end is a loose end.
+        ends.sort_unstable();
+        let mut loose: Vec<(i32, i32)> = Vec::new();
+        for group in ends.chunk_by(|a, b| a == b) {
+            if group.len() % 2 == 1 {
+                loose.push(group[0]);
+            }
+        }
+        let span = |pick: fn(&(i32, i32)) -> i32| {
+            let all = ends.iter().map(pick);
+            all.clone().max().unwrap_or(0) - all.min().unwrap_or(0)
+        };
+        if loose.is_empty() || loose.len() % 2 == 1 || span(|p| p.0) == 0 || span(|p| p.1) == 0 {
+            continue;
+        }
+        while let Some(from) = loose.pop() {
+            let far =
+                |p: &(i32, i32)| i64::from(p.0 - from.0).pow(2) + i64::from(p.1 - from.1).pow(2);
+            let Some(nearest) = (0..loose.len()).min_by_key(|&i| far(&loose[i])) else {
+                break;
+            };
+            let to = loose.swap_remove(nearest);
+            let mm = |v: i32| f64::from(v) / COURTYARD_JOIN;
+            let side = with_list(
+                template,
+                "(start ",
+                &format!("(start {} {})", mm(from.0), mm(from.1)),
+            );
+            let side = with_list(&side, "(end ", &format!("(end {} {})", mm(to.0), mm(to.1)));
+            let side = without_list(&without_list(&side, "(uuid "), "(tstamp ");
+            out.push_str("\n\t");
+            out.push_str(&side);
+        }
+    }
+    out
+}
+
+/// `text` with its first list that begins with `head` replaced by `new`.
+fn with_list(text: &str, head: &str, new: &str) -> String {
+    let Some(start) = text.find(head) else {
+        return text.to_string();
+    };
+    let Some(end) = list_end(text, start) else {
+        return text.to_string();
+    };
+    format!("{}{new}{}", &text[..start], &text[end..])
+}
+
+/// `text` without its first list that begins with `head`.
+fn without_list(text: &str, head: &str) -> String {
+    with_list(text, head, "")
 }
 
 /// `body` less every drawing (`fp_line`, `fp_arc`, …) on Edge.Cuts.
@@ -3009,6 +3130,42 @@ mod tests {
         ] {
             assert!(super::pads_differ(board, other), "{other}");
         }
+    }
+
+    #[test]
+    fn an_open_courtyard_gets_its_missing_sides() {
+        let line = |a: (f64, f64), b: (f64, f64), layer: &str| {
+            format!(
+                "(fp_line (start {} {}) (end {} {}) (stroke (width 0.05) (type solid)) \
+                 (layer \"{layer}\") (uuid \"u\"))\n",
+                a.0, a.1, b.0, b.1
+            )
+        };
+        // A module drawn on three sides, the antenna end left open; and a
+        // second gap where two corners stop short of each other.
+        let open = line((-8.0, -6.0), (-8.0, 6.0), "F.CrtYd")
+            + &line((-8.0, 6.0), (8.0, 6.0), "F.CrtYd")
+            + &line((8.0, 6.0), (8.0, 0.5), "F.CrtYd")
+            + &line((8.0, -0.5), (8.0, -6.0), "F.CrtYd")
+            + &line((-8.0, -6.0), (-7.0, -6.0), "F.SilkS");
+        let closed = super::with_closed_courtyards(&open);
+        // Two sides added: across the open end, and over the short gap.
+        assert_eq!(closed.matches("\"F.CrtYd\"").count(), 6, "{closed}");
+        assert!(
+            closed.contains("(start 8 -6) (end -8 -6)")
+                || closed.contains("(start -8 -6) (end 8 -6)")
+        );
+        assert!(
+            closed.contains("(start 8 -0.5) (end 8 0.5)")
+                || closed.contains("(start 8 0.5) (end 8 -0.5)")
+        );
+        // The added sides carry no identity of the line they were modelled on.
+        assert_eq!(closed.matches("(uuid").count(), 5);
+        // Closed already, it is left as it is; so is a lone line, which no
+        // side can make into an area.
+        assert_eq!(super::with_closed_courtyards(&closed), closed.trim_end());
+        let single = line((0.0, 0.0), (5.0, 0.0), "F.CrtYd");
+        assert_eq!(super::with_closed_courtyards(&single), single.trim_end());
     }
 
     #[test]
