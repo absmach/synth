@@ -2082,7 +2082,62 @@ fn custom_pad_polygons(pad: &Node, size: (i64, i64)) -> Vec<(Vec<Point>, i64)> {
             };
             reaches_anchor.then_some((vertices, grow))
         })
+        .chain(custom_pad_discs(primitives, size, rectangular_anchor))
         .collect()
+}
+
+/// Sides of the polygon a filled circle of a custom pad is measured as. At
+/// 64 the polygon is within a thousandth of the radius of the circle.
+const DISC_SIDES: usize = 64;
+
+/// The filled circles of a custom pad that reach into its anchor, each as a
+/// polygon. A rounded pad (a solder jumper's half, a teardrop land) is drawn
+/// as an anchor with circles at its ends; left out, the pad's copper stops at
+/// the anchor and a track that ends on the rounded end is read as apart.
+fn custom_pad_discs(
+    primitives: &Node,
+    size: (i64, i64),
+    rectangular_anchor: bool,
+) -> impl Iterator<Item = (Vec<Point>, i64)> + '_ {
+    primitives.find_all("gr_circle").filter_map(move |circle| {
+        if !matches!(circle.child_atom("fill"), Some("yes" | "solid")) {
+            return None;
+        }
+        let (centre, rim) = (parse_point(circle, "center")?, parse_point(circle, "end")?);
+        let radius = (rim.x_nm.saturating_sub(centre.x_nm) as f64)
+            .hypot(rim.y_nm.saturating_sub(centre.y_nm) as f64);
+        if radius <= 0.0 {
+            return None;
+        }
+        let vertices: Vec<Point> = (0..DISC_SIDES)
+            .map(|i| {
+                let turn = std::f64::consts::TAU * i as f64 / DISC_SIDES as f64;
+                Point::new(
+                    centre
+                        .x_nm
+                        .saturating_add((radius * turn.cos()).round() as i64),
+                    centre
+                        .y_nm
+                        .saturating_add((radius * turn.sin()).round() as i64),
+                )
+            })
+            .collect();
+        let grow = mm_to_nm(
+            circle
+                .find("stroke")
+                .and_then(|s| s.child_f64("width"))
+                .or_else(|| circle.child_f64("width"))
+                .unwrap_or(0.0),
+        ) / 2;
+        let reaches_anchor = if rectangular_anchor {
+            polygon_rect_distance_nm(&vertices, size.0 as f64 / 2.0, size.1 as f64 / 2.0)
+                <= grow as f64
+        } else {
+            point_polygon_distance_nm(0.0, 0.0, &vertices)
+                <= size.0.min(size.1) as f64 / 2.0 + grow as f64
+        };
+        reaches_anchor.then_some((vertices, grow))
+    })
 }
 
 /// Bounding box `(centre offset, size)` of a custom pad's anchor and
@@ -3037,6 +3092,35 @@ mod tests {
         assert!(pad.copper_distance_nm(at(18.5)) > 0.0);
         // The router's measure is untouched by the offset.
         assert!(pad.signed_distance_nm(at(21.5)).abs() < 1.0);
+    }
+
+    #[test]
+    fn the_rounded_end_of_a_jumper_pad_is_copper() {
+        // Half of a solder jumper: a rectangular anchor, a polygon, and a
+        // filled circle at each end that rounds it.
+        let text = r#"(kicad_pcb (footprint "J" (layer "F.Cu") (at 141.85 83.625)
+          (pad "2" smd custom (at 0.65 0 270) (size 1 0.5) (layers "F.Cu" "F.Mask")
+            (options (clearance outline) (anchor rect))
+            (primitives
+              (gr_circle (center 0 0.25) (end 0.5 0.25) (width 0) (fill yes))
+              (gr_circle (center 0 -0.25) (end 0.5 -0.25) (width 0) (fill yes))
+              (gr_poly (pts (xy 0 0.75) (xy -0.5 0.75) (xy -0.5 -0.75) (xy 0 -0.75))
+                (width 0) (fill yes))
+              (gr_circle (center 3 3) (end 3.2 3) (width 0) (fill yes))
+              (gr_circle (center 0 0) (end 0.4 0) (width 0.05) (fill no))
+            ))))"#;
+        let board = PcbBoard::parse(text).expect("parses");
+        let pad = board.pads().next().expect("a pad");
+        // The polygon and the two circles on the anchor; not the circle that
+        // lies apart from it, nor the one that is only an outline.
+        assert_eq!(pad.copper_polygons.len(), 3);
+        let point = |x, y| Point::new(mm_to_nm(x), mm_to_nm(y));
+        // A track that ends inside a rounded end, past the anchor and the
+        // polygon, is on the copper.
+        assert!(pad.signed_distance_nm(point(142.95, 84.05)) < 0.0);
+        assert!(pad.segment_distance_nm(point(144.75, 85.85), point(142.95, 84.05)) <= 0.0);
+        // Just past the round of the end is bare board.
+        assert!(pad.signed_distance_nm(point(143.05, 84.25)) > 0.0);
     }
 
     #[test]
