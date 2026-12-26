@@ -1468,9 +1468,17 @@ fn with_welded_courtyards(body: &str) -> String {
                 lines.push((start, end, [a, b]));
             }
         }
-        // The corner each end belongs to: the first end written within reach.
+        // Only an end that meets no other is welded, and only to another
+        // such end: where lines already meet, the corner is as drawn, and two
+        // drawings that pass close by each other stay two drawings.
+        let all: Vec<(f64, f64)> = lines.iter().flat_map(|(_, _, ends)| *ends).collect();
+        let loose = |p: (f64, f64)| all.iter().filter(|q| **q == p).count() % 2 == 1;
+        // The corner a loose end belongs to: the first one written within reach.
         let mut corners: Vec<(f64, f64)> = Vec::new();
         let mut corner_of = |p: (f64, f64)| -> (f64, f64) {
+            if !loose(p) {
+                return p;
+            }
             let near = |c: &&(f64, f64)| (c.0 - p.0).hypot(c.1 - p.1) <= COURTYARD_WELD_MM;
             if let Some(corner) = corners.iter().find(near) {
                 return *corner;
@@ -4471,16 +4479,28 @@ mod tests {
             + &line((3.3, -1.75), (3.3, 4.3))
             + ")";
         let welded = super::with_welded_courtyards(&body);
-        assert_eq!(welded.matches("F.CrtYd").count(), 4, "{welded}");
+        // The two ends that met nothing now meet each other; the corners
+        // that were drawn true are as drawn.
+        assert_eq!(welded.matches("F.CrtYd").count(), 5, "{welded}");
         assert!(!welded.contains("-1.74244"), "{welded}");
-        assert!(
-            welded.contains("(start -3.3 -1.75) (end 3.3 -1.74)"),
-            "{welded}"
-        );
-        assert!(
-            welded.contains("(start 3.3 -1.74) (end 3.3 4.3)"),
-            "{welded}"
-        );
+        for side in [
+            "(start -3.3 -1.75) (end 3.3 -1.74)",
+            "(start 3.3 -1.74) (end 3.3 -1.75)",
+            "(start 3.3 -1.75) (end 3.3 4.3)",
+        ] {
+            assert!(welded.contains(side), "{side}: {welded}");
+        }
+        // Two drawings whose corners pass within the weld of each other, each
+        // closed on its own, are left as two.
+        let near = String::from("(footprint \"U\"\n")
+            + &line((-1.016, -8.382), (14.986, -8.382))
+            + &line((14.986, -8.382), (-1.016, -1.0))
+            + &line((-1.016, -1.0), (-1.016, -8.382))
+            + &line((-1.008, -8.4), (14.992, -2.6))
+            + &line((14.992, -2.6), (-1.008, -2.6))
+            + &line((-1.008, -2.6), (-1.008, -8.4))
+            + ")";
+        assert_eq!(super::with_welded_courtyards(&near), near);
         // A side drawn four times over is one side.
         let side = line((0.0, 0.0), (1.0, 0.0));
         let back = line((1.0, 0.0), (0.0, 0.0));
