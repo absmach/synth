@@ -1454,7 +1454,9 @@ fn bare_holes_unplated(body: &str) -> String {
             && !pad.contains("(primitives");
         out.push_str(&body[pos..start]);
         if bare && let Some(kind) = pad.find(" thru_hole ") {
-            out.push_str(&pad[..kind]);
+            // A plain hole has no number: nothing lands on it, and the board
+            // is written with it unnumbered, so the library copy must match.
+            out.push_str("(pad \"\"");
             out.push_str(" np_thru_hole ");
             out.push_str(&pad[kind + " thru_hole ".len()..]);
         } else {
@@ -4590,7 +4592,7 @@ mod tests {
         };
         // No copper past the drill and no net: a mounting hole.
         let hole = super::bare_holes_unplated(&pad("(size 3.2 3.2) (drill 3.2)"));
-        assert!(hole.starts_with("(pad \"1\" np_thru_hole circle"), "{hole}");
+        assert!(hole.starts_with("(pad \"\" np_thru_hole circle"), "{hole}");
         let unnamed = super::bare_holes_unplated(&pad("(size 3.2 3.2) (drill 3.2) (net 0 \"\")"));
         assert!(unnamed.contains(" np_thru_hole "), "{unnamed}");
         let slot = super::bare_holes_unplated(&pad("(size 1 2) (drill oval 1 2)"));
