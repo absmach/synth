@@ -1,0 +1,13 @@
+{
+  "transport": "stdio",
+  "server": "synth-mcp",
+  "server_version": "0.1.8",
+  "tool": "synth_validate",
+  "verdict": "READY",
+  "status": "ok",
+  "error_count": 0,
+  "warning_count": 112,
+  "design": "../i5_9400_b360_microatx_prototype.synth",
+  "tier2_registry": "../../user-registry/prototype",
+  "full_diagnostics": "verification-synth-validate.json"
+}

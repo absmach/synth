@@ -27,8 +27,9 @@ MicroATX B, C, F, and M positions.
   `silk_over_copper` warnings (silkscreen clipped by solder mask).
 - Pad/net parity: pass, 1,307 pads compared, no missing/added pads or net
   assignment changes.
-- Synth source validation: exit 0 with no errors (112 warnings and one
-  informational diagnostic, including prototype-part/impedance advisories).
+- Actual local Synth MCP stdio `synth_validate`: `READY`, zero errors, 112
+  warnings. The MCP result summary is in `verification-synth-mcp.json`; CLI
+  diagnostics are in `verification-synth-validate.json`.
 - Synth audit: routed state, 5,371 segments and 1,393 vias. It reports 27
   differential-pair skew errors against the source's 2 mm maximum, plus
   159 crosstalk and 1,281 return-via-coverage warnings. This board is
