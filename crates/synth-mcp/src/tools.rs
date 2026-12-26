@@ -5918,23 +5918,54 @@ fn execute_place_with_hints(
     // has one is placed without compaction.
     let sidecar_opt = resolve_placement_sidecar(args, file_name);
     let compact = !sidecar_opt.as_deref().is_some_and(std::path::Path::exists);
-    let placement_result = requested_dimensions.map_or_else(
-        || synth_place::place_with_hints_compacting(&board, &hints, compact),
-        |(width, height)| {
+    // A sidecar that fixes every part and the board's edge (an imported
+    // board, an exact placement) leaves nothing to place: the answer is that
+    // board. Placing afresh and laying the fixed positions over the new
+    // outline reported the parts as off the board and on top of each other,
+    // while `export-kicad` wrote the board as it was. Hints move nothing
+    // then, and none is reported as met.
+    let fixed = if requested_dimensions.is_none() {
+        sidecar_opt
+            .as_deref()
+            .and_then(|path| {
+                synth_layout::sidecar::SidecarLayout::load_from_file(path)
+                    .ok()
+                    .flatten()
+            })
+            .and_then(|sidecar| synth_kicad::fixed_placement(&board, &sidecar))
+    } else {
+        None
+    };
+    let placement_is_fixed = fixed.is_some();
+    let placement_result = match (fixed, requested_dimensions) {
+        (Some(placement), _) => Ok((
+            placement,
+            synth_place::HintSatisfactionReport { hints: Vec::new() },
+        )),
+        (None, None) => synth_place::place_with_hints_compacting(&board, &hints, compact),
+        (None, Some((width, height))) => {
             synth_place::place_with_hints_and_dimensions(&board, &hints, width, height)
-        },
-    );
+        }
+    };
 
     match placement_result {
         Ok((mut placement, report)) => {
-            if let Some(sc_path) = sidecar_opt.as_deref()
+            if !placement_is_fixed
+                && let Some(sc_path) = sidecar_opt.as_deref()
                 && let Some(sidecar) = synth_layout::sidecar::SidecarLayout::load_from_file(sc_path)
                     .map_err(|e| e.to_string())?
             {
                 synth_place::apply_sidecar_overrides(&board, &mut placement, &sidecar);
             }
-            let placement_description =
+            let mut placement_description =
                 synth_place::describe_placement_external(&board, &placement);
+            // The review estimates each courtyard as a box, to steer the
+            // placer. A fixed placement has no placer to steer: its findings
+            // are still listed, and KiCad's check of the real courtyards is
+            // what passes or fails the board.
+            if placement_is_fixed {
+                placement_description.visual_review.requires_revision = false;
+            }
             // Placement writes nothing; its items are the hints.
             let outcome = hint_outcome(&report).to_value();
             let mut gates = vec![
