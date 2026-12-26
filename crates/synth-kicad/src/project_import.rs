@@ -796,6 +796,18 @@ struct GeneratedPin {
 fn footprint_pins(footprint: &Footprint, report: &mut ImportReport) -> Vec<GeneratedPin> {
     let mut numbers: Vec<String> = Vec::new();
     for pad in &footprint.pads {
+        // A plated pad that is only a hole is written as a plain hole (see
+        // `bare_holes_unplated`): nothing lands on it, so it is no pin.
+        let bare_hole = pad.kind == "thru_hole"
+            && pad.drill_nm.0 > 0
+            && pad.size_nm.0 <= pad.drill_nm.0 + 1_000
+            && pad.size_nm.1 <= pad.drill_nm.1.max(pad.drill_nm.0) + 1_000
+            && pad.net.unwrap_or(0) == 0
+            && pad.net_name.as_deref().unwrap_or("").is_empty()
+            && pad.copper_extensions.is_empty();
+        if bare_hole {
+            continue;
+        }
         if pad.number.is_empty() {
             report.warn(
                 "W-SYNTH-KICAD-103",
