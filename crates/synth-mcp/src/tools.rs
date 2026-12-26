@@ -2231,7 +2231,7 @@ fn check_board_against_kg(
 fn resolve_router(args: &Value) -> Result<synth_router::RouterEngine, String> {
     let requested = args["router"]
         .as_str()
-        .unwrap_or_else(|| synth_router::RouterEngine::default().as_str());
+        .unwrap_or_else(|| synth_router::default_engine().as_str());
     synth_router::RouterEngine::parse(requested).ok_or_else(|| {
         format!(
             "unknown router `{requested}`; expected `freerouting`, `fastroute`, `oxitrace`, `trouting`, `tau`, `pcb-router` or `kicad-routing-tools`. \
@@ -2241,8 +2241,9 @@ fn resolve_router(args: &Value) -> Result<synth_router::RouterEngine, String> {
 }
 
 /// Router selection for a compiled board: an explicit `router` argument
-/// always wins; without one, the design chooses — FastRoute by default,
-/// KiCadRoutingTools when a component asks for an escape method or layers.
+/// always wins; without one, the design chooses — Tau by default (FastRoute
+/// where Tau is not installed), KiCadRoutingTools when a component asks for
+/// an escape method or layers.
 fn resolve_router_for(
     args: &Value,
     board: &synth_ir::Board,
@@ -2351,7 +2352,7 @@ fn execute_router_capabilities(args: &Value) -> Result<Value, String> {
     let capabilities = synth_router::capability::discover_all(&request);
     Ok(serde_json::json!({
         "engines": capabilities,
-        "default_engine": synth_router::RouterEngine::default().as_str(),
+        "default_engine": synth_router::default_engine().as_str(),
         "hint": "Select an engine with the `router` argument on synth_route and synth_export. An unavailable engine is reported as router_unavailable; it is never silently replaced."
     }))
 }

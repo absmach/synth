@@ -37,9 +37,8 @@ pub enum RouterEngine {
     #[serde(rename = "kicad-routing-tools", alias = "kicadroutingtools")]
     KiCadRoutingTools,
     /// FastRoute, a Java-free Rust port of FreeRouting speaking the same
-    /// Specctra DSN→SES contract. The default engine: one binary, no
-    /// checkout or Python environment to provision.
-    #[default]
+    /// Specctra DSN→SES contract. One managed binary, with no checkout or
+    /// Python environment to provision: it routes where Tau is not installed.
     #[serde(rename = "fastroute", alias = "fast-route")]
     Fastroute,
     /// Oxitrace, a Rust port of FreeRouting speaking the same Specctra
@@ -57,6 +56,9 @@ pub enum RouterEngine {
     #[serde(rename = "pcb-router", alias = "pcb_router")]
     PcbRouter,
     /// Tau routes a KiCad project using the compiler’s net and process rules.
+    /// The default engine. It is built from its own checkout, so a machine
+    /// may lack it: see [`default_engine`].
+    #[default]
     Tau,
     /// The workspace's own deterministic router (`synth-route`).
     ///
@@ -130,16 +132,22 @@ impl RouterEngine {
     }
 
     /// The engine a design with no explicit `--router` choice should route
-    /// with, and why: FastRoute, unless a component asks for an escape
-    /// method or layers. FastRoute honours the via-in-pad policy, and it has
-    /// no separate escape stage, so `escape { off }` asks nothing of it. A
-    /// requested method or layer it cannot follow (see
+    /// with, and why: Tau, or FastRoute on a machine without Tau, unless a
+    /// component asks for an escape method or layers. Neither has a separate
+    /// escape stage, so `escape { off }` asks nothing of them. A requested
+    /// method or layer they cannot follow (see
     /// [`Self::escape_request_ignored`]), so such a design selects
     /// KiCadRoutingTools. An explicit operator/agent choice always
     /// outranks this recommendation; callers that accept one must check it
     /// first.
     #[must_use]
     pub fn recommended_for_board(board: &synth_ir::Board) -> (Self, &'static str) {
+        Self::recommended_given(board, tau_is_installed())
+    }
+
+    /// [`Self::recommended_for_board`] for a machine that has Tau or not.
+    #[must_use]
+    pub fn recommended_given(board: &synth_ir::Board, tau_installed: bool) -> (Self, &'static str) {
         if Self::default().escape_request_ignored(board) {
             return (
                 Self::KiCadRoutingTools,
@@ -147,7 +155,15 @@ impl RouterEngine {
                  kicad-routing-tools follows",
             );
         }
-        (Self::default(), "default engine (single managed binary)")
+        if tau_installed {
+            (Self::Tau, "default engine")
+        } else {
+            (
+                Self::Fastroute,
+                "Tau, the default engine, is not installed (set SYNTH_TAU_BIN or put `tau` on \
+                 PATH); FastRoute routes instead",
+            )
+        }
     }
 
     /// Whether the design asks for an escape (a method or layers, not
@@ -161,13 +177,10 @@ impl RouterEngine {
                 .any(|c| c.escape.as_ref().is_some_and(|intent| !intent.off))
     }
 
-    /// Engines eligible for automatic selection. Tau remains explicit during qualification.
+    /// Engines eligible for automatic selection.
     #[must_use]
     pub fn portfolio() -> Vec<Self> {
-        Self::all()
-            .into_iter()
-            .filter(|engine| *engine != Self::Tau)
-            .collect()
+        Self::all().into_iter().collect()
     }
 
     /// All external engines, in the order capability discovery reports them.
@@ -177,14 +190,33 @@ impl RouterEngine {
     #[must_use]
     pub fn all() -> [Self; 7] {
         [
+            Self::Tau,
             Self::Fastroute,
             Self::KiCadRoutingTools,
             Self::Freerouting,
             Self::Oxitrace,
             Self::Trouting,
             Self::PcbRouter,
-            Self::Tau,
         ]
+    }
+}
+
+/// Whether Tau can route on this machine: its CLI and KiCad's are found
+/// through the environment. Probed once for the process.
+#[must_use]
+pub fn tau_is_installed() -> bool {
+    static INSTALLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *INSTALLED.get_or_init(|| crate::tau::capability(&crate::ToolPaths::from_env()).available)
+}
+
+/// The engine a run with no router named uses: Tau, or FastRoute where Tau
+/// is not installed.
+#[must_use]
+pub fn default_engine() -> RouterEngine {
+    if tau_is_installed() {
+        RouterEngine::Tau
+    } else {
+        RouterEngine::Fastroute
     }
 }
 
@@ -1688,7 +1720,7 @@ mod tests {
         }
         assert_eq!(RouterEngine::all().len(), 7);
         assert!(RouterEngine::all().contains(&RouterEngine::Tau));
-        assert!(!RouterEngine::portfolio().contains(&RouterEngine::Tau));
+        assert!(RouterEngine::portfolio().contains(&RouterEngine::Tau));
     }
 
     #[test]
@@ -1701,8 +1733,8 @@ mod tests {
     }
 
     #[test]
-    fn fastroute_is_the_default_engine() {
-        assert_eq!(RouterEngine::default(), RouterEngine::Fastroute);
+    fn tau_is_the_default_engine() {
+        assert_eq!(RouterEngine::default(), RouterEngine::Tau);
         // Discovery leads with the default, so the first entry an operator
         // sees is the engine an unconfigured run would use.
         assert_eq!(RouterEngine::all()[0], RouterEngine::default());
@@ -1724,9 +1756,13 @@ mod tests {
     fn an_ordinary_design_recommends_the_default_engine() {
         let board =
             lowered("board \"b\" {\n  layers 2\n  component R1: resistor \"r_generic_0603\"\n}\n");
-        let (engine, reason) = RouterEngine::recommended_for_board(&board);
-        assert_eq!(engine, RouterEngine::Fastroute);
+        let (engine, reason) = RouterEngine::recommended_given(&board, true);
+        assert_eq!(engine, RouterEngine::Tau);
         assert!(!reason.is_empty());
+        // A machine without Tau still routes, and says which engine did.
+        let (engine, reason) = RouterEngine::recommended_given(&board, false);
+        assert_eq!(engine, RouterEngine::Fastroute);
+        assert!(reason.contains("Tau"), "{reason}");
     }
 
     #[test]
