@@ -147,7 +147,7 @@ fn graph_findings(ir: &serde_json::Value) -> Vec<String> {
         ("U2", "lmr38010"),
         ("U4", "usb2514b"),
         ("J_ETH", "rj45_ude_rb1_125b8g1a"),
-        ("J_HDMI", "hdmi_a_receptacle"),
+        ("J_HDMI", "hdmi_d_micro_molex_46765"),
         ("J_USB1", "usb_a_stacked_cui_uj2_adh_th"),
         ("J_USB2", "usb_a_stacked_cui_uj2_adh_th"),
         ("J_SD", "microsd_molex_47219_2001"),

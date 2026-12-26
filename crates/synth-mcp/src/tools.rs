@@ -2344,8 +2344,7 @@ fn routing_request(args: &Value, engine: synth_router::RouterEngine) -> synth_ro
         }
         if let Some(step) = args["krt_grid_step_mm"].as_f64()
             && step.is_finite()
-            && step >= 0.025
-            && step <= 1.0
+            && (0.025..=1.0).contains(&step)
         {
             krt.grid_step_mm = Some(step);
         }
@@ -2862,22 +2861,22 @@ impl ExternalRoute {
         if findings
             .get("checkpointed")
             .is_some_and(|value| value == "true")
-            && !findings
+            && findings
                 .get("checkpoint_complete")
-                .is_some_and(|value| value == "true")
+                .is_none_or(|value| value != "true")
         {
             let completed_nets = findings
                 .get("checkpoint_completed_nets")
                 .and_then(|value| serde_json::from_str::<Value>(value).ok())
-                .unwrap_or_else(|| Value::Null);
+                .unwrap_or(Value::Null);
             let remaining_nets = findings
                 .get("checkpoint_remaining_nets")
                 .and_then(|value| serde_json::from_str::<Value>(value).ok())
-                .unwrap_or_else(|| Value::Null);
+                .unwrap_or(Value::Null);
             let reported_reopened_nets = findings
                 .get("checkpoint_reported_reopened_nets")
                 .and_then(|value| serde_json::from_str::<Value>(value).ok())
-                .unwrap_or_else(|| Value::Null);
+                .unwrap_or(Value::Null);
             payload["route_complete"] = serde_json::json!(false);
             payload["statistics"]["connected_nets"] = Value::Null;
             payload["statistics"]["open_nets"] = Value::Null;
@@ -7784,8 +7783,9 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
                     })?;
                 let material = entry["material"]
                     .as_str()
-                    .map(|value| format!(" material \"{}\"", escape_reason(value)))
-                    .unwrap_or_default();
+                    .map_or_else(String::new, |value| {
+                        format!(" material \"{}\"", escape_reason(value))
+                    });
                 rendered.push(format!(
                     "insulator {}mm er {}{}",
                     fmt_mm(thickness),

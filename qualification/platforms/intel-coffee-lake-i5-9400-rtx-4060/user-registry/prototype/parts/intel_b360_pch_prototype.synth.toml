@@ -31,6 +31,12 @@ electrical_type = "power_input"
 required = false
 
 [[pins]]
+name = "PCIE5_TXP"
+number = "A22"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "SATA4_TXN"
 number = "A42"
 electrical_type = "bidirectional"
@@ -83,6 +89,12 @@ capabilities = ["spi_mosi", "spi_miso"]
 required = false
 
 [[pins]]
+name = "USB31_3_RXN"
+number = "B10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "PCIE1_TXP"
 number = "B17"
 electrical_type = "bidirectional"
@@ -97,6 +109,12 @@ required = false
 [[pins]]
 name = "PCIE3_TXN"
 number = "B19"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE5_TXN"
+number = "B21"
 electrical_type = "bidirectional"
 required = false
 
@@ -137,6 +155,12 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
+name = "USB31_2_RXN"
+number = "B9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "SPI0_MISO"
 number = "BA45"
 electrical_type = "bidirectional"
@@ -157,9 +181,63 @@ electrical_type = "power_input"
 required = false
 
 [[pins]]
+name = "HDA_BCLK"
+number = "BD11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_RSTN"
+number = "BE10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SDIO"
+number = "BE11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SDI1"
+number = "BF10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SDO"
+number = "BF12"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SYNC"
+number = "BG13"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "VCCIO"
 number = "BE48"
 electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "USB31_3_RXP"
+number = "C10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_RXP"
+number = "C11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_6_TXP"
+number = "C16"
+electrical_type = "bidirectional"
 required = false
 
 [[pins]]
@@ -171,6 +249,12 @@ required = false
 [[pins]]
 name = "PCIE4_TXP"
 number = "C20"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_2_TXN"
+number = "C3"
 electrical_type = "bidirectional"
 required = false
 
@@ -211,6 +295,18 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
+name = "USB31_2_RXP"
+number = "C9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_RXN"
+number = "D11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "PCIE4_TXN"
 number = "D20"
 electrical_type = "bidirectional"
@@ -219,6 +315,12 @@ required = false
 [[pins]]
 name = "SATA1B_TXP"
 number = "D39"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_2_TXP"
+number = "D4"
 electrical_type = "bidirectional"
 required = false
 
@@ -235,8 +337,20 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
+name = "USB31_3_TXN"
+number = "F11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "PCIE1_RXP"
 number = "F16"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE5_RXN"
+number = "F20"
 electrical_type = "bidirectional"
 required = false
 
@@ -259,8 +373,44 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
+name = "USB2P_14"
+number = "F6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_TXP"
+number = "F7"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_TXN"
+number = "F9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_3_TXP"
+number = "G12"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "PCIE1_RXN"
 number = "G17"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_12"
+number = "G2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE5_RXP"
+number = "G20"
 electrical_type = "bidirectional"
 required = false
 
@@ -273,6 +423,24 @@ required = false
 [[pins]]
 name = "SATA0A_RXN"
 number = "G38"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_8"
+number = "G4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_8"
+number = "G5"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_10"
+number = "H2"
 electrical_type = "bidirectional"
 required = false
 
@@ -297,6 +465,42 @@ required = false
 [[pins]]
 name = "USB2N_1"
 number = "J3"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_2"
+number = "N13"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_3"
+number = "K4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_4"
+number = "M10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_5"
+number = "M1"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_6"
+number = "K7"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_7"
+number = "L4"
 electrical_type = "bidirectional"
 required = false
 
@@ -337,6 +541,24 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
+name = "USB2P_6"
+number = "K6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_5"
+number = "L2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_7"
+number = "L3"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "SATA3_RXN"
 number = "L41"
 electrical_type = "bidirectional"
@@ -355,6 +577,12 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
+name = "USB2N_9"
+number = "M6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "USB2P_2"
 number = "N15"
 electrical_type = "bidirectional"
@@ -367,6 +595,18 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
+name = "USB2P_13"
+number = "N2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_9"
+number = "N8"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
 name = "PCIE2_RXP"
 number = "P21"
 electrical_type = "bidirectional"
@@ -375,6 +615,12 @@ required = false
 [[pins]]
 name = "SATA5_RXN"
 number = "P41"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_11"
+number = "P9"
 electrical_type = "bidirectional"
 required = false
 

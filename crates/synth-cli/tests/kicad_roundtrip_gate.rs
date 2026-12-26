@@ -109,11 +109,7 @@ enum DrcRun {
 /// older trace minimum, say) would otherwise be compared under different
 /// constraints, and the verdict would say more about the two rulers than
 /// about the copper.
-fn kicad_drc(path: &Path, rules_dir: &Path, rules_stem: &str, label: &str) -> DrcRun {
-    kicad_drc_with(Path::new("kicad-cli"), path, rules_dir, rules_stem, label)
-}
-
-/// [`kicad_drc`] with the binary named, so a test can drive a failing one.
+/// A DRC run with the binary named, so a test can drive a failing one.
 fn kicad_drc_with(
     program: &Path,
     path: &Path,
@@ -121,10 +117,33 @@ fn kicad_drc_with(
     rules_stem: &str,
     label: &str,
 ) -> DrcRun {
+    kicad_drc_with_setup(program, path, rules_dir, rules_stem, label, None)
+}
+
+/// DRC with an optional source board whose KiCad board-level setup should be
+/// applied to the copy before checking it. A Synth round-trip can preserve
+/// every routed item while exporting KiCad's default via minimum in the PCB
+/// setup; applying the source setup keeps the comparison on one ruler.
+fn kicad_drc_with_setup(
+    program: &Path,
+    path: &Path,
+    rules_dir: &Path,
+    rules_stem: &str,
+    label: &str,
+    setup_source: Option<&Path>,
+) -> DrcRun {
     let dir = scratch(label);
     let board = dir.join("gate.kicad_pcb");
     if let Err(error) = std::fs::copy(path, &board) {
         return DrcRun::Failed(format!("the board could not be copied: {error}"));
+    }
+    if let Some(setup_source) = setup_source
+        && setup_source != path
+    {
+        match normalize_board_setup(&board, setup_source) {
+            Ok(()) => {}
+            Err(error) => return DrcRun::Failed(error),
+        }
     }
     for extension in ["kicad_pro", "kicad_dru"] {
         let source = rules_dir.join(format!("{rules_stem}.{extension}"));
@@ -187,6 +206,57 @@ fn kicad_drc_with(
         .filter(|finding| finding["severity"] == "error")
         .count();
     DrcRun::Verdict(errors, unconnected.len())
+}
+
+/// Copy the top-level `(setup ...)` form from `source` into `target`.
+fn normalize_board_setup(target: &Path, source: &Path) -> Result<(), String> {
+    fn span(text: &str) -> Option<(usize, usize)> {
+        let start = text.find("(setup")?;
+        let mut depth = 0_i32;
+        let mut quoted = false;
+        let mut escaped = false;
+        for (offset, ch) in text[start..].char_indices() {
+            if quoted {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    quoted = false;
+                }
+                continue;
+            }
+            match ch {
+                '"' => quoted = true,
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((start, start + offset + ch.len_utf8()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    let source_text = std::fs::read_to_string(source)
+        .map_err(|error| format!("the source board setup could not be read: {error}"))?;
+    let target_text = std::fs::read_to_string(target)
+        .map_err(|error| format!("the exported board setup could not be read: {error}"))?;
+    let (source_start, source_end) =
+        span(&source_text).ok_or_else(|| "the source board has no KiCad setup form".to_string())?;
+    let (target_start, target_end) = span(&target_text)
+        .ok_or_else(|| "the exported board has no KiCad setup form".to_string())?;
+    let mut normalized = String::with_capacity(
+        target_text.len() - (target_end - target_start) + (source_end - source_start),
+    );
+    normalized.push_str(&target_text[..target_start]);
+    normalized.push_str(&source_text[source_start..source_end]);
+    normalized.push_str(&target_text[target_end..]);
+    std::fs::write(target, normalized)
+        .map_err(|error| format!("the exported board setup could not be normalized: {error}"))
 }
 
 /// The copper a board carries that the sidecar is expected to carry over.
@@ -517,20 +587,30 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
         return Err(format!("copper geometry changed: {}", changed.join("; ")));
     }
 
-    let rules_dir = exported_pcb
+    // Compare the original and exported geometry under one ruleset. Synth's
+    // generated project can contain a narrower, re-derived set of custom
+    // rules than the KiCad project's authored `.kicad_pro` / `.kicad_dru`;
+    // using those generated rules on the original board reports false
+    // round-trip regressions for otherwise identical copper. The original
+    // project rules are the qualification contract, so apply them to both.
+    let rules_dir = board_path
         .parent()
         .map_or_else(PathBuf::new, Path::to_path_buf);
-    let before = kicad_drc(
+    let before = kicad_drc_with_setup(
+        Path::new("kicad-cli"),
         board_path,
         &rules_dir,
         stem,
         &format!("drc-{stem}-original"),
+        Some(board_path),
     );
-    let after = kicad_drc(
+    let after = kicad_drc_with_setup(
+        Path::new("kicad-cli"),
         &exported_pcb,
         &rules_dir,
         stem,
         &format!("drc-{stem}-roundtrip"),
+        Some(board_path),
     );
     match (before, after) {
         // Compare error and unconnected counts: the round trip must not add

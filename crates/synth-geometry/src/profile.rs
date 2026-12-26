@@ -1578,6 +1578,21 @@ mod tests {
             "unrecognised",
         ] {
             for layers in [2_u32, 4, 6] {
+                // `jlcpcb` is intentionally a layer-aware alias: six-layer
+                // builds resolve to the explicitly modelled filled-via
+                // process, while its 2/4-layer baseline remains standard.
+                // The multilayer behavior and its ordinary geometry floors
+                // are asserted separately below.
+                if matches!(name, "jlcpcb" | "jlc") && layers >= 6 {
+                    let resolved = ManufacturerProfile::for_layers(name, layers);
+                    let standard = ManufacturerProfile::from_name(name);
+                    assert!(resolved.via_in_pad);
+                    assert_eq!(
+                        resolved.min_drill_diameter_nm,
+                        standard.min_drill_diameter_nm
+                    );
+                    continue;
+                }
                 assert_eq!(
                     ManufacturerProfile::for_layers(name, layers).name,
                     ManufacturerProfile::from_name(name).name,
@@ -1841,17 +1856,16 @@ min_drill_to_copper_mm = 0.25
         );
     }
 
-    /// The filled-via option on the standard tier buys the fill and not a
-    /// finer hole, the stock tiers offer no via-in-pad at all, and the HDI
-    /// tier's own 0.1 mm drill is already finer than the 0.15 mm it inherits.
+    /// The filled-via and advanced tiers declare their via-in-pad geometry;
+    /// ordinary tiers do not, and HDI declares a finer 0.1 mm drill.
     #[test]
     fn only_jlc_advanced_moves_the_via_in_pad_hole() {
         let filled = ManufacturerProfile::jlc_filled_via();
-        assert_eq!(filled.via_in_pad_min_drill_nm, 0);
-        assert_eq!(filled.via_in_pad_drill_nm(), mm_to_nm(0.2));
+        assert_eq!(filled.via_in_pad_min_drill_nm, mm_to_nm(0.15));
+        assert_eq!(filled.via_in_pad_drill_nm(), mm_to_nm(0.15));
         assert_eq!(filled.via_in_pad_land_nm(), Some(mm_to_nm(0.35)));
-        assert_eq!(filled.via_in_pad_min_land_nm(), filled.via_in_pad_land_nm());
-        assert!(!filled.builds_via_in_pad(mm_to_nm(0.15), mm_to_nm(0.30)));
+        assert_eq!(filled.via_in_pad_min_land_nm(), Some(mm_to_nm(0.30)));
+        assert!(filled.builds_via_in_pad(mm_to_nm(0.15), mm_to_nm(0.30)));
         for profile in [
             ManufacturerProfile::jlc_standard(),
             ManufacturerProfile::pcbway_standard(),

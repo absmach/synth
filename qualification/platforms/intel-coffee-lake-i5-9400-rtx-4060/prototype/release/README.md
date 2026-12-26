@@ -1,50 +1,49 @@
 # i5-9400 / B360 desktop motherboard prototype
 
-This is a single 244 mm × 244 mm MicroATX prototype generated from the Synth
-design in the parent directory. It uses an eight-copper-layer stackup and has
-CPU and chipset footprints, two DDR4 UDIMM sockets, one PCIe x16 graphics slot,
-M.2 NVMe, four SATA ports, ATX and EPS power, CPU fan, USB/front-panel headers,
-clock and SPI firmware parts, VRM parts, and four mounting holes at standard
-MicroATX B, C, F, and M positions.
+This is one 244 mm × 244 mm MicroATX board generated from the Synth design in
+the parent directory. The routed release uses a 12-copper-layer HDI stack,
+0.10 mm routing clearance, 0.20/0.10 mm laser microvias, and 0.46/0.20 mm
+mechanical vias. The component set includes one i5-9400 CPU, B360 PCH, two
+DDR4 UDIMM sockets, one PCIe x16 GPU slot, M.2 NVMe, four SATA ports, ATX/EPS
+power, rear USB/HDMI/Ethernet/audio, firmware, VRM support, passives, and
+MicroATX mounting geometry.
 
 ## Files
 
-- `i5_9400_b360_microatx_prototype.kicad_pcb` and matching project/schematic
-  files: editable KiCad design.
-- `fab/`: eight copper Gerbers, solder mask/paste/silkscreen/outline Gerbers,
-  plated and non-plated drill files, drill maps/report, and component BOM.
-- `verification-*.json`: independent KiCad ERC/DRC, Synth audit, and pad/net
-  parity results.
-- `verify_netlist_parity.py`: compares each `(reference, pad)` net assignment
-  in the Synth-exported baseline with the routed PCB.
-- The current routed-board image is in `../images/latest-board.png`.
+- The `.kicad_pcb`, `.kicad_pro`, `.kicad_sch`, and library tables are the
+  editable release design.
+- `../i5_9400_b360_microatx_prototype.synth` is the Synth source; the matching
+  placement sidecar is `../placement.toml`.
+- `fabrication/gerbers/` contains all 12 copper layers plus mask, paste,
+  silkscreen, and outline files. `fabrication/drill/` contains plated,
+  non-plated, and HDI blind-via drill files and the drill report.
+- `verification-*.json` records KiCad DRC/ERC, Synth CLI diagnostics, and
+  Synth-IR-to-PCB netlist parity. `verification-connectivity-independent.txt`
+  records the independent copper/refill connectivity check.
+- `../images/latest-board-3d-*.png` shows the final board from both sides and
+  at an angle; `../images/current-layers/` contains top and bottom copper views.
 
 ## Verification
 
-- Synth/KRT connectivity check: 336/336 nets connected; zero open nets.
+- KRT route plus independent KiCad-refill connectivity check: 432/432 nets
+  connected; 1,130/1,130 Synth-connected pads match the routed PCB netlist.
 - Independent KiCad ERC: zero violations.
-- Independent KiCad DRC: zero errors, zero unconnected items, and ten
-  `silk_over_copper` warnings (silkscreen clipped by solder mask).
-- Pad/net parity: pass, 1,307 pads compared, no missing/added pads or net
-  assignment changes.
-- Actual local Synth MCP stdio `synth_validate`: `READY`, zero errors, 112
-  warnings. The MCP result summary is in `verification-synth-mcp.json`; CLI
-  diagnostics are in `verification-synth-validate.json`.
-- Synth audit: routed state, 5,371 segments and 1,393 vias. It reports 27
-  differential-pair skew errors against the source's 2 mm maximum, plus
-  159 crosstalk and 1,281 return-via-coverage warnings. This board is
-  therefore not high-speed SI qualified; the skew findings are retained in
-  the audit rather than waived.
+- Independent KiCad DRC: zero errors and zero unconnected items. The 111
+  remaining warnings are 73 dangling-via notices, 31 local footprint-library
+  notices, three silkscreen-edge notices, two co-located-hole notices, and two
+  dangling-track notices.
+- Synth CLI validation completes with 159 warnings and one informational
+  diagnostic. These include prototype-package, support-circuit, and impedance
+  advisories; they are retained in `verification-synth-cli.json`.
+- The final PCB is the single authoritative release board; no routing proof is
+  taken from another motherboard.
 
 ## Prototype limits
 
-The CPU, chipset, UDIMM, and PCIe connector packages and contact maps are
-agent-authored concepts where the exact package/contact mapping was not
-available. The source BOM marks these as `PROTOTYPE`. They are useful to test
-Synth's complex-board generation and routing workflow, but are not validated
-against Intel or memory/PCIe vendor land-pattern specifications. The fab files
-are generated for review only. CPU/socket via-in-pad features require filled
-and capped microvias (IPC-4761 Type VII) in any hypothetical fabrication flow.
-
-The latest image is a KiCad 2D view with front copper, silkscreen, mask, and
-outline visible; it shows the routed topology and conceptual package geometry.
+The CPU, chipset, memory, and PCIe contact maps/package definitions are
+prototype concepts; the CPU contact mapping is explicitly synthetic. This is
+a complete routed topology prototype, not an electrically qualified or
+manufacturing-ready commercial motherboard. Where usable 3D models are not
+available, the render shows the board footprint without a model. Any
+hypothetical fabrication flow must use filled-and-capped IPC-4761 Type VII
+via-in-pad processing for the dense HDI pads.

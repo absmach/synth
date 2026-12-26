@@ -1670,6 +1670,10 @@ def main() -> int:
     parser.add_argument("--fab-overrides", type=Path)
     parser.add_argument("--same-net-pad-clearance", type=float, default=0.1)
     parser.add_argument(
+        "--track-width", type=float,
+        help="Default single-ended track width, forwarded to KRT; explicit netclass widths still apply",
+    )
+    parser.add_argument(
         "--diff-track-width", type=float, default=None,
         help="Override KRT differential-pair leg width in mm; otherwise use board rules.",
     )
@@ -1936,6 +1940,8 @@ def main() -> int:
     ]
     if args.grid_step is not None:
         command.extend(("--grid-step", str(args.grid_step)))
+    if args.track_width is not None:
+        command.extend(("--track-width", str(args.track_width)))
     if args.rip_existing_net_pattern:
         command.extend(("--rip-existing-nets", *args.rip_existing_net_pattern))
     if args.fab_overrides:

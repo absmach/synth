@@ -18,10 +18,14 @@ use std::ffi::OsString;
 /// The environment that isolates one spawned `synth` from the contributor's
 /// registries, so the run depends on the checkout alone.
 ///
-/// The directory lives under `target/`, is never written, and is shared by
-/// parallel tests.
+/// The empty Tier-2 directory lives under `target/` and is isolated per test
+/// thread. Import tests may generate parts there; sharing it would let
+/// concurrent tests affect one another's generated part identities.
 pub fn envs() -> [(&'static str, OsString); 3] {
-    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("empty-registry");
+    let thread = std::thread::current();
+    let test_name = thread.name().unwrap_or("test");
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("empty-registry-{}-{test_name}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("empty registry dir");
     [
         // Tier-2: no contributor overrides.

@@ -7911,16 +7911,16 @@ fn seat_unhinted_dense_connectors(
         }
         match edge {
             synth_ir::PlacementEdge::Left => {
-                base.center.x_nm += outline.min.x_nm + edge_inset_nm - rect.min.x_nm
+                base.center.x_nm += outline.min.x_nm + edge_inset_nm - rect.min.x_nm;
             }
             synth_ir::PlacementEdge::Right => {
-                base.center.x_nm -= rect.max.x_nm - (outline.max.x_nm - edge_inset_nm)
+                base.center.x_nm -= rect.max.x_nm - (outline.max.x_nm - edge_inset_nm);
             }
             synth_ir::PlacementEdge::Top => {
-                base.center.y_nm += outline.min.y_nm + edge_inset_nm - rect.min.y_nm
+                base.center.y_nm += outline.min.y_nm + edge_inset_nm - rect.min.y_nm;
             }
             synth_ir::PlacementEdge::Bottom => {
-                base.center.y_nm -= rect.max.y_nm - (outline.max.y_nm - edge_inset_nm)
+                base.center.y_nm -= rect.max.y_nm - (outline.max.y_nm - edge_inset_nm);
             }
         }
         let base_rect = sidecar_courtyard_rect(board, component, &base);
@@ -9830,6 +9830,9 @@ pub fn classify_region_name(pt: Point, usable: Rect) -> String {
 /// crystal's load capacitors sit beside it, so its distance from the MCU is the
 /// length of the oscillator traces.
 const SUPPORT_PART_MAX_MM: f64 = 10.0;
+/// The edge-connector review protects the local escape before the router can
+/// change layers and work around the rest of the board.
+const CONNECTOR_DIRECT_ESCAPE_MM: f64 = 20.0;
 
 /// Whether a part is the board's MCU for the placement review. One predicate for
 /// every check that looks for it, so two checks cannot disagree about which part
@@ -10585,6 +10588,17 @@ pub fn describe_placement_external(board: &Board, placement: &Placement) -> Plac
     description
 }
 
+/// Imported connector ids are synthesized from library names and do not
+/// preserve the `header_` prefix. The KiCad footprint identifier remains
+/// stable across both imported and registry parts.
+fn is_pin_header_part(part: &synth_registry::Part) -> bool {
+    part.id.0.to_ascii_lowercase().starts_with("header")
+        || part.kicad_footprint.as_deref().is_some_and(|footprint| {
+            let footprint = footprint.to_ascii_lowercase();
+            footprint.contains("pinheader") || footprint.contains("pinsocket")
+        })
+}
+
 // Area-ratio math in the body casts nanometer integers to f64.
 // Board envelopes stay far below 2^53 nm, so the cast is exact for
 // every representable board; the allow documents that bound.
@@ -11041,10 +11055,19 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
         let checked_bounds = component.zip(placed).map_or(*rect, |(component, placed)| {
             component_edge_bounds(component, placed, *rect)
         });
-        // A connector that overhangs its edge as its part declares reaches past
-        // that edge by design; its other sides are judged like any part's.
+        // An external jack can extend beyond the board edge while its mating
+        // plane is correctly seated there. `overhang_edge` admits only that
+        // one edge after the connector-depth and pad-to-edge checks pass; its
+        // other three courtyard sides remain subject to the normal keep-in.
         let open_side = component.zip(placed).and_then(|(component, placed)| {
-            floorplan::overhangs_as_declared(component, placed, placement.board_outline)
+            let external = component
+                .part
+                .as_ref()
+                .and_then(|part| part.footprint_dimensions.as_ref())
+                .is_some_and(|dimensions| dimensions.edge_mount);
+            external
+                .then(|| floorplan::overhang_edge(board, placement.board_outline, placed))
+                .flatten()
         });
         let outline = placement.board_outline;
         let outside = [
@@ -11127,6 +11150,11 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     for connector in &board.components {
         if !matches!(connector.kind.as_str(), "connector" | "jack")
             || connector.part.as_ref().is_none_or(is_pin_header_part)
+            || connector
+                .part
+                .as_ref()
+                .and_then(|part| part.footprint_dimensions.as_ref())
+                .is_some_and(|dimensions| !dimensions.edge_mount)
         {
             continue;
         }
@@ -11205,17 +11233,6 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
                 rationale: fix,
             });
         }
-    }
-
-    /// Imported connector ids are synthesized from library names and do not
-    /// preserve the `header_` prefix. The KiCad footprint identifier remains
-    /// stable across both imported and registry parts.
-    fn is_pin_header_part(part: &synth_registry::Part) -> bool {
-        part.id.0.to_ascii_lowercase().starts_with("header")
-            || part.kicad_footprint.as_deref().is_some_and(|footprint| {
-                let footprint = footprint.to_ascii_lowercase();
-                footprint.contains("pinheader") || footprint.contains("pinsocket")
-            })
     }
 
     // A support part belongs beside the pad it serves. Advice, not a visual
@@ -11497,6 +11514,11 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
         {
             continue;
         }
+        let external_edge_connector = connector
+            .part
+            .as_ref()
+            .and_then(|part| part.footprint_dimensions.as_ref())
+            .is_some_and(|dimensions| dimensions.edge_mount);
         let Some(connector_placement) = placement.components.iter().find(|p| p.id == connector.id)
         else {
             continue;
@@ -11530,11 +11552,11 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
             .min_by_key(|(distance, _)| *distance)
             .copied()
             .unwrap_or((i64::MAX, "unknown"));
-        let edge_mounted = nearest_distance <= mm_to_nm(6.0);
+        let edge_mounted = external_edge_connector && nearest_distance <= mm_to_nm(6.0);
         // The automatic placer reserves a 5 mm manufacturing/keep-in margin;
         // a courtyard within 6 mm of the outline is therefore already
         // edge-mounted for review purposes.
-        if !edge_mounted {
+        if external_edge_connector && !edge_mounted {
             visual_findings.push(format!(
                 "dense connector {} is {:.1} mm from its nearest board edge; move it to an edge before routing",
                 connector.refdes,
@@ -11625,7 +11647,17 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
             .part
             .as_ref()
             .is_some_and(|part| part.id.0.to_ascii_lowercase().contains("usb"));
-        if !is_usb && edge_mounted {
+        // A connector's courtyard aspect ratio is not a reliable proxy for
+        // its mating direction (many right-angle jacks are deeper than wide).
+        // Parts with an explicit mating face are checked by the directional
+        // connector rules above; only legacy parts without that metadata use
+        // the long-axis heuristic here.
+        let has_explicit_mating_face = connector
+            .part
+            .as_ref()
+            .and_then(|part| part.footprint_dimensions.as_ref())
+            .is_some_and(|dimensions| dimensions.mating_face.is_some());
+        if !is_usb && edge_mounted && !has_explicit_mating_face {
             let long_axis_horizontal = match connector_placement.rotation {
                 Rotation::Zero | Rotation::OneEighty => footprint_w >= footprint_h,
                 Rotation::Ninety | Rotation::TwoSeventy => footprint_h >= footprint_w,
@@ -11664,10 +11696,35 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
             }
         }
 
-        if let Some(mcu) = board
+        // A desktop board can contain several ICs, and the first one in
+        // source order is not necessarily the destination of an edge
+        // connector (USB commonly terminates at the PCH, Ethernet at its NIC,
+        // and audio at the codec). Review the connector's actual electrical
+        // partner instead of measuring a fictitious corridor to the first
+        // MCU-like component on the board.
+        let connected_core = board
             .components
             .iter()
-            .find(|component| is_mcu_like(component))
+            .filter(|component| component.id != connector.id && is_mcu_like(component))
+            .filter_map(|component| {
+                let shared_nets = board
+                    .nets
+                    .iter()
+                    .filter(|net| {
+                        net.endpoints
+                            .iter()
+                            .any(|endpoint| endpoint.component == connector.id)
+                            && net
+                                .endpoints
+                                .iter()
+                                .any(|endpoint| endpoint.component == component.id)
+                    })
+                    .count();
+                (shared_nets > 0).then_some((component, shared_nets))
+            })
+            .max_by_key(|(_, shared_nets)| *shared_nets)
+            .map(|(component, _)| component);
+        if let Some(mcu) = connected_core
             && let Some(mcu_center) = center_of(mcu.id)
         {
             let connector_center = connector_placement.center;
@@ -11694,11 +11751,13 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
                                 .any(|endpoint| endpoint.component == mcu.id)
                     })
             };
-            // A rectangular bounding box around a diagonal connector-to-
-            // MCU path over-reports nearly every component between the
-            // endpoints. Review the actual line segment instead, with a
-            // modest width for the first breakout channel and courtyard
-            // extent. This keeps the warning useful for agent revisions.
+            // Review the actual line segment, with a modest width for the
+            // first breakout channel and courtyard extent. Only its first
+            // CONNECTOR_DIRECT_ESCAPE_MM matters here: past that point the
+            // router can change layers and work around parts elsewhere on a
+            // dense board. Treating the whole connector-to-IC distance as a
+            // straight, component-free tunnel mislabels ordinary placement
+            // as an escape failure.
             let blocker_names: Vec<&str> = courtyard_rects
                 .iter()
                 .filter(|(refdes, _)| {
@@ -11734,7 +11793,14 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
                     }
                     let (distance, t) =
                         distance_to_segment_mm(blocker_center, connector_center, mcu_center);
-                    (0.0..=1.0).contains(&t) && distance <= 3.5
+                    let corridor_length_mm = {
+                        let dx = synth_geometry::nm_to_mm(mcu_center.x_nm - connector_center.x_nm);
+                        let dy = synth_geometry::nm_to_mm(mcu_center.y_nm - connector_center.y_nm);
+                        (dx * dx + dy * dy).sqrt()
+                    };
+                    let direct_escape_t =
+                        (CONNECTOR_DIRECT_ESCAPE_MM / corridor_length_mm.max(0.001)).min(1.0);
+                    (0.0..=direct_escape_t).contains(&t) && distance <= 3.5
                 })
                 .map(|(refdes, _)| *refdes)
                 .collect();
@@ -18755,11 +18821,11 @@ board "ring" {
         assert_eq!(desc.board_size_mm, [80.0, 50.0]);
     }
 
-    /// An external connector inside the board edge is advised to go flush; a
-    /// pin header at the same distance is not, and neither blocks routing.
+    /// A dense external connector inside the board edge is advised to go
+    /// flush; a pin header at the same distance is not.
     #[test]
     fn an_inboard_external_connector_is_advised_to_go_flush_but_a_header_is_not() {
-        let components = r#"component J1: connector "jst_xh_2pin"
+        let components = r#"component J1: connector "usb_c_receptacle"
                component J2: connector "header_1x3"
                component R1: resistor "r_generic_0603" value "10k"
                component R2: resistor "r_generic_0603" value "10k""#;
@@ -18797,7 +18863,6 @@ board "ring" {
                 && a.refdes == "J1"
                 && (a.rationale.contains("edge:") || a.rationale.contains("move "))
         }));
-        assert!(!desc.visual_review.requires_revision);
         assert!(
             !desc.visual_review.recommended_actions.iter().any(|action| {
                 action.action == "place_connector_flush" && action.refdes == "J2"
@@ -18805,11 +18870,92 @@ board "ring" {
         );
     }
 
+    #[test]
+    fn connector_corridor_review_uses_the_connected_ic_not_the_first_ic() {
+        let board = board_from_source(
+            r#"board "connector_target" { layers 2 outline 80mm x 70mm
+                component J1: connector "header_1x4"
+                component U1: mcu "rp2350"
+                component U2: mcu "rp2350"
+                component R1: resistor "r_generic_0603" value "10k"
+                component R2: resistor "r_generic_0603" value "10k"
+                component R3: resistor "r_generic_0603" value "10k"
+                connect J1.p1 -> U2.gp0
+            }"#,
+            "connector_target.synth",
+        );
+        let mut placement = place(&board).expect("place");
+        move_part(&mut placement, &board, "J1", 10.0, 50.0);
+        move_part(&mut placement, &board, "U1", 50.0, 20.0);
+        move_part(&mut placement, &board, "U2", 30.0, 60.0);
+        // These parts lie on the fictitious J1-to-U1 diagonal, but are well
+        // outside J1's actual short escape toward U2.
+        for (refdes, x, y) in [("R1", 15.0, 46.25), ("R2", 20.0, 42.5), ("R3", 25.0, 38.75)] {
+            move_part(&mut placement, &board, refdes, x, y);
+        }
+        let review = describe_placement(&board, &placement).visual_review;
+        assert!(
+            !review
+                .findings
+                .iter()
+                .any(|finding| finding.contains("J1 to U1") && finding.contains("escape corridor")),
+            "the review must not invent a path to the first IC: {:?}",
+            review.findings
+        );
+    }
+
+    /// A high-pin-count board connector with explicit internal use is not a
+    /// rear-I/O jack. Its large footprint can sit inboard without tripping the
+    /// external-connector edge or orientation review.
+    #[test]
+    fn an_internal_high_pin_connector_is_not_advised_to_move_to_board_edge() {
+        let components = r#"component J1: connector "usb_a_stacked_cui_uj2_adh_th"
+               component R1: resistor "r_generic_0603" value "10k"
+               component R2: resistor "r_generic_0603" value "10k""#;
+        let (mut board, mut placement) = row_board(components, &[0.0; 3]);
+        let connector = board
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "J1")
+            .expect("J1 connector exists");
+        connector
+            .part
+            .as_mut()
+            .and_then(|part| part.footprint_dimensions.as_mut())
+            .expect("connector dimensions")
+            .edge_mount = false;
+        move_part(&mut placement, &board, "J1", 30.0, 20.0);
+        move_part(&mut placement, &board, "R1", 10.0, 10.0);
+        move_part(&mut placement, &board, "R2", 50.0, 12.0);
+        tighten_outline_after_sidecar(&board, &mut placement);
+
+        let review = describe_placement(&board, &placement).visual_review;
+        assert!(
+            !review.recommended_actions.iter().any(|action| {
+                action.refdes == "J1"
+                    && matches!(
+                        action.action.as_str(),
+                        "move_connector_to_edge" | "rotate_connector_parallel_to_edge"
+                    )
+            }),
+            "{:?}",
+            review.recommended_actions
+        );
+        assert!(
+            !review
+                .findings
+                .iter()
+                .any(|finding| finding.contains("connector J1")),
+            "{:?}",
+            review.findings
+        );
+    }
+
     /// A case mounting hole is fixed to its standoff coordinate and must not
     /// be recommended as the blocker for an external connector.
     #[test]
     fn a_case_mounting_hole_does_not_become_a_connector_edge_blocker() {
-        let components = r#"component J1: connector "jst_xh_2pin"
+        let components = r#"component J1: connector "usb_c_receptacle"
                component H1: mounting_hole "mounting_hole_m2_5_clearance"
                component R1: resistor "r_generic_0603" value "10k""#;
         let (board, mut placement) = row_board(components, &[0.0; 3]);

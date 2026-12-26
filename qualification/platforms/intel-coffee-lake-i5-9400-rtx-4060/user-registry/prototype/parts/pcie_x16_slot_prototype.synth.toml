@@ -9,6 +9,7 @@ mpn = "PROTOTYPE"
 [footprint_dimensions]
 width_mm = 88
 height_mm = 10
+edge_mount = false
 courtyard_margin_mm = 0.5
 
 [provenance]

@@ -1143,11 +1143,11 @@ pub fn finalize_candidate(
         .engine_findings
         .get("checkpointed")
         .is_some_and(|value| value == "true")
-        && !candidate
+        && candidate
             .statistics
             .engine_findings
             .get("checkpoint_complete")
-            .is_some_and(|value| value == "true")
+            .is_none_or(|value| value != "true")
     {
         candidate.statistics.engine_findings.insert(
             "independent_validation".to_string(),

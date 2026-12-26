@@ -429,13 +429,24 @@ class DifferentialPairStageTest(unittest.TestCase):
                     '(kicad_pcb (segment (net "USB_DP") (uuid a)) '
                     '(segment (net "USB_DN") (uuid b)))'
                 )
-                return SimpleNamespace(
-                    returncode=0,
-                    stdout='JSON_SUMMARY: {"requested": 2, "escaped": 2, '
-                           '"failed": 0, "unescaped_nets": []}\n',
-                )
+                class Process:
+                    stdout = [
+                        'JSON_SUMMARY: {"requested": 2, "escaped": 2, '
+                        '"failed": 0, "unescaped_nets": []}\n'
+                    ]
 
-            with mock.patch.object(adapter.subprocess, "run", qfn_stub):
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *_args):
+                        return False
+
+                    def wait(self):
+                        return 0
+
+                return Process()
+
+            with mock.patch.object(adapter.subprocess, "Popen", qfn_stub):
                 result = adapter._fanout(
                     sys.executable, repo, board,
                     ["U14:qfn_stub:F.Cu:USB_DP,USB_DN"], "underpad", 0.09,

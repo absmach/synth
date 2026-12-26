@@ -1,0 +1,51 @@
+id = "cui_sj1_3525n_lineout"
+kind = "jack"
+version = 1
+lifecycle = "active"
+description = "CUI SJ1-3525N 3.5 mm switched stereo audio jack."
+kicad_footprint = "DesktopProto:Jack_3.5mm_CUI_SJ1-3525N_Horizontal"
+mpn = "SJ1-3525N"
+
+[footprint_dimensions]
+width_mm = 14.0
+height_mm = 7.0
+edge_mount = true
+mating_face = "top"
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "tip"
+number = "T"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "ring"
+number = "R"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "sleeve"
+number = "S"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "tip_sw"
+number = "TN"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "ring_sw"
+number = "RN"
+electrical_type = "passive"
+required = false

@@ -12,7 +12,7 @@ kicad_footprint = "Connector_RJ:RJ45_UDE_RB1-125B8G1A"
 width_mm = 19.05
 height_mm = 22.78
 courtyard_margin_mm = 0.25
-mating_face = "bottom"
+mating_face = "top"
 # A plug or card reaches it from outside the product: it sits on a board edge.
 edge_mount = true
 # KiCad type of the footprint, which its name does not say.

@@ -268,6 +268,15 @@ fn push_escape_floors(args: &mut Vec<String>, policy: &FabricationPolicy) {
 /// Pure, so the argv — including the fact that no FreeRouting flag ever
 /// appears here — is assertable without a checkout. `fab_overrides` is the
 /// resolved floor file: the operator's, or the one derived from the profile.
+fn append_default_track_width(args: &mut Vec<String>, min_track_width_nm: i64) {
+    if min_track_width_nm > 0 {
+        args.extend([
+            "--track-width".to_string(),
+            format!("{:.4}", synth_ir::Length(min_track_width_nm).to_mm()),
+        ]);
+    }
+}
+
 #[must_use]
 pub fn build_command(
     request: &RouteRequest,
@@ -313,6 +322,13 @@ pub fn build_command(
         "--fab-overrides".to_string(),
         fab_overrides.display().to_string(),
     ]);
+    // The profile floor file constrains the fabrication ladder, but KRT's
+    // generic maze defaults to the KiCad Default netclass width (often
+    // 0.2 mm). Fine-pitch board nets that have no explicit KiCad class would
+    // then be routed at that wider default even when the declared process
+    // permits a narrower legal track. Pass the board floor as the router's
+    // default; explicitly assigned netclasses still retain their own widths.
+    append_default_track_width(&mut args, request.policy.min_track_width_nm);
     if options.strict_sizes {
         args.push("--strict-sizes".to_string());
     }
@@ -817,6 +833,106 @@ fn read_report(path: &Path) -> Option<KrtReport> {
     serde_json::from_str(&text).ok()
 }
 
+fn checkpoint_findings(report: &KrtReport, findings: &mut BTreeMap<String, String>) {
+    let Some(checkpointed) = report.checkpointed else {
+        return;
+    };
+    findings.insert("checkpointed".to_string(), checkpointed.to_string());
+    findings.insert(
+        "checkpoint_complete".to_string(),
+        report.complete.unwrap_or(false).to_string(),
+    );
+    findings.insert(
+        "checkpoint_selected_nets_complete".to_string(),
+        report.selected_nets_complete.unwrap_or(false).to_string(),
+    );
+    for (key, value) in [
+        ("checkpoint_completed_batches", report.completed_batches),
+        ("checkpoint_saved_batches", report.saved_batches),
+        ("checkpoint_total_batches", report.total_batches),
+        ("checkpoint_requested_nets", report.requested_nets),
+    ] {
+        findings.insert(
+            key.to_string(),
+            value.map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+        );
+    }
+    for (key, value) in [
+        ("checkpoint_completed_nets", &report.completed_nets),
+        ("checkpoint_remaining_nets", &report.remaining_nets),
+        (
+            "checkpoint_reported_reopened_nets",
+            &report.reported_reopened_nets,
+        ),
+    ] {
+        findings.insert(
+            key.to_string(),
+            serde_json::to_string(value).unwrap_or_else(|_| "[]".to_string()),
+        );
+    }
+    findings.insert(
+        "checkpoint_retry_net_source".to_string(),
+        if report.checked_checkpoint_nets {
+            "krt_checkpoint_readback"
+        } else {
+            "batch_results"
+        }
+        .to_string(),
+    );
+}
+
+fn report_findings(report: &KrtReport) -> BTreeMap<String, String> {
+    let mut findings = BTreeMap::new();
+    for (key, value) in [
+        (
+            "claimed_successful",
+            report
+                .successful
+                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+        ),
+        (
+            "claimed_total_vias",
+            report
+                .total_vias
+                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+        ),
+        (
+            "via_cost",
+            report
+                .via_cost
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
+        ),
+        (
+            "requested_via_cost",
+            report
+                .requested_via_cost
+                .map_or_else(|| "none".to_string(), |cost| cost.to_string()),
+        ),
+        ("claimed_via_in_pad", report.via_in_pad.count.to_string()),
+    ] {
+        findings.insert(key.to_string(), value);
+    }
+    if report.fast.unwrap_or(false) {
+        findings.insert("fast_mode".to_string(), "true".to_string());
+        findings.insert(
+            "quick_level".to_string(),
+            report.quick_level.unwrap_or(0).to_string(),
+        );
+    }
+    checkpoint_findings(report, &mut findings);
+    let below = report.below_floor();
+    findings.insert(
+        "rules_below_board_floor".to_string(),
+        if below.is_empty() {
+            "none reported".to_string()
+        } else {
+            below.join("; ")
+        },
+    );
+    findings
+}
+
 /// Statistics for the candidate.
 ///
 /// Copper counts come from the board that was written. The engine's own
@@ -829,121 +945,18 @@ pub fn statistics_from(
     report: Option<&KrtReport>,
 ) -> RouteStatistics {
     let mut statistics = RouteStatistics::default();
-    let mut findings = BTreeMap::new();
     if let Some(report) = report {
         let open = report.open_nets();
         statistics.open_net_names.clone_from(&open);
         // A count-only failure names no net but still leaves the route incomplete.
         statistics.open_nets = open.len().max(report.failed.unwrap_or(0));
-        findings.insert(
-            "claimed_successful".to_string(),
-            report
-                .successful
-                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-        );
-        findings.insert(
-            "claimed_total_vias".to_string(),
-            report
-                .total_vias
-                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-        );
-        findings.insert(
-            "via_cost".to_string(),
-            report
-                .via_cost
-                .clone()
-                .unwrap_or_else(|| "unknown".to_string()),
-        );
-        findings.insert(
-            "requested_via_cost".to_string(),
-            report
-                .requested_via_cost
-                .map_or_else(|| "none".to_string(), |cost| cost.to_string()),
-        );
-        findings.insert(
-            "claimed_via_in_pad".to_string(),
-            report.via_in_pad.count.to_string(),
-        );
-        if report.fast.unwrap_or(false) {
-            findings.insert("fast_mode".to_string(), "true".to_string());
-            findings.insert(
-                "quick_level".to_string(),
-                report.quick_level.unwrap_or(0).to_string(),
-            );
-        }
-        if let Some(checkpointed) = report.checkpointed {
-            findings.insert("checkpointed".to_string(), checkpointed.to_string());
-            findings.insert(
-                "checkpoint_complete".to_string(),
-                report.complete.unwrap_or(false).to_string(),
-            );
-            findings.insert(
-                "checkpoint_selected_nets_complete".to_string(),
-                report.selected_nets_complete.unwrap_or(false).to_string(),
-            );
-            findings.insert(
-                "checkpoint_completed_batches".to_string(),
-                report
-                    .completed_batches
-                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-            );
-            findings.insert(
-                "checkpoint_saved_batches".to_string(),
-                report
-                    .saved_batches
-                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-            );
-            findings.insert(
-                "checkpoint_total_batches".to_string(),
-                report
-                    .total_batches
-                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-            );
-            findings.insert(
-                "checkpoint_requested_nets".to_string(),
-                report
-                    .requested_nets
-                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-            );
-            findings.insert(
-                "checkpoint_completed_nets".to_string(),
-                serde_json::to_string(&report.completed_nets).unwrap_or_else(|_| "[]".to_string()),
-            );
-            findings.insert(
-                "checkpoint_remaining_nets".to_string(),
-                serde_json::to_string(&report.remaining_nets).unwrap_or_else(|_| "[]".to_string()),
-            );
-            findings.insert(
-                "checkpoint_reported_reopened_nets".to_string(),
-                serde_json::to_string(&report.reported_reopened_nets)
-                    .unwrap_or_else(|_| "[]".to_string()),
-            );
-            findings.insert(
-                "checkpoint_retry_net_source".to_string(),
-                if report.checked_checkpoint_nets {
-                    "krt_checkpoint_readback"
-                } else {
-                    "batch_results"
-                }
-                .to_string(),
-            );
-        }
-        let below = report.below_floor();
-        findings.insert(
-            "rules_below_board_floor".to_string(),
-            if below.is_empty() {
-                "none reported".to_string()
-            } else {
-                below.join("; ")
-            },
-        );
+        statistics.engine_findings = report_findings(report);
     }
     if let Some(board) = board {
         statistics.segments = board.segments.len();
         statistics.vias = board.vias.len();
         statistics.wire_length_mm = board.wire_length_mm();
     }
-    statistics.engine_findings = findings;
     statistics
 }
 
@@ -1310,6 +1323,7 @@ mod tests {
         let joined = argv(&request);
         std::fs::remove_dir_all(&dir).ok();
         for expected in [
+            "--track-width 0.1000",
             "--escape-track-width 0.1000",
             "--escape-via-drill 0.1000",
             "--escape-via-size 0.2500",

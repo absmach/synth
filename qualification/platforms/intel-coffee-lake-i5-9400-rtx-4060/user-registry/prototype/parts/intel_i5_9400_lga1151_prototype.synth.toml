@@ -1841,3 +1841,81 @@ name = "CPU_SMB_DATA"
 number = "304"
 electrical_type = "bidirectional"
 required = false
+
+[[pins]]
+name = "IGD_DDI0_D2P"
+number = "305"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "IGD_DDI0_D2N"
+number = "306"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "IGD_DDI0_D1P"
+number = "307"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "IGD_DDI0_D1N"
+number = "308"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "IGD_DDI0_D0P"
+number = "309"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "IGD_DDI0_D0N"
+number = "310"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "IGD_DDI0_CLKP"
+number = "311"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "IGD_DDI0_CLKN"
+number = "312"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "IGD_DDC_SCL"
+number = "313"
+electrical_type = "bidirectional"
+capabilities = ["i2c_scl"]
+voltage_max_v = 3.3
+required = false
+
+[[pins]]
+name = "IGD_DDC_SDA"
+number = "314"
+electrical_type = "bidirectional"
+capabilities = ["i2c_sda"]
+voltage_max_v = 3.3
+required = false
+
+[[pins]]
+name = "IGD_HPD"
+number = "315"
+electrical_type = "bidirectional"
+required = false

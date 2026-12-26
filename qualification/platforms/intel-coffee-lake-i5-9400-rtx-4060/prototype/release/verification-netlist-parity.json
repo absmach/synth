@@ -1,8 +1,8 @@
 {
   "pass": true,
-  "synth_baseline_pad_count": 1307,
-  "routed_pad_count": 1307,
-  "missing_pads": [],
-  "added_pads": [],
-  "net_mismatches": []
+  "synth_net_count": 432,
+  "synth_connected_pin_endpoints": 1130,
+  "pcb_connected_pads": 1130,
+  "missing_in_pcb": [],
+  "extra_in_pcb": []
 }

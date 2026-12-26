@@ -729,9 +729,7 @@ fn verify_krt_python_dependencies(repo: &Path, python: &Path) -> Result<(), Stri
             repo.display()
         ));
     }
-    let script = format!(
-        "import sys; sys.path.insert(0, sys.argv[1]); from startup_checks import check_python_dependencies; check_python_dependencies()"
-    );
+    let script = "import sys; sys.path.insert(0, sys.argv[1]); from startup_checks import check_python_dependencies; check_python_dependencies()".to_string();
     let argv = vec![
         "-c".to_string(),
         script,

@@ -1,0 +1,78 @@
+Drill report for i5_9400_b360_microatx_prototype.kicad_pcb
+Created on 2026-12-27T00:32:30
+
+Copper Layer Stackup:
+    =============================================================
+    L1 :  F.Cu                      front
+    L2 :  In1.Cu                    in1
+    L3 :  In2.Cu                    in2
+    L4 :  In3.Cu                    in3
+    L5 :  In4.Cu                    in4
+    L6 :  In5.Cu                    in5
+    L7 :  In6.Cu                    in6
+    L8 :  In7.Cu                    in7
+    L9 :  In8.Cu                    in8
+    L10:  In9.Cu                    in9
+    L11:  In10.Cu                   in10
+    L12:  B.Cu                      back
+
+
+Drill file 'i5_9400_b360_microatx_prototype-PTH.drl' contains
+    plated through holes:
+    =============================================================
+    T1  0.100mm  0.0039"  (83 holes))
+    T2  0.104mm  0.0041"  (4 holes))
+    T3  0.150mm  0.0059"  (8 holes))
+    T4  0.200mm  0.0079"  (1829 holes))
+    T5  0.245mm  0.0097"  (6 holes))
+    T6  0.300mm  0.0118"  (39 holes))
+    T7  0.300mm  0.0118"  (10 holes))
+    T8  0.900mm  0.0354"  (14 holes))
+    T9  0.920mm  0.0362"  (8 holes))
+    T10  1.000mm  0.0394"  (24 holes))
+    T11  1.300mm  0.0512"  (4 holes))
+    T12  1.500mm  0.0591"  (2 holes))
+    T13  2.300mm  0.0906"  (4 holes))
+
+    Total plated holes count 2035
+
+
+Drill file 'i5_9400_b360_microatx_prototype-front-in1.drl' contains
+    holes connecting layer pair: 'F.Cu and In1.Cu' (blind vias):
+    =============================================================
+    T1  0.100mm  0.0039"  (237 holes))
+
+    Total plated holes count 237
+
+
+Drill file 'i5_9400_b360_microatx_prototype-front-in2.drl' contains
+    holes connecting layer pair: 'F.Cu and In2.Cu' (blind vias):
+    =============================================================
+    T1  0.100mm  0.0039"  (1 hole)
+
+    Total plated holes count 1
+
+
+Drill file 'i5_9400_b360_microatx_prototype-front-in3.drl' contains
+    holes connecting layer pair: 'F.Cu and In3.Cu' (blind vias):
+    =============================================================
+    T1  0.100mm  0.0039"  (1 hole)
+
+    Total plated holes count 1
+
+
+Drill file 'i5_9400_b360_microatx_prototype-in1-in8.drl' contains
+    holes connecting layer pair: 'In1.Cu and In8.Cu' (buried vias):
+    =============================================================
+    T1  0.100mm  0.0039"  (2 holes))
+
+    Total plated holes count 2
+
+
+Drill file 'i5_9400_b360_microatx_prototype-NPTH.drl' contains
+    unplated through holes:
+    =============================================================
+    T1  2.500mm  0.0984"  (4 holes))
+    T2  3.250mm  0.1280"  (2 holes))
+
+    Total unplated holes count 6

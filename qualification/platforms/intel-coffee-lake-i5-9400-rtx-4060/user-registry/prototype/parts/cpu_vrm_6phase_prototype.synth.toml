@@ -2,13 +2,13 @@ id = "cpu_vrm_6phase_prototype"
 kind = "ic"
 version = 1
 lifecycle = "active"
-description = "Agent-authored six-rail CPU VRM controller block for the non-manufacturing prototype; power stage and compensation not electrically qualified."
+description = "Six-phase desktop CPU voltage controller topology model with SVID and six PWM outputs; power stages and compensation are prototype-level."
 kicad_footprint = "DesktopProto:CPU_VRM_6Phase_Prototype"
 mpn = "PROTOTYPE"
 
 [footprint_dimensions]
 width_mm = 13
-height_mm = 7
+height_mm = 9
 courtyard_margin_mm = 0.5
 
 [provenance]
@@ -37,56 +37,91 @@ electrical_type = "power_output"
 required = false
 
 [[pins]]
-name = "VCCGT"
+name = "FB_VCORE"
 number = "4"
-electrical_type = "power_output"
+electrical_type = "input"
 required = false
 
 [[pins]]
-name = "VCCSA"
+name = "VCCGT"
 number = "5"
 electrical_type = "power_output"
 required = false
 
 [[pins]]
-name = "VCCIO"
+name = "VCCSA"
 number = "6"
 electrical_type = "power_output"
 required = false
 
 [[pins]]
-name = "VDDQ"
+name = "VCCIO"
 number = "7"
 electrical_type = "power_output"
 required = false
 
 [[pins]]
-name = "SVIDCLK"
+name = "VDDQ"
 number = "8"
-electrical_type = "bidirectional"
+electrical_type = "power_output"
 required = false
 
 [[pins]]
-name = "SVIDDATA"
+name = "SVIDCLK"
 number = "9"
 electrical_type = "bidirectional"
 required = false
 
 [[pins]]
-name = "ENABLE"
+name = "SVIDDATA"
 number = "10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "ENABLE"
+number = "11"
 electrical_type = "input"
 required = false
 
 [[pins]]
 name = "PGOOD"
-number = "11"
+number = "12"
 electrical_type = "output"
 required = false
 
 [[pins]]
-name = "footprint_12"
-number = "12"
-electrical_type = "passive"
+name = "PWM1"
+number = "13"
+electrical_type = "output"
 required = false
-footprint_only = true
+
+[[pins]]
+name = "PWM2"
+number = "14"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PWM3"
+number = "15"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PWM4"
+number = "16"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PWM5"
+number = "17"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PWM6"
+number = "18"
+electrical_type = "output"
+required = false

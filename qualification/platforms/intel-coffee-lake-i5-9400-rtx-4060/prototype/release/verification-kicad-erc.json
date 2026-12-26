@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/erc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-26T04:31:20",
+    "date": "2026-12-27T00:31:53",
     "ignored_checks": [
         {
             "description": "Global label only appears once in the schematic",
@@ -29,7 +29,7 @@
     "sheets": [
         {
             "path": "/",
-            "uuid_path": "/dd6cf5bb-360f-5c84-a379-94d400989fbb",
+            "uuid_path": "/0b95e3b4-8454-5a15-a919-da5214e85725",
             "violations": []
         }
     ],
