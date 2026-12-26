@@ -1482,8 +1482,15 @@ fn with_welded_courtyards(body: &str) -> String {
             .iter()
             .map(|(_, _, ends)| [corner_of(ends[0]), corner_of(ends[1])])
             .collect();
-        for ((start, end, ends), to) in lines.iter().zip(&welded).rev() {
-            if to[0] == to[1] {
+        // A line drawn again over one already there adds no side.
+        let again = |index: usize| {
+            let to = welded[index];
+            welded[..index]
+                .iter()
+                .any(|was| *was == to || *was == [to[1], to[0]])
+        };
+        for (index, ((start, end, ends), to)) in lines.iter().zip(&welded).enumerate().rev() {
+            if to[0] == to[1] || again(index) {
                 let from = body[..*start].trim_end().len();
                 body.replace_range(from..*end, "");
             } else if ends != to {
@@ -4453,6 +4460,16 @@ mod tests {
         assert!(
             welded.contains("(start 3.3 -1.74) (end 3.3 4.3)"),
             "{welded}"
+        );
+        // A side drawn four times over is one side.
+        let side = line((0.0, 0.0), (1.0, 0.0));
+        let back = line((1.0, 0.0), (0.0, 0.0));
+        let twice = format!("(footprint \"L\"\n{side}{side}{back}{side})");
+        assert_eq!(
+            super::with_welded_courtyards(&twice)
+                .matches("F.CrtYd")
+                .count(),
+            1
         );
         // An outline drawn true is left as written.
         let exact = String::from("(footprint \"K\"\n")
