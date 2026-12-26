@@ -1766,6 +1766,87 @@ fn all_pad_rects(board: &Board, placement: &Placement) -> Vec<(synth_geometry::P
     out
 }
 
+/// Pairs of components laid one over the other as alternatives: a board
+/// that takes the part in either of two packages, with one fitted. Their pads
+/// lie on each other, each on the same net as the pad it covers, so the
+/// overlap joins nothing that is not already joined. Their courtyards overlap
+/// by design, and the export tells KiCad so (see `overlaid_alternative_rules`).
+///
+/// Two components that only crowd each other have no pad on a pad, and two
+/// whose overlapping pads carry different nets are a short: neither is a pair.
+pub(crate) fn overlaid_alternatives(board: &Board, placement: &Placement) -> Vec<(String, String)> {
+    struct Laid<'a> {
+        refdes: &'a str,
+        layer: synth_geometry::Layer,
+        pads: Vec<(synth_geometry::Point, (i64, i64), Option<u32>)>,
+    }
+    let (_, nets) = build_net_assignments(board);
+    let mut laid: Vec<Laid<'_>> = Vec::new();
+    for component in &board.components {
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(placed) = placement.components.iter().find(|p| p.id == component.id) else {
+            continue;
+        };
+        let Some(pads) = part_pads(part) else {
+            continue;
+        };
+        let origin = synth_place::footprint_origin(Some(part), placed);
+        let pads = pads
+            .iter()
+            .filter(|pad| !pad.is_npth)
+            .map(|pad| {
+                let (dx, dy) = synth_place::footprint_board_offset(pad.center_mm, placed);
+                let (w, h) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
+                let half = if placed.rotation.swaps_extents() {
+                    (h / 2, w / 2)
+                } else {
+                    (w / 2, h / 2)
+                };
+                let net = nets
+                    .get(&(component.id, pad.number.clone()))
+                    .map(|(id, _)| *id);
+                (
+                    synth_geometry::Point::new(origin.x_nm + dx, origin.y_nm + dy),
+                    half,
+                    net,
+                )
+            })
+            .collect();
+        laid.push(Laid {
+            refdes: &component.refdes,
+            layer: placed.layer,
+            pads,
+        });
+    }
+    let mut pairs = Vec::new();
+    for (i, a) in laid.iter().enumerate() {
+        for b in &laid[i + 1..] {
+            if a.layer != b.layer {
+                continue;
+            }
+            let mut covered = 0;
+            let mut shorted = false;
+            for (at_a, half_a, net_a) in &a.pads {
+                for (at_b, half_b, net_b) in &b.pads {
+                    let apart_x = (at_a.x_nm - at_b.x_nm).abs() - (half_a.0 + half_b.0);
+                    let apart_y = (at_a.y_nm - at_b.y_nm).abs() - (half_a.1 + half_b.1);
+                    if apart_x >= 0 || apart_y >= 0 {
+                        continue;
+                    }
+                    covered += 1;
+                    shorted |= net_a.is_none() || net_a != net_b;
+                }
+            }
+            if covered > 0 && !shorted {
+                pairs.push((a.refdes.to_string(), b.refdes.to_string()));
+            }
+        }
+    }
+    pairs
+}
+
 /// Whether each pad [`all_pad_rects`] returns is round, in the same order.
 fn all_pad_round(board: &Board, placement: &Placement) -> Vec<bool> {
     let mut out = Vec::new();

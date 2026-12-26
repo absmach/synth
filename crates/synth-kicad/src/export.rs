@@ -673,6 +673,15 @@ pub fn export_pcb_only(
         placement
     };
     validate_export_keepouts(board, &placement)?;
+    // Written again now the parts are placed: the courtyards of components
+    // overlaid as alternatives are meant to overlap.
+    let overlaid = overlaid_alternative_rules(&pcb::overlaid_alternatives(board, &placement));
+    if !overlaid.is_empty() {
+        write_file(
+            &out_dir.join(format!("{stem}.kicad_dru")),
+            &(design_rules(&manufacturer_profile(board), board) + &overlaid),
+        )?;
+    }
     warnings.extend(synth_place::far_support_part_diagnostic(
         board,
         &placement,
@@ -958,6 +967,15 @@ fn export_inner(
         placement
     };
     validate_export_keepouts(board, &placement)?;
+    // Written again now the parts are placed: the courtyards of components
+    // overlaid as alternatives are meant to overlap.
+    let overlaid = overlaid_alternative_rules(&pcb::overlaid_alternatives(board, &placement));
+    if !overlaid.is_empty() {
+        write_file(
+            &out_dir.join(format!("{stem}.kicad_dru")),
+            &(design_rules(&manufacturer_profile(board), board) + &overlaid),
+        )?;
+    }
     warnings.extend(synth_place::far_support_part_diagnostic(
         board,
         &placement,
@@ -2352,6 +2370,21 @@ pub(crate) fn manufacturer_profile(board: &Board) -> synth_drc::ManufacturerProf
 #[must_use]
 pub fn kicad_net_classes(board: &Board) -> serde_json::Value {
     build_net_settings(board, std::iter::empty())["classes"].clone()
+}
+
+/// Rules that let the courtyards of overlaid alternatives overlap: one rule a
+/// pair, so every other pair of courtyards is still checked.
+fn overlaid_alternative_rules(pairs: &[(String, String)]) -> String {
+    use std::fmt::Write as _;
+    let mut rules = String::new();
+    for (a, b) in pairs {
+        let (a, b) = (a.replace('\'', ""), b.replace('\'', ""));
+        let _ = writeln!(
+            rules,
+            "(rule \"overlaid alternatives {a} and {b}\"\n  (condition \"(A.Reference == '{a}' && B.Reference == '{b}') || (A.Reference == '{b}' && B.Reference == '{a}')\")\n  (constraint courtyard_clearance (min 0mm))\n  (severity ignore))"
+        );
+    }
+    rules
 }
 
 /// The custom design rules the export writes to the board's `.kicad_dru`.
