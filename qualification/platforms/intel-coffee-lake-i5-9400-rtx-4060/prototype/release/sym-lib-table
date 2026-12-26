@@ -1,0 +1,9 @@
+(sym_lib_table
+  (lib
+    (name "synth")
+    (type "KiCad")
+    (uri "${KIPRJMOD}/i5_9400_b360_microatx_prototype.kicad_sym")
+    (options "")
+    (descr "Synth-generated motherboard prototype symbols")
+  )
+)

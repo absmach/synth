@@ -456,11 +456,28 @@ pub struct KiCadRoutingToolsOptions {
     /// others (see `route`).
     #[serde(default)]
     pub ordering: Option<String>,
+    /// Optional KRT net-name patterns to route in this pass. Empty means all
+    /// nets. This enables an agent to complete and preserve bounded batches,
+    /// then import the candidate and continue with the remaining nets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub net_patterns: Vec<String>,
+    /// Existing nets KRT may rip up and reroute if they block a selected net.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rip_existing_net_patterns: Vec<String>,
+    /// Preserve each completed group of selected nets when routing a large
+    /// board. The output remains diagnostic until the normal release gates
+    /// pass.
+    #[serde(default)]
+    pub checkpoint_batch_size: usize,
     /// The engine's via cost. Absent, the helper prices vias at 1000 first,
     /// to keep signals on one layer, and retries at the engine's default; set,
     /// every attempt uses this cost (absmach/synth#434).
     #[serde(default)]
     pub via_cost: Option<u32>,
+    /// Optional KRT maze-grid step, in millimetres. A finer grid can align
+    /// off-grid package pads without relaxing track or clearance floors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_step_mm: Option<f64>,
     /// Diagnose-speed routing: one KRT pass at `--quick 2`, without the
     /// via-cost ladder, the perimeter retry, Synth's net-order retries or the
     /// engine's shipping-polish laps.
@@ -482,7 +499,11 @@ impl Default for KiCadRoutingToolsOptions {
             same_net_pad_clearance_mm: 0.1,
             strict_sizes: true,
             ordering: None,
+            net_patterns: Vec::new(),
+            rip_existing_net_patterns: Vec::new(),
+            checkpoint_batch_size: 0,
             via_cost: None,
+            grid_step_mm: None,
             fast: false,
         }
     }

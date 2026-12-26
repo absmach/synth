@@ -2250,8 +2250,16 @@ fn parse_footprint(node: &Node) -> Footprint {
 
     let silk = footprint_silk(node, to_board);
 
-    let reference = node.property("Reference").unwrap_or_default().to_string();
-    let value = node.property("Value").unwrap_or_default().to_string();
+    let reference = node
+        .property("Reference")
+        .or_else(|| legacy_fp_text(node, "reference"))
+        .unwrap_or_default()
+        .to_string();
+    let value = node
+        .property("Value")
+        .or_else(|| legacy_fp_text(node, "value"))
+        .unwrap_or_default()
+        .to_string();
     let properties = Footprint::properties_of(node);
 
     Footprint {
@@ -2274,6 +2282,17 @@ fn parse_footprint(node: &Node) -> Footprint {
         paste_shapes: paste_shapes(node),
     }
     .with_pad_references()
+}
+
+/// KiCad 5/6 board files store the reference and value as `fp_text`; newer
+/// files store them as footprint properties. Import both encodings so older
+/// documented board projects retain their real component identities.
+fn legacy_fp_text<'a>(footprint: &'a Node, kind: &str) -> Option<&'a str> {
+    footprint
+        .find_all("fp_text")
+        .find(|text| text.body().first().and_then(Node::as_str) == Some(kind))
+        .and_then(|text| text.body().get(1))
+        .and_then(Node::as_str)
 }
 
 /// One `(pad …)` of `footprint`, in board coordinates.
@@ -2588,6 +2607,29 @@ pub const SAMPLE_BOARD: &str = r#"(kicad_pcb
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn parses_legacy_fp_text_reference_and_value() {
+        let board = super::PcbBoard::parse(
+            r#"(kicad_pcb
+                (version 20211014)
+                (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+                (footprint "Package_DIP:DIP-8_W7.62mm"
+                    (layer "F.Cu")
+                    (at 10 10)
+                    (fp_text reference "U1" (at 0 -2) (layer "F.SilkS"))
+                    (fp_text value "controller" (at 0 2) (layer "F.Fab"))
+                    (pad "1" thru_hole rect (at 0 0) (size 1.5 1.5)
+                        (drill 0.8) (layers "*.Cu" "*.Mask"))
+                )
+            )"#,
+        )
+        .expect("legacy board parses");
+
+        assert_eq!(board.footprints.len(), 1);
+        assert_eq!(board.footprints[0].reference, "U1");
+        assert_eq!(board.footprints[0].value, "controller");
+    }
+
     #[test]
     fn mid_nm_is_exact_and_overflow_safe() {
         assert_eq!(super::mid_nm(1, 3), 2);

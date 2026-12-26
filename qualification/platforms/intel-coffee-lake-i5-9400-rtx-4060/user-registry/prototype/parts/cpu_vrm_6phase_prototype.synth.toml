@@ -1,0 +1,92 @@
+id = "cpu_vrm_6phase_prototype"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "Agent-authored six-rail CPU VRM controller block for the non-manufacturing prototype; power stage and compensation not electrically qualified."
+kicad_footprint = "DesktopProto:CPU_VRM_6Phase_Prototype"
+mpn = "PROTOTYPE"
+
+[footprint_dimensions]
+width_mm = 13
+height_mm = 7
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "VIN12"
+number = "1"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "GND"
+number = "2"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCORE"
+number = "3"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "VCCGT"
+number = "4"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "VCCSA"
+number = "5"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "VCCIO"
+number = "6"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "VDDQ"
+number = "7"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "SVIDCLK"
+number = "8"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SVIDDATA"
+number = "9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "ENABLE"
+number = "10"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "PGOOD"
+number = "11"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "footprint_12"
+number = "12"
+electrical_type = "passive"
+required = false
+footprint_only = true

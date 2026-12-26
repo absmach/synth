@@ -1,0 +1,15 @@
+{
+  "status": "pass",
+  "schematic_parity_violations": 0,
+  "drc_errors": 0,
+  "unconnected_items": 283,
+  "input_pcb_sha256": "7f79f29c9b5c21d65701049aa3ec78a2363db64f0a5b41e8151d2ddb7293660a",
+  "pcb_sha256": "5a3a57f00ffcb16326598fc5ee7d9b822440dfe02d33fd948b1cc2781f29f934",
+  "schematic_netlist_sha256": "66068f8e87a14e72a5eb8ddfd58059723b25945826660b6ccc3508af1563656e",
+  "drc_sha256": "2e31c89d5a785dd03c6dccce2ca8a992c111b8e22a45a2048979302bacb36047",
+  "renamed_nets": 160,
+  "no_connect_pads": 145,
+  "verified_pad_groups": 335,
+  "pcb": "/home/sammyk/Documents/synth-eu/synth/qualification/fixtures/m8sbc-486/checkpoints/phase2h-parity/m8sbc-486-mini-itx-phase2h.kicad_pcb",
+  "drc": "/home/sammyk/Documents/synth-eu/synth/qualification/fixtures/m8sbc-486/checkpoints/phase2h-parity/drc.json"
+}

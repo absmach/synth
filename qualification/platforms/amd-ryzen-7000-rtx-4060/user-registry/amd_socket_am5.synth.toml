@@ -1,0 +1,44 @@
+id = "amd_socket_am5"
+kind = "connector"
+version = 0
+lifecycle = "active"
+description = "LOTES AZIFS055 Socket AM5 (LGA1718), the physical board-mounted CPU socket, distinct from the Ryzen processor. LOTES publishes MPN and package/electrical characteristics, but no complete contact-to-land map or manufacturer-approved PCB land pattern is available in this profile. Not yet a buildable socket part."
+mpn = "AZIFS055"
+
+[provenance]
+source = "authored"
+generator = "Synth public-source platform intake"
+manufacturer = "LOTES"
+package = "AM5"
+datasheet_url = "https://www.lotes.cc/en/product.php?act=view&id=1169"
+datasheet_revision = "LOTES AZIFS055 Product Introduction, accessed 2026-12-24"
+license = "NOASSERTION"
+
+[provenance.platform]
+roles = ["processor_socket"]
+families = ["amd_am5"]
+package = "AM5"
+
+[[provenance.references]]
+purpose = "AMD AM5 platform identity and chipset-level capabilities; not a socket package drawing"
+url = "https://www.amd.com/en/products/processors/chipsets/am5.html"
+revision = "accessed 2026-12-24"
+license = "NOASSERTION"
+
+[[provenance.references]]
+purpose = "exact LOTES socket MPN and published SMT, contact count, pitch, rating and reflow characteristics; no recommended land pattern or complete contact coordinate map"
+url = "https://www.lotes.cc/en/product.php?act=view&id=1169"
+revision = "AZIFS055 Product Introduction, accessed 2026-12-24"
+license = "NOASSERTION"
+
+[[provenance.references]]
+purpose = "DEREN LGA1718 family sheet: 1718 contacts, 0.94 x 0.81 mm pitch, 1.4 A/pin derated rating, up to 32 GT/s, environmental and contact properties, and part-number format; not a detailed land-pattern drawing"
+url = "https://static.deren.com/static/lib/ueditor/1.4.3/net/upload/file/20240711/6385628836295613387284466.pdf"
+revision = "CPU Socket Type LGA1718 Product Family Introduction, 2024-06"
+license = "NOASSERTION"
+
+[[provenance.references]]
+purpose = "publicly distributed AM5 socket pin-map lead; not independently verified for land-pattern use"
+url = "https://commons.wikimedia.org/wiki/File:Socket_AM5_pinmap.svg"
+revision = "file revision 2024-08-24; public-domain author release"
+license = "LicenseRef-Public-Domain"

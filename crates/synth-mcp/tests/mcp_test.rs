@@ -35,7 +35,11 @@ fn test_mcp_initialize_carries_instructions() {
     let instructions = resp["result"]["instructions"]
         .as_str()
         .expect("initialize result must carry instructions");
-    assert_eq!(instructions, SERVER_INSTRUCTIONS);
+    assert!(instructions.starts_with(SERVER_INSTRUCTIONS));
+    assert!(
+        instructions[SERVER_INSTRUCTIONS.len()..].contains("Platform sourcing is vendor-neutral"),
+        "platform research guidance missing from initialize instructions"
+    );
     assert!(
         instructions.contains("never hand-edit"),
         "ownership doctrine (no hand-editing generated files) missing"
@@ -81,6 +85,22 @@ fn test_mcp_list_tools() {
     let resp = handle_jsonrpc_request(req, None);
     assert_eq!(resp["id"], 2);
     assert!(resp["result"]["tools"].is_array());
+}
+
+#[test]
+fn test_mcp_route_exposes_agent_placement_targets_and_board_size() {
+    let route = list_tools()
+        .into_iter()
+        .find(|tool| tool.name == "synth_route")
+        .expect("synth_route tool");
+    let properties = &route.input_schema["properties"];
+    assert!(properties["hints"].is_object());
+    assert!(properties["board_width_mm"].is_object());
+    assert!(properties["board_height_mm"].is_object());
+    let hint_properties = &properties["hints"]["items"]["properties"];
+    assert!(hint_properties["target_x_mm"].is_object());
+    assert!(hint_properties["target_y_mm"].is_object());
+    assert!(hint_properties["rotation"].is_object());
 }
 
 #[test]
@@ -317,6 +337,58 @@ fn test_mcp_call_synth_place_with_hints() {
 }
 
 #[test]
+fn test_mcp_soft_footprint_origin_target_is_accepted() {
+    let resp = handle_jsonrpc_request(
+        json!({
+            "jsonrpc": "2.0",
+            "id": 31,
+            "method": "tools/call",
+            "params": {
+                "name": "synth_place_with_hints",
+                "arguments": {
+                    "source": LED_INDICATOR_SOURCE,
+                    "hints": [{
+                        "component": "D1",
+                        "target_x_mm": 20.0,
+                        "target_y_mm": 15.0
+                    }]
+                }
+            }
+        }),
+        None,
+    );
+    let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+    let placement: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(placement["status"], "placed");
+    assert!(placement.get("hint_satisfaction").is_some());
+}
+
+#[test]
+fn test_mcp_rejects_incomplete_soft_footprint_origin_target() {
+    let resp = handle_jsonrpc_request(
+        json!({
+            "jsonrpc": "2.0",
+            "id": 37,
+            "method": "tools/call",
+            "params": {
+                "name": "synth_place_with_hints",
+                "arguments": {
+                    "source": LED_INDICATOR_SOURCE,
+                    "hints": [{ "component": "D1", "target_x_mm": 20.0 }]
+                }
+            }
+        }),
+        None,
+    );
+    assert!(
+        resp["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("must be provided together")
+    );
+}
+
+#[test]
 fn test_mcp_call_synth_place_with_explicit_dimensions() {
     let req = json!({
         "jsonrpc": "2.0",
@@ -535,6 +607,70 @@ fn test_mcp_call_synth_route_with_constraints_returns_drc_and_trace_info() {
     assert!(content_text.contains("vias"));
     assert!(content_text.contains("drc_clean"));
     assert!(content_text.contains("total_trace_length_mm"));
+}
+
+/// A real router result from one MCP call can be fed into the next call as a
+/// checked copper checkpoint. This exercises route -> returned path -> resume,
+/// rather than just checking the schema or the sidecar merge in isolation.
+#[test]
+fn test_mcp_route_can_resume_from_a_saved_routed_board() {
+    let first_req = json!({
+        "jsonrpc": "2.0",
+        "id": 52,
+        "method": "tools/call",
+        "params": {
+            "name": "synth_route",
+            "arguments": {
+                "source": LED_INDICATOR_SOURCE,
+                "allow_placement_warnings": true,
+                "router": "fastroute",
+                "router_timeout_secs": 30
+            }
+        }
+    });
+    let first = handle_jsonrpc_request(first_req, None);
+    let first_text = first["result"]["content"][0]["text"]
+        .as_str()
+        .expect("MCP route payload");
+    let first: serde_json::Value = serde_json::from_str(first_text).expect("route JSON");
+    assert_eq!(first["state"], "routed", "{first:#}");
+    assert_eq!(first["statistics"]["open_nets"], 0, "{first:#}");
+    let resume_board = first["resume_board_path"]
+        .as_str()
+        .expect("route response exposes a saved board path");
+    assert!(
+        std::path::Path::new(resume_board).is_file(),
+        "{resume_board}"
+    );
+
+    let second_req = json!({
+        "jsonrpc": "2.0",
+        "id": 53,
+        "method": "tools/call",
+        "params": {
+            "name": "synth_route",
+            "arguments": {
+                "source": LED_INDICATOR_SOURCE,
+                "allow_placement_warnings": true,
+                "router": "fastroute",
+                "router_timeout_secs": 30,
+                "resume_from_pcb_path": resume_board
+            }
+        }
+    });
+    let second = handle_jsonrpc_request(second_req, None);
+    let second_text = second["result"]["content"][0]["text"]
+        .as_str()
+        .expect("MCP resume payload");
+    let second: serde_json::Value = serde_json::from_str(second_text).expect("resume JSON");
+    assert_eq!(second["resumed_copper"]["source"], "resume_from_pcb_path");
+    assert!(second["resumed_copper"]["merge_report"].is_object());
+    assert_eq!(second["state"], "routed", "{second:#}");
+    assert_eq!(second["statistics"]["open_nets"], 0, "{second:#}");
+    assert!(
+        second["drc_performed"].as_bool().unwrap_or(false),
+        "{second:#}"
+    );
 }
 
 #[test]
@@ -1408,8 +1544,8 @@ fn test_mcp_fit_sheet_result_reload_and_preview_agree() {
     }
 }
 
-/// `jlcpcb` does not fill and cap, so a board declaring `requires via_in_pad`
-/// against it has an unmet requirement.
+/// The two-layer JLCPCB profile does not fill and cap, so a board declaring
+/// `requires via_in_pad` against it has an unmet requirement.
 const VIA_IN_PAD_ON_A_STANDARD_TIER: &str = r#"board "needs_via_in_pad" {
   layers 2
   manufacturer "jlcpcb"
@@ -1486,6 +1622,27 @@ fn test_mcp_route_is_quiet_when_the_profile_offers_the_process() {
     assert!(
         !text.contains("process_warnings"),
         "a met requirement must not be reported: {text}"
+    );
+}
+
+#[test]
+fn test_mcp_route_grants_jlcpcb_multilayer_via_in_pad_by_default() {
+    let source = VIA_IN_PAD_ON_A_STANDARD_TIER.replace("layers 2", "layers 8");
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 72,
+        "method": "tools/call",
+        "params": {
+            "name": "synth_route",
+            "arguments": { "source": source, "allow_placement_warnings": true }
+        }
+    });
+    let resp = handle_jsonrpc_request(req, None);
+    assert_eq!(resp["id"], 72);
+    let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        !text.contains("E-SYNTH-PROCESS-002"),
+        "the 8-layer JLCPCB process includes filled/capped via-in-pad: {text}"
     );
 }
 

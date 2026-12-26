@@ -160,6 +160,9 @@ enum Command {
         input: PathBuf,
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+        /// Path to the Tier-2 (per-user) registry directory.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
         #[arg(long)]
         pretty: bool,
     },
@@ -440,6 +443,9 @@ enum Command {
         input: PathBuf,
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+        /// Explicit Tier-2 registry overlay for agent-authored platform parts.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
         /// Explicit board width in millimetres. Must be supplied with height.
         #[arg(long)]
         width: Option<f64>,
@@ -497,6 +503,12 @@ enum Command {
 
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+
+        /// Explicit Tier-2 user registry containing externally researched
+        /// parts and their footprints. This avoids relying on a host-wide
+        /// SYNTH_USER_REGISTRY_DIR when an agent routes an authored design.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
 
         /// External router to use. `fastroute` (default) is a single
         /// managed binary; `kicad-routing-tools` requires
@@ -603,6 +615,11 @@ enum Command {
         #[arg(long)]
         force: bool,
 
+        /// Net names to route first, one per line (or comma-separated). This
+        /// is passed to the selected router as a reservation order.
+        #[arg(long, value_name = "FILE")]
+        routing_order: Option<PathBuf>,
+
         #[arg(long)]
         pretty: bool,
     },
@@ -641,6 +658,11 @@ enum Command {
 
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+
+        /// Explicit Tier-2 user registry containing externally researched
+        /// parts and their footprints.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
 
         /// External router to use. `fastroute` (default) is a single
         /// managed binary; `kicad-routing-tools` requires
@@ -1648,8 +1670,14 @@ fn main() -> ExitCode {
         Command::DumpIr {
             input,
             registry,
+            user_registry,
             pretty,
-        } => dump_ir(&input, registry.as_deref(), pretty),
+        } => dump_ir(
+            &input,
+            registry.as_deref(),
+            user_registry.as_deref(),
+            pretty,
+        ),
         Command::RoutingRules { input, registry } => {
             dump_routing_rules(&input, registry.as_deref())
         }
@@ -1962,6 +1990,7 @@ fn main() -> ExitCode {
         Command::Place {
             input,
             registry,
+            user_registry,
             width,
             height,
             board_family,
@@ -1969,6 +1998,7 @@ fn main() -> ExitCode {
         } => dump_place(
             &input,
             registry.as_deref(),
+            user_registry.as_deref(),
             width,
             height,
             board_family.as_deref(),
@@ -1977,6 +2007,7 @@ fn main() -> ExitCode {
         Command::Route {
             input,
             registry,
+            user_registry,
             router,
             freerouting_jar,
             freerouting_java,
@@ -2002,6 +2033,7 @@ fn main() -> ExitCode {
             placement,
             copper_out,
             force,
+            routing_order,
             pretty,
         } => {
             let engines = Engines::for_route(router, best_of, placement.is_some());
@@ -2032,16 +2064,20 @@ fn main() -> ExitCode {
             if !force {
                 options.synthesized_pads = SynthesizedPads::Refuse;
             }
-            dump_route(
-                &input,
-                registry.as_deref(),
-                router,
-                &options,
-                engines,
-                placement.as_deref(),
-                copper_out.as_deref(),
-                pretty,
-            )
+            read_routing_order(routing_order.as_deref()).and_then(|routing_order| {
+                dump_route(
+                    &input,
+                    registry.as_deref(),
+                    user_registry.as_deref(),
+                    router,
+                    &options,
+                    engines,
+                    placement.as_deref(),
+                    copper_out.as_deref(),
+                    &routing_order,
+                    pretty,
+                )
+            })
         }
         Command::Assembly {
             board,
@@ -2052,6 +2088,7 @@ fn main() -> ExitCode {
         Command::Drc {
             input,
             registry,
+            user_registry,
             router,
             freerouting_jar,
             freerouting_java,
@@ -2077,6 +2114,7 @@ fn main() -> ExitCode {
         } => dump_drc(
             &input,
             registry.as_deref(),
+            user_registry.as_deref(),
             router,
             &router_options(
                 router.unwrap_or(ExternalRouter::Fastroute),
@@ -2391,6 +2429,17 @@ fn manufacturer_profile_entry(name: &str, layers: &[u32]) -> serde_json::Value {
     });
     if synth_drc::ManufacturerProfile::OFFERING_VIA_IN_PAD.contains(&name) {
         entry["offers"] = serde_json::json!(["via_in_pad"]);
+    } else {
+        let via_layers = layers
+            .iter()
+            .copied()
+            .filter(|count| synth_drc::ManufacturerProfile::for_layers(name, *count).via_in_pad)
+            .collect::<Vec<_>>();
+        if !via_layers.is_empty() {
+            entry["conditional_offers"] = serde_json::json!({
+                "via_in_pad": {"layers": via_layers}
+            });
+        }
     }
     entry
 }
@@ -2442,11 +2491,15 @@ fn capability_descriptor() -> serde_json::Value {
             {"name": "kicad_export", "evidence": ["artifact_hashes", "archive_sha256"]}
         ],
         "manufacturer_profiles": [
-            manufacturer_profile_entry("jlc-standard", &[2, 4]),
+            manufacturer_profile_entry(
+                "jlcpcb",
+                &[2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32],
+            ),
             manufacturer_profile_entry("pcbway-standard", &[2, 4]),
             manufacturer_profile_entry("oshpark-4layer", &[4]),
-            manufacturer_profile_entry("jlc-filled-via", &[2, 4]),
-            manufacturer_profile_entry("jlc-advanced", &[4, 6]),
+            manufacturer_profile_entry("jlc-filled-via", &(4..=32).step_by(2).collect::<Vec<_>>()),
+            manufacturer_profile_entry("jlc-advanced", &(4..=32).step_by(2).collect::<Vec<_>>()),
+            manufacturer_profile_entry("jlc-hdi", &(4..=24).step_by(2).collect::<Vec<_>>()),
         ],
         "language": {
             "syntax_version": "1.0",
@@ -2517,8 +2570,8 @@ fn capability_descriptor() -> serde_json::Value {
                     "via_in_pad": "the process fills and caps a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves",
                     "double_sided_assembly": "the assembly house places parts on both sides of the board; the placer splits the parts between the sides so each carries the same courtyard area"
                 },
-                "profiles_offering_via_in_pad": ["jlc-filled-via", "jlc-advanced"],
-                "profiles_offering_double_sided_assembly": ["jlc-standard", "jlc-filled-via", "jlc-advanced"],
+                "profiles_offering_via_in_pad": ["jlc-filled-via", "jlc-advanced", "jlc-hdi"],
+                "profiles_offering_double_sided_assembly": ["jlc-standard", "jlc-filled-via", "jlc-advanced", "jlc-hdi"],
                 "gate": "E-SYNTH-PROCESS-002: a requirement the declared tier does not offer is an error, so a requirement is never a permission on its own",
                 "via_geometry": "netclass via_diameter / via_drill reach the exported net class; E-SYNTH-PROCESS-003 checks both against the profile's drill and annular-ring floors",
                 "escape": "dense grid arrays (three pad rows and three columns, at or below 1.3 mm pitch) are escaped before routing by KiCadRoutingTools, with the escape via sized from the declared process floor and the fabrication tier pinned to it. A component's `escape { method … layers … }` block overrides the engine and layers, and `escape { off }` leaves a package to the general router; pattern and direction are not declarable, see the escape_pattern_and_direction limit",
@@ -5941,7 +5994,12 @@ fn copper(board: &Path, pretty: bool) -> anyhow::Result<u8> {
     Ok(EXIT_SUCCESS)
 }
 
-fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::Result<u8> {
+fn dump_ir(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
+    pretty: bool,
+) -> anyhow::Result<u8> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
     write_diagnostics_to_stderr(&parse.diagnostics)?;
@@ -5962,7 +6020,7 @@ fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::R
         {
             has_errors = true;
         }
-        let registry = load_registry(registry_dir)?;
+        let registry = load_registry_strict(registry_dir, user_registry_dir, false)?;
         let lowered = synth_ir::lower(&resolved.program, &registry, &file);
         write_diagnostics_to_stderr(&lowered.diagnostics)?;
         if lowered.has_errors() {
@@ -6080,6 +6138,7 @@ fn dump_layout(
 fn dump_place(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     width: Option<f64>,
     height: Option<f64>,
     board_family: Option<&str>,
@@ -6106,7 +6165,7 @@ fn dump_place(
         {
             has_errors = true;
         }
-        let registry = load_registry(registry_dir)?;
+        let registry = load_registry_strict(registry_dir, user_registry_dir, false)?;
         let lowered = synth_ir::lower(&resolved.program, &registry, &file);
         write_diagnostics_to_stderr(&lowered.diagnostics)?;
         if lowered.has_errors() {
@@ -6214,11 +6273,13 @@ fn dump_place(
 fn dump_route(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: Option<ExternalRouter>,
     options: &RouterOptions,
     engines: Engines,
     placement_path: Option<&Path>,
     copper_out: Option<&Path>,
+    routing_order: &[String],
     pretty: bool,
 ) -> anyhow::Result<u8> {
     let placement = match placement_path {
@@ -6233,7 +6294,11 @@ fn dump_route(
                 Ok(placement) => placement,
                 Err(error) => return refuse(vec![error]),
             };
-            let errors = placement.check(&design_refs(&lower_design(input, registry_dir)?));
+            let errors = placement.check(&design_refs(&lower_design_with_user_registry(
+                input,
+                registry_dir,
+                user_registry_dir,
+            )?));
             if !errors.is_empty() {
                 return refuse(errors);
             }
@@ -6244,40 +6309,20 @@ fn dump_route(
     let (report, signal_integrity, channel_evidence) = route_design(
         input,
         registry_dir,
+        user_registry_dir,
         engine,
         options,
         engines,
         placement.as_ref(),
+        routing_order,
     )?;
-    if let Some(copper_out) = copper_out {
-        let routed = report
-            .artifacts
-            .candidate
-            .clone()
-            .filter(|path| path.exists())
-            .or_else(|| {
-                report
-                    .artifacts
-                    .delivered
-                    .clone()
-                    .filter(|path| path.exists())
-            })
-            .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))?;
-        let text = std::fs::read_to_string(&routed)?;
-        let board = synth_router::pcb_read::PcbBoard::parse(&text)
-            .map_err(|e| anyhow::anyhow!("the routed board does not read back: {e}"))?;
-        let copper = synth_kicad::model_layout::copper_from_board(&board);
-        if let Some(parent) = copper_out.parent().filter(|p| !p.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(copper_out, copper.to_toml()?)?;
-        eprintln!(
-            "wrote {} ({} tracks, {} vias, {} zones)",
-            copper_out.display(),
-            copper.tracks.len(),
-            copper.vias.len(),
-            copper.zones.len()
-        );
+    let mut copper_export_error = None;
+    if let Some(copper_out) = copper_out
+        && let Err(error) = write_route_copper(&report.artifacts, copper_out)
+    {
+        let message = format!("could not write {}: {error:#}", copper_out.display());
+        error!("{message}");
+        copper_export_error = Some(message);
     }
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
@@ -6286,6 +6331,9 @@ fn dump_route(
     let mut out = stdout.lock();
     let mut value = serde_json::to_value(&report)?;
     value["signal_integrity"] = serde_json::json!(signal_integrity);
+    if let Some(error) = copper_export_error {
+        value["copper_export_error"] = serde_json::json!(error);
+    }
     attach_channel_evidence(&mut value, channel_evidence);
     if si_blocking > 0 {
         value["drc_clean"] = serde_json::json!(false);
@@ -6302,6 +6350,63 @@ fn dump_route(
     } else {
         EXIT_VALIDATION_ERRORS
     })
+}
+
+/// Read an ordered list of net names for `synth route`. Commas and newlines
+/// are both separators so the file is easy to edit and can mirror a router
+/// report's one-line retry order. Blank lines and `#` comments are ignored.
+fn read_routing_order(path: Option<&Path>) -> anyhow::Result<Vec<String>> {
+    let Some(path) = path else {
+        return Ok(Vec::new());
+    };
+    let text = std::fs::read_to_string(path).map_err(|error| {
+        anyhow::anyhow!("could not read routing order {}: {error}", path.display())
+    })?;
+    let mut order = Vec::new();
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or_default();
+        order.extend(
+            line.split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned),
+        );
+    }
+    let mut seen = std::collections::HashSet::new();
+    order.retain(|name| seen.insert(name.clone()));
+    Ok(order)
+}
+
+/// Export copper only from a board artifact the router actually produced.
+fn write_route_copper(
+    artifacts: &synth_router::result::RouteArtifacts,
+    copper_out: &Path,
+) -> anyhow::Result<()> {
+    let routed = artifacts
+        .candidate
+        .as_ref()
+        .filter(|path| path.exists())
+        .or(artifacts.delivered.as_ref().filter(|path| path.exists()))
+        .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))?;
+    let text = std::fs::read_to_string(routed)?;
+    let board = synth_router::pcb_read::PcbBoard::parse(&text)
+        .map_err(|error| anyhow::anyhow!("the routed board does not read back: {error}"))?;
+    let copper = synth_kicad::model_layout::copper_from_board(&board);
+    if let Some(parent) = copper_out
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(copper_out, copper.to_toml()?)?;
+    eprintln!(
+        "wrote {} ({} tracks, {} vias, {} zones)",
+        copper_out.display(),
+        copper.tracks.len(),
+        copper.vias.len(),
+        copper.zones.len()
+    );
+    Ok(())
 }
 
 /// Print the routed signal/power-integrity findings, one per line, and return
@@ -6385,9 +6490,10 @@ fn refuse_compile_errors(
 fn lower_and_export_baseline(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     positions: Option<&synth_router::pcb_read::PcbBoard>,
 ) -> anyhow::Result<(synth_ir::Board, synth_kicad::ExportResult)> {
-    let board = lower_design(input, registry_dir)?;
+    let board = lower_design_with_user_registry(input, registry_dir, user_registry_dir)?;
     let positions = positions.map(synth_kicad::project_import::placement_sidecar_for_board);
     let result = export_baseline(input, &board, positions, None)?;
     Ok((board, result))
@@ -6396,6 +6502,14 @@ fn lower_and_export_baseline(
 /// Parse, resolve and lower a design to its IR, writing diagnostics to
 /// stderr.
 fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<synth_ir::Board> {
+    lower_design_with_user_registry(input, registry_dir, None)
+}
+
+fn lower_design_with_user_registry(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
+) -> anyhow::Result<synth_ir::Board> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
     write_diagnostics_to_stderr(&parse.diagnostics)?;
@@ -6410,7 +6524,7 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
         .ok_or_else(|| anyhow::anyhow!("parse failed; nothing to route"))?;
     let resolved = synth_ir::resolve_imports(ast, &loader, &file);
     write_diagnostics_to_stderr(&resolved.diagnostics)?;
-    let registry = load_registry(registry_dir)?;
+    let registry = load_registry_strict(registry_dir, user_registry_dir, false)?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
     refuse_compile_errors(
@@ -6664,15 +6778,17 @@ type RouteDesignOutput = (
 fn route_design(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: Option<ExternalRouter>,
     options: &RouterOptions,
     engines: Engines,
     placement: Option<&synth_kicad::model_layout::ModelPlacement>,
+    routing_order: &[String],
 ) -> anyhow::Result<RouteDesignOutput> {
     let (lowered, result) = match placement {
-        None => lower_and_export_baseline(input, registry_dir, None)?,
+        None => lower_and_export_baseline(input, registry_dir, user_registry_dir, None)?,
         Some(placement) => {
-            let board = lower_design(input, registry_dir)?;
+            let board = lower_design_with_user_registry(input, registry_dir, user_registry_dir)?;
             let mut sidecar = placement.to_sidecar();
             sidecar.outline = placement
                 .outline_mm
@@ -6727,7 +6843,15 @@ fn route_design(
     } else {
         Engines::One
     };
-    let report = route_externally(board, &result, input, pinned, options, engines, &[])?;
+    let report = route_externally(
+        board,
+        &result,
+        input,
+        pinned,
+        options,
+        engines,
+        routing_order,
+    )?;
 
     // Signal/power-integrity on the delivered copper, so `synth route` and
     // `synth drc` see the same findings the export gate does instead of only
@@ -6770,6 +6894,7 @@ fn route_design(
 fn dump_drc(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: Option<ExternalRouter>,
     options: &RouterOptions,
     finished_board: Option<&Path>,
@@ -6781,14 +6906,23 @@ fn dump_drc(
         return dump_finished_board(
             input,
             registry_dir,
+            user_registry_dir,
             engine.unwrap_or(ExternalRouter::Fastroute),
             options,
             finished_board,
             pretty,
         );
     }
-    let (report, signal_integrity, channel_evidence) =
-        route_design(input, registry_dir, engine, options, Engines::One, None)?;
+    let (report, signal_integrity, channel_evidence) = route_design(
+        input,
+        registry_dir,
+        user_registry_dir,
+        engine,
+        options,
+        Engines::One,
+        None,
+        &[],
+    )?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -6827,6 +6961,7 @@ fn dump_drc(
 fn dump_finished_board(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: ExternalRouter,
     options: &RouterOptions,
     finished_board: &Path,
@@ -6836,7 +6971,8 @@ fn dump_finished_board(
         .map_err(|e| anyhow::anyhow!("cannot read {}: {e}", finished_board.display()))?;
     let candidate = synth_router::pcb_read::PcbBoard::parse(&finished_text)
         .map_err(|e| anyhow::anyhow!("cannot read {}: {e}", finished_board.display()))?;
-    let (board, result) = lower_and_export_baseline(input, registry_dir, Some(&candidate))?;
+    let (board, result) =
+        lower_and_export_baseline(input, registry_dir, user_registry_dir, Some(&candidate))?;
     let request = build_route_request(&board, &result, engine.into(), options, &[])?;
     request
         .preserve_baseline()
@@ -10495,6 +10631,26 @@ fn render(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failed_route_without_a_board_does_not_write_copper() {
+        let copper_out = std::env::temp_dir().join(format!(
+            "synth-failed-route-copper-{}.toml",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&copper_out);
+        let error = super::write_route_copper(
+            &synth_router::result::RouteArtifacts::default(),
+            &copper_out,
+        )
+        .expect_err("a route with no candidate cannot export copper");
+
+        assert!(error.to_string().contains("router left no board"));
+        assert!(
+            !copper_out.exists(),
+            "failed routes must not create fake copper"
+        );
+    }
+
     /// A model's placement routes with FastRoute, then FreeRouting; a named
     /// router or `--best-of` is still obeyed, and a design Synth places keeps
     /// the default engine.
@@ -10580,7 +10736,7 @@ mod tests {
         let profiles = descriptor["manufacturer_profiles"]
             .as_array()
             .expect("a profile list");
-        assert_eq!(profiles.len(), 5);
+        assert_eq!(profiles.len(), 6);
         for entry in profiles {
             let name = entry["name"].as_str().expect("a name");
             let profile = synth_drc::ManufacturerProfile::from_name(name);
@@ -10591,10 +10747,7 @@ mod tests {
                 entry["min_drill_mm"]
             );
         }
-        let jlc = profiles
-            .iter()
-            .find(|p| p["name"] == "jlc-standard")
-            .unwrap();
+        let jlc = profiles.iter().find(|p| p["name"] == "jlcpcb").unwrap();
         assert_eq!(
             jlc["min_drill_mm"].as_f64(),
             Some(0.2),
@@ -10608,6 +10761,19 @@ mod tests {
                 assert!(entry.get("offers").is_none(), "{name}");
             }
         }
+        let jlc_conditional = profiles.iter().find(|p| p["name"] == "jlcpcb").unwrap();
+        assert_eq!(
+            jlc_conditional["conditional_offers"]["via_in_pad"]["layers"],
+            serde_json::json!([6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32])
+        );
+        let advanced = profiles
+            .iter()
+            .find(|p| p["name"] == "jlc-advanced")
+            .unwrap();
+        assert_eq!(
+            advanced["layers"],
+            serde_json::json!([4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32])
+        );
     }
     use super::*;
 

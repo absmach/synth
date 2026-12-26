@@ -1,0 +1,5 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "DesktopProto")(type "KiCad")(uri "${KIPRJMOD}/../../user-registry/prototype/parts/footprints/DesktopProto.pretty")(options "")(descr "Synth Tier-2 user footprint library")
+  )
+)

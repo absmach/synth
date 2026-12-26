@@ -419,7 +419,15 @@ fn run_cancellable_inner(
     drop(spawn_guard);
 
     let (tell, lines) = mpsc::channel::<String>();
-    let stdout_reader = drain(child.stdout.take(), max_output_bytes, None);
+    // Engine helpers often report their useful progress on stdout (KRT does
+    // this for each selected net and rescue batch). When a caller subscribes
+    // to `heard`, forward both streams through the same live channel while
+    // still retaining their separately captured transcripts below.
+    let stdout_reader = drain(
+        child.stdout.take(),
+        max_output_bytes,
+        heard.is_some().then(|| tell.clone()),
+    );
     let stderr_reader = drain(
         child.stderr.take(),
         max_output_bytes,

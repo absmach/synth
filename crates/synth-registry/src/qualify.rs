@@ -1683,6 +1683,8 @@ mod tests {
             footprint_dimensions: Some(crate::part::FootprintDimensions {
                 width_mm: PAD_EXTENT_MM.0,
                 height_mm: PAD_EXTENT_MM.1,
+                center_offset_x_mm: None,
+                center_offset_y_mm: None,
                 courtyard_margin_mm: Some(0.25),
                 mating_face: None,
                 mating_plane_offset_mm: None,

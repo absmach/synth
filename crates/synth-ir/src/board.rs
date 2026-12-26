@@ -637,6 +637,11 @@ pub struct PlacementConstraint {
     pub edge: Option<PlacementEdge>,
     pub near: Option<String>,
     pub side: Option<PlacementSide>,
+    /// Advisory KiCad footprint-origin target in board millimetres, converted
+    /// by the placer to its courtyard-centre coordinate space. This remains a
+    /// soft objective; it never pins a component or bypasses legalization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_origin_mm: Option<[f64; 2]>,
     pub priority: PlacementPriority,
 }
 
@@ -647,6 +652,7 @@ impl Default for PlacementConstraint {
             edge: None,
             near: None,
             side: None,
+            target_origin_mm: None,
             priority: PlacementPriority::Soft,
         }
     }

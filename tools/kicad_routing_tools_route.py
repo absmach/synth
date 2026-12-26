@@ -26,6 +26,7 @@ unparseable JSON could produce a board that no check had ever read.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -40,6 +41,10 @@ from pathlib import Path
 # rejected the result. Distinct from a crash so a caller can tell "the
 # router refused this board" from "the router broke".
 POLICY_REJECTED = 3
+
+# The router command or a bounded routing stage failed before a reviewable
+# candidate could be accepted. Keep this distinct from POLICY_REJECTED.
+ROUTE_FAILED = 5
 
 # Exit code used when a package the board needs escaped was not escaped, so
 # the general router never ran. No output board is written.
@@ -139,7 +144,7 @@ def hold_voltage_clearances(board: Path) -> list[str]:
 
 
 def _carry_rules(source: Path, staged: Path) -> None:
-    """Put the design rules of `source` beside `staged`, under its name.
+    """Put the project and design rules of `source` beside `staged`.
 
     KiCadRoutingTools reads `<board stem>.kicad_dru`, as KiCad does. Each
     stage of this helper writes a new board (poured, fanned, perimeter,
@@ -152,6 +157,13 @@ def _carry_rules(source: Path, staged: Path) -> None:
     target = staged.with_suffix(".kicad_dru")
     if rules.is_file() and rules != target:
         shutil.copyfile(rules, target)
+    project = source.with_suffix(".kicad_pro")
+    staged_project = staged.with_suffix(".kicad_pro")
+    # KRT may write an updated project during routing. Keep that output when
+    # present; otherwise carry the source project so the next stage sees the
+    # same net classes and board floors instead of KiCad defaults.
+    if project.is_file() and project != staged_project and not staged_project.exists():
+        shutil.copyfile(project, staged_project)
 
 def _plane_zones(board: Path) -> list[tuple[str, str]]:
     """Each zone's net and the one copper layer it pours on, in file order.
@@ -206,8 +218,30 @@ def _escape_summary(stdout: str) -> dict | None:
     return None
 
 
+def _component_net_names(board: Path, refdes: str) -> set[str]:
+    """Netted pads on a package, deduplicated by net name.
+
+    Connector fanout reports escaped pads, while the board-level copper
+    verifier can only count distinct nets. A multi-pad connector often has
+    several pads on GND or a supply, so compare the copper ledger with the
+    package's unique net names rather than its pad count.
+    """
+    block = _footprint_block(board.read_text(), refdes)
+    if block is None:
+        return set()
+    names: set[str] = set()
+    starts = list(re.finditer(r'\(pad\s+', block))
+    for index, match in enumerate(starts):
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(block)
+        net = re.search(r'\(net\s+(?:\d+\s+)?"([^"]+)"\)', block[match.start():end])
+        if net:
+            names.add(net.group(1))
+    return names
+
+
 def _verify_escape(refdes: str, origin: str, summary: dict | None,
-                   before: Path, after: Path) -> None:
+                   before: Path, after: Path,
+                   expected_nets: set[str] | None = None) -> None:
     """Fail unless the fanout escaped every ball it was asked to, in copper.
 
     bga_fanout exits 0 when it drops balls it could not escape, so its exit
@@ -231,19 +265,32 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
             "the route fails rather than handing them to the general router"
         )
     escaped = int(summary.get("escaped") or 0)
+    requested = int(summary.get("requested") or 0)
+    if expected_nets is not None and escaped != requested:
+        raise RuntimeError(
+            f"{origin} escape of {refdes} reports {escaped} of {requested} "
+            "requested pads escaped; the route fails rather than handing any "
+            "unescaped pad to the general router"
+        )
     before_counts = _copper_by_net(before.read_text())
     gained = {
         net
         for net, count in _copper_by_net(after.read_text()).items()
         if count > before_counts.get(net, 0)
     }
-    if len(gained) < escaped:
+    required_copper = len(expected_nets) if expected_nets is not None else escaped
+    missing = sorted(expected_nets - gained) if expected_nets is not None else []
+    if len(gained) < required_copper or missing:
+        detail = f"; missing copper for {', '.join(missing[:8])}" if missing else ""
         raise RuntimeError(
-            f"{origin} escape of {refdes} reports {escaped} escaped net(s), but "
-            f"the board it wrote adds copper to only {len(gained)}; the escape "
-            "geometry is not there"
+            f"{origin} escape of {refdes} reports {escaped} escaped "
+            f"{'pad(s)' if expected_nets is not None else 'net(s)'}, but the "
+            f"board it wrote adds copper on {len(gained)} net(s); the escape "
+            f"geometry is not there{detail}"
         )
-    print(f"verified escape of {refdes}: {escaped} net(s), copper added on {len(gained)}",
+    print(f"verified escape of {refdes}: {escaped} "
+          f"{'pad(s)' if expected_nets is not None else 'net(s)'}, "
+          f"copper added on {len(gained)} net(s)",
           flush=True)
 
 
@@ -350,12 +397,13 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     # names its own engine and layers, and one that declared nothing takes the
     # defaults. Split on ':' rather than parsing a second flag so the
     # per-package choice cannot drift from the package it belongs to.
-    plan: list[tuple[str, str, list[str]]] = []
+    plan: list[tuple[str, str, list[str], list[str]]] = []
     for spec in components:
         parts = spec.split(":")
         refdes = parts[0]
         want_method = parts[1] if len(parts) > 1 and parts[1] else method
         want_layers = [l for l in (parts[2].split(",") if len(parts) > 2 else []) if l]
+        want_nets = [n for n in (parts[3].split(",") if len(parts) > 3 else []) if n]
         # Under-pad escape puts a via inside a pad, which is a fabrication
         # decision and not the escape engine's to make. The board declares
         # `requires via_in_pad` and the manufacturer profile offers it, or it
@@ -381,7 +429,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 file=sys.stderr,
             )
             want_method = "channel"
-        plan.append((refdes, want_method, want_layers))
+        plan.append((refdes, want_method, want_layers, want_nets))
     if not plan:
         return board
 
@@ -390,7 +438,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     fanout = repo / "py_router" / "bga_fanout.py"
     current = board
 
-    escaping = ", ".join(refdes for refdes, _, _ in plan)
+    escaping = ", ".join(refdes for refdes, _, _, _ in plan)
     if pairs:
         if not planes.is_file():
             raise RuntimeError(
@@ -423,19 +471,47 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     laser = bool(via_drill) and via_drill <= LASER_DRILL_MAX_MM + 1e-9
 
     def ours(method: str) -> bool:
-        return method == "connector_dogbone" or (method == "underpad" and laser)
+        return method in {"connector_dogbone", "qfn_stub"} or (
+            method == "underpad" and laser
+        )
 
-    if any(not ours(m) for _, m, _ in plan) and not fanout.is_file():
+    if any(not ours(m) for _, m, _, _ in plan) and not fanout.is_file():
         raise RuntimeError(
             f"escaping {escaping} needs bga_fanout.py, which is not under "
             f"{repo}; the escape cannot run"
         )
 
     asked = 0
-    for index, (refdes, want_method, want_layers) in enumerate(plan):
+    for index, (refdes, want_method, want_layers, want_nets) in enumerate(plan):
         fanned = board.with_suffix(f".fanned{index}.kicad_pcb")
         fanned.unlink(missing_ok=True)
-        if ours(want_method):
+        if want_method == "qfn_stub":
+            qfn = repo / "py_router" / "qfn_fanout.py"
+            if not qfn.is_file():
+                raise RuntimeError(
+                    f"escaping {refdes} needs qfn_fanout.py, which is not under {repo}"
+                )
+            command = [
+                python, str(qfn), str(current),
+                "--component", refdes,
+                "--output", str(fanned),
+                "--layer", want_layers[0] if want_layers else "F.Cu",
+                "--clearance", str(clearance),
+                "--escape-method", "stub",
+                "--fab-tier", fab_tier, "--escalation", escalation,
+                "--no-fix-drc-settings",
+            ]
+            if track_width is not None:
+                command.extend(("--width", str(track_width)))
+            if want_nets:
+                command.extend(("--nets", *want_nets))
+            if allow_via_in_pad:
+                command.append("--allow-via-in-pad")
+            if fab_overrides:
+                command.extend(("--fab-overrides", str(fab_overrides)))
+            if strict_sizes:
+                command.append("--strict-sizes")
+        elif ours(want_method):
             # Microvias in the channel between the rows, then the general
             # router takes the board. Its own sizes (0.25/0.1 mm) unless the
             # net class declared the escape via.
@@ -452,6 +528,8 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
             if want_method == "underpad":
                 command.append("--under-pad")
+            if want_nets:
+                command.extend(("--nets", *want_nets))
         else:
             command = [
                 python, str(fanout), str(current),
@@ -480,10 +558,22 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 command.append("--strict-sizes")
         print(f"escaping {refdes}:", " ".join(command), flush=True)
         origin = "declared" if refdes in required else "grid-array"
-        done = subprocess.run(command, check=False, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True)
-        sys.stdout.write(done.stdout)
-        sys.stdout.flush()
+        # Fanout can be the longest opaque stage on dense CPU/BGA boards.
+        # Stream its output instead of buffering it until the entire component
+        # escape finishes, so Synth's live route observer can report progress.
+        with subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1,
+        ) as process:
+            output_lines: list[str] = []
+            assert process.stdout is not None
+            for output_line in process.stdout:
+                output_lines.append(output_line)
+                sys.stdout.write(output_line)
+                sys.stdout.flush()
+            returncode = process.wait()
+        output = "".join(output_lines)
+        done = subprocess.CompletedProcess(command, returncode, output, None)
         if (want_method != "connector_dogbone" and done.returncode != 0
                 and "is not a grid array" in done.stdout):
             # A two-row package (the nRF52840 aQFN-73) reads as a grid to
@@ -520,17 +610,35 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
             if strict_sizes:
                 command.append("--strict-sizes")
             print(f"escaping {refdes} (inner ring):", " ".join(command), flush=True)
-            done = subprocess.run(command, check=False, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, text=True)
-            sys.stdout.write(done.stdout)
-            sys.stdout.flush()
+            with subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, bufsize=1,
+            ) as process:
+                output_lines = []
+                assert process.stdout is not None
+                for output_line in process.stdout:
+                    output_lines.append(output_line)
+                    sys.stdout.write(output_line)
+                    sys.stdout.flush()
+                returncode = process.wait()
+            done = subprocess.CompletedProcess(command, returncode,
+                                               "".join(output_lines), None)
         if done.returncode != 0 or not fanned.is_file():
             raise RuntimeError(
                 f"{origin} escape of {refdes} failed; the route fails rather "
                 "than handing the package to the general router unescaped"
             )
         summary = _escape_summary(done.stdout)
-        _verify_escape(refdes, origin, summary, current, fanned)
+        expected_nets = (
+            _component_net_names(current, refdes)
+            if want_method == "connector_dogbone" else
+            set(want_nets) if want_method == "underpad" and want_nets else
+            set(want_nets) if want_method == "qfn_stub" and want_nets else None
+        )
+        _verify_escape(
+            refdes, origin, summary, current, fanned,
+            expected_nets=expected_nets,
+        )
         asked += int((summary or {}).get("requested") or 0)
         _carry_rules(current, fanned)
         current = fanned
@@ -549,7 +657,8 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
 
 
 def _perimeter(python: str, repo: Path, board: Path, components: list[str],
-               clearance: float, track_width: float | None = None) -> Path:
+               clearance: float, track_width: float | None = None,
+               budget_seconds: int | None = None) -> Path:
     """Fan the pads of fine-pitch perimeter packages out, for a second routing attempt.
 
     A TSSOP at 0.65 mm leaves a maze router a gap it finds on one pose of a
@@ -569,9 +678,19 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
               file=sys.stderr)
         return board
     current = board
+    deadline = (
+        time.monotonic() + budget_seconds
+        if budget_seconds is not None else None
+    )
+    intermediates: list[Path] = []
     for index, refdes in enumerate(components):
+        if deadline is not None and time.monotonic() >= deadline:
+            print("perimeter escape budget expired; keeping the original board",
+                  file=sys.stderr, flush=True)
+            break
         fanned = board.with_suffix(f".perimeter{index}.kicad_pcb")
         fanned.unlink(missing_ok=True)
+        intermediates.append(fanned)
         command = [
             python, str(fanout), str(current),
             "--component", refdes,
@@ -584,11 +703,37 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
             # track floor; draw the stubs at the floor the board declares.
             command.extend(["--width", str(track_width)])
         print(f"escaping {refdes} (perimeter):", " ".join(command), flush=True)
-        done = subprocess.run(command, check=False, stdout=subprocess.PIPE, text=True)
-        sys.stdout.write(done.stdout)
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, start_new_session=True,
+        )
+        try:
+            remaining = (
+                max(0.1, deadline - time.monotonic())
+                if deadline is not None else None
+            )
+            output, _ = process.communicate(timeout=remaining)
+            returncode = process.returncode
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                output, _ = process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                output, _ = process.communicate()
+            print(f"perimeter escape of {refdes} exceeded its remaining budget",
+                  file=sys.stderr, flush=True)
+            break
+        sys.stdout.write(output)
         sys.stdout.flush()
-        summary = _escape_summary(done.stdout)
-        if done.returncode != 0 or not fanned.is_file() or summary is None:
+        summary = _escape_summary(output)
+        if returncode != 0 or not fanned.is_file() or summary is None:
             print(f"warning: perimeter escape of {refdes} did not complete; "
                   "routing it unescaped", file=sys.stderr)
             continue
@@ -598,6 +743,330 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
         if int(summary.get("escaped") or 0):
             _carry_rules(current, fanned)
             current = fanned
+    for intermediate in intermediates:
+        if intermediate != current:
+            intermediate.unlink(missing_ok=True)
+            intermediate.with_suffix(".kicad_pro").unlink(missing_ok=True)
+            intermediate.with_suffix(".kicad_dru").unlink(missing_ok=True)
+    return current
+
+
+def _copper_layers(board: Path) -> list[str]:
+    """Return the board's copper layers in stack order from its layer table."""
+    try:
+        text = board.read_text()
+    except OSError:
+        return []
+    table = re.search(r"\(layers\s*(.*?)\n\s*\)", text, re.DOTALL)
+    if not table:
+        return []
+    layers = [
+        (int(number), name)
+        for number, name in re.findall(
+            r'\(\s*(\d+)\s+"((?:F|In\d+|B)\.Cu)"\s+signal\b',
+            table.group(1),
+        )
+    ]
+    def stack_order(item: tuple[int, str]) -> tuple[int, int]:
+        number, name = item
+        if name == "F.Cu":
+            return (0, 0)
+        if name == "B.Cu":
+            return (2, 0)
+        return (1, number)
+
+    return [name for _, name in sorted(layers, key=stack_order)]
+
+
+def _differential_pair_selectors(board: Path, patterns: list[str],
+                                 excluded: set[str]) -> list[str]:
+    """Select one positive net name per conventional pair on the board.
+
+    route_diff.py accepts one member as a selector and resolves its mate. The
+    adapter splits the work into small groups so a difficult pair cannot erase
+    checkpoints for pairs the coupled router already completed.
+    """
+    names = _board_net_names(board)
+    name_set = set(names)
+    positive = [p for p in patterns if not p.startswith("!")] or ["*"]
+    negative = [p[1:] for p in patterns if p.startswith("!")]
+    pairs: list[tuple[str, str]] = []
+
+    def add_pair(pos: str, neg: str) -> None:
+        if pos == neg or pos in excluded or neg in excluded:
+            return
+        if any(pos in pair and neg in pair for pair in pairs):
+            return
+        if any(fnmatch.fnmatchcase(member, pattern) for member in (pos, neg)
+               for pattern in negative):
+            return
+        if any(fnmatch.fnmatchcase(member, pattern) for member in (pos, neg)
+               for pattern in positive):
+            pairs.append((pos, neg))
+
+    for pos_suffix, neg_suffix in (
+        ("_DPLUS", "_DMINUS"), ("DPLUS", "DMINUS"),
+        ("_DP", "_DN"), ("_DP", "_DM"), ("DP", "DN"), ("DP", "DM"),
+        ("_P", "_N"), ("-P", "-N"), ("+", "-"),
+        ("_T", "_C"), ("_t", "_c"),
+    ):
+        for name in names:
+            if name.endswith(pos_suffix):
+                mate = name[:-len(pos_suffix)] + neg_suffix
+                if mate in name_set:
+                    add_pair(name, mate)
+
+    # Cover TXP/TXN, RX_P/RX_N, and indexed P0/N0 conventions.
+    for name in names:
+        match = re.match(r"^(.*?)(?:_P|P)(\d+)$", name)
+        if match:
+            base, index = match.groups()
+            separator = "_" if "_P" in name else ""
+            mate = f"{base}{separator}N{index}"
+            if mate in name_set:
+                add_pair(name, mate)
+        elif name.endswith("P") and len(name) > 1:
+            mate = name[:-1] + "N"
+            if mate in name_set:
+                add_pair(name, mate)
+
+    # DQS0_TA / DQS0_CA is a recognized channel convention.
+    for name in names:
+        match = re.match(r"^(.*)_T([A-Z])$", name)
+        if match:
+            mate = f"{match.group(1)}_C{match.group(2)}"
+            if mate in name_set:
+                add_pair(name, mate)
+    return [positive for positive, _ in pairs]
+
+
+def _differential_pair_members(board: Path, selectors: list[str]) -> list[tuple[str, str]]:
+    """Resolve each route_diff selector to its P/N net names."""
+    names = set(_board_net_names(board))
+    suffixes = (
+        ("_DPLUS", "_DMINUS"), ("DPLUS", "DMINUS"),
+        ("_DP", "_DN"), ("_DP", "_DM"), ("DP", "DN"), ("DP", "DM"),
+        ("_P", "_N"), ("-P", "-N"), ("+", "-"),
+        ("_T", "_C"), ("_t", "_c"),
+    )
+    result = []
+    for selector in selectors:
+        for positive_suffix, negative_suffix in suffixes:
+            if not selector.endswith(positive_suffix):
+                continue
+            mate = selector[:-len(positive_suffix)] + negative_suffix
+            if mate in names:
+                result.append((selector, mate))
+                break
+    return result
+
+
+def _install_pair_clearance_rules(board: Path, selectors: list[str],
+                                  clearance: float) -> Path | None:
+    """Declare a pair-specific lead-in clearance while preserving pair gap.
+
+    KiCad grades a P/N breakout as ordinary net-to-net clearance before the
+    coupled trunk. Keep the class differential gap unchanged and scope the
+    tighter fabrication clearance to each declared pair only.
+    """
+    pairs = _differential_pair_members(board, selectors)
+    if not pairs:
+        return None
+    rules_path = board.with_suffix(".kicad_dru")
+    existing = rules_path.read_text() if rules_path.is_file() else "(version 1)\n"
+    additions = []
+    for positive, negative in pairs:
+        rule_name = f"Synth diff breakout {positive} {negative}"
+        if f'(rule "{rule_name}"' in existing:
+            continue
+        condition = (
+            f"(A.NetName == '{positive}' && B.NetName == '{negative}') || "
+            f"(A.NetName == '{negative}' && B.NetName == '{positive}')"
+        )
+        additions.append(
+            f'\n(rule "{rule_name}"\n'
+            f'  (constraint clearance (min {clearance:g}mm))\n'
+            f'  (condition "{condition}"))\n'
+        )
+    if additions:
+        rules_path.write_text(existing.rstrip() + "\n" + "".join(additions))
+    return rules_path
+
+
+def _route_differential_pairs(
+    python: str, repo: Path, board: Path, output: Path, stats: Path,
+    selectors: list[str], layers: list[str], ordering: str,
+    grid_step: float | None, via_cost: int | None,
+    same_net_pad_clearance: float, budget_seconds: int,
+    track_width: float | None = None, clearance: float | None = None,
+    allow_via_in_pad: bool = False,
+    via_size: float | None = None, via_drill: float | None = None,
+) -> Path:
+    """Route coupled P/N pairs before the single-ended KRT pass.
+
+    KRT's documented workflow routes differential pairs first. Leaving them
+    for route.py makes each leg compete as an independent net, so a routed P
+    leg can box in its N leg and vice versa. route_diff.py keeps their spacing
+    and direction coupled; the ordinary pass then works on the same board and
+    can finish nets the pair router deferred.
+    """
+    route_diff = repo / "py_router" / "route_diff.py"
+    if not route_diff.is_file():
+        print(f"warning: {route_diff} is absent; differential pairs use the "
+              "single-ended pass", file=sys.stderr, flush=True)
+        return board
+    if not selectors:
+        return board
+    if len(layers) < 2:
+        print("warning: the board layer table has fewer than two copper layers; "
+              "skipping differential-pair routing", file=sys.stderr, flush=True)
+        return board
+    if budget_seconds <= 0:
+        print("warning: no budget remains for differential-pair routing; "
+              "continuing with single-ended routing", file=sys.stderr, flush=True)
+        return board
+
+    if clearance is not None:
+        _install_pair_clearance_rules(board, selectors, clearance)
+
+    output.unlink(missing_ok=True)
+    stats.unlink(missing_ok=True)
+    current = board
+    # One pair per checkpoint prevents a second interface's failed terminal
+    # search from discarding the first pair's valid copper. It also preserves
+    # a checkpoint after each long KRT startup/finalization on motherboard files.
+    batch_size = 1
+    batches = [selectors[i:i + batch_size]
+               for i in range(0, len(selectors), batch_size)]
+    records: list[dict] = []
+    deadline = time.monotonic() + budget_seconds
+    for index, batch in enumerate(batches, start=1):
+        remaining = len(batches) - index + 1
+        time_left = int(deadline - time.monotonic())
+        if time_left <= 0:
+            records.extend({
+                "batch": later,
+                "selectors": batches[later - 1],
+                "result": "no_budget",
+            } for later in range(index, len(batches) + 1))
+            break
+        batch_budget = max(1, time_left // remaining)
+        stage = output.with_name(
+            f"{output.stem}.batch{index}{output.suffix}"
+        )
+        stage_stats = stats.with_name(f"{stats.stem}.batch{index}.json")
+        stage.unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        command = [
+            python, str(route_diff), str(current), str(stage),
+            "--nets", *batch,
+            "--layers", *layers,
+            "--ordering", ordering,
+            "--same-net-pad-clearance",
+            "-1" if allow_via_in_pad else str(same_net_pad_clearance),
+            "--keep-input-copper",
+            "--json-out", str(stage_stats),
+        ]
+        if clearance is not None:
+            pair_clearances = {
+                net: clearance
+                for pair in _differential_pair_members(current, batch)
+                for net in pair
+            }
+            if pair_clearances:
+                net_clearances = stats.with_name(
+                    f"{stats.stem}.batch{index}.net-clearances.json"
+                )
+                net_clearances.write_text(json.dumps(pair_clearances))
+                command.extend(("--net-clearances", str(net_clearances)))
+        else:
+            net_clearances = None
+        if via_size is not None and via_drill is not None:
+            command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
+        if grid_step is not None:
+            command.extend(("--grid-step", str(grid_step)))
+        if via_cost is not None:
+            command.extend(("--via-cost", str(via_cost)))
+        if track_width is not None:
+            command.extend(("--track-width", str(track_width)))
+        if clearance is not None:
+            command.extend(("--clearance", str(clearance)))
+        print(f"routing differential-pair batch {index}/{len(batches)} "
+              f"({len(batch)} pairs, {batch_budget}s):", " ".join(command),
+              flush=True)
+        completed = _run_bounded(command, batch_budget)
+        record = {
+            "batch": index, "selectors": batch,
+            "budget_seconds": batch_budget,
+            "return_code": None if completed is None else completed.returncode,
+            "board_written": stage.is_file(),
+        }
+        if stage.is_file():
+            _carry_rules(current, stage)
+            source_project = current.with_suffix(".kicad_pro")
+            stage_project = stage.with_suffix(".kicad_pro")
+            if source_project.is_file() and not stage_project.is_file():
+                shutil.copyfile(source_project, stage_project)
+            shutil.copyfile(stage, output)
+            if stage_project.is_file():
+                shutil.copyfile(stage_project, output.with_suffix(".kicad_pro"))
+            _carry_rules(stage, output)
+            current = output
+            record["checkpoint"] = str(output)
+            if completed is None or completed.returncode:
+                print(f"warning: differential-pair batch {index} did not pass; "
+                      "keeping its candidate copper and continuing", file=sys.stderr,
+                      flush=True)
+        else:
+            print(f"warning: differential-pair batch {index} wrote no board; "
+                  "keeping earlier checkpoints and continuing", file=sys.stderr,
+                  flush=True)
+            record["result"] = "timed_out_without_checkpoint" if completed is None else "no_board_written"
+            records.append(record)
+            stage.unlink(missing_ok=True)
+            stage.with_suffix(".kicad_pro").unlink(missing_ok=True)
+            stage.with_suffix(".kicad_dru").unlink(missing_ok=True)
+            stage_stats.unlink(missing_ok=True)
+            if net_clearances is not None:
+                net_clearances.unlink(missing_ok=True)
+            continue
+        if stage_stats.is_file():
+            try:
+                report = json.loads(stage_stats.read_text())
+                record["summary"] = report
+            except (OSError, json.JSONDecodeError):
+                record["result"] = "invalid_summary"
+            else:
+                routed = report.get("routed_diff_pairs") or []
+                open_pairs = any(report.get(key) for key in (
+                    "failed_diff_pairs", "partial_diff_pairs",
+                    "member_incomplete_pairs", "single_ended_diff_pairs",
+                ))
+                passed = (
+                    completed is not None and completed.returncode == 0
+                    and len(routed) == len(batch) and not open_pairs
+                )
+                record["result"] = "complete" if passed else "partial"
+        else:
+            record["result"] = "missing_summary"
+        records.append(record)
+        stage.unlink(missing_ok=True)
+        stage.with_suffix(".kicad_pro").unlink(missing_ok=True)
+        stage.with_suffix(".kicad_dru").unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        if net_clearances is not None:
+            net_clearances.unlink(missing_ok=True)
+    stats.write_text(json.dumps({
+        "checkpointed": True,
+        "selected_pairs": selectors,
+        "batches": records,
+        "completed_batches": sum(r.get("result") == "complete" for r in records),
+        "saved_batches": sum(bool(r.get("checkpoint")) for r in records),
+        "remaining_pairs": [
+            selector for record in records if record.get("result") != "complete"
+            for selector in record["selectors"]
+        ] + [selector for batch in batches[len(records):] for selector in batch],
+    }, indent=2))
     return current
 
 
@@ -633,6 +1102,121 @@ def _route_pinned(python: str, route: Path, board: Path, output: Path,
             print(f"warning: the pinned pass for {', '.join(nets)} on "
                   f"{', '.join(layers)} exited {completed.returncode}", file=sys.stderr)
     return current
+
+
+def _route_priority_nets(python: str, route: Path, board: Path, output: Path,
+                         stats: Path, nets: list[str], ordering: str,
+                         grid_step: float | None, track_width: float,
+                         clearance: float, via_size: float, via_drill: float,
+                         via_cost: int | None,
+                         same_net_pad_clearance: float, fab_tier: str,
+                         escalation: str, fab_overrides: Path | None,
+                         strict_sizes: bool, write_fill: bool,
+                         budget_seconds: int) -> Path:
+    """Route measured, narrow-access nets before the dense differential pairs.
+
+    Callers should select nets whose pads are geometrically passable at
+    ``track_width`` but whose escape is blocked when the general pass uses a
+    wider default track or when later pair copper occupies the channel. The
+    saved board then becomes the input to pair routing, preserving this
+    priority copper and giving the pair router the freedom to route around it.
+    """
+    staged = output.with_name(f"{output.stem}.priority{output.suffix}")
+    priority_stats = stats.with_name(f"{stats.stem}.priority.json")
+    command = [
+        python, str(route), str(board), str(staged),
+        "--nets", *nets,
+        "--ordering", ordering,
+        "--stats", "--json-out", str(priority_stats),
+        "--escalation", escalation,
+        "--same-net-pad-clearance", str(same_net_pad_clearance),
+        "--fab-tier", fab_tier,
+        "--track-width", str(track_width),
+        "--clearance", str(clearance),
+        "--via-size", str(via_size),
+        "--via-drill", str(via_drill),
+    ]
+    if grid_step is not None:
+        command.extend(("--grid-step", str(grid_step)))
+    if via_cost is not None:
+        command.extend(("--via-cost", str(via_cost)))
+    if fab_overrides is not None:
+        command.extend(("--fab-overrides", str(fab_overrides)))
+    if strict_sizes:
+        command.append("--strict-sizes")
+    if write_fill:
+        command.append("--write-fill")
+    print("routing measured priority nets before differential pairs:",
+          " ".join(command), flush=True)
+    staged.unlink(missing_ok=True)
+    priority_stats.unlink(missing_ok=True)
+    completed = _run_bounded(command, budget_seconds) if budget_seconds > 0 else None
+    if completed is None:
+        raise RuntimeError("priority-net route exceeded its bounded time budget")
+    if completed.returncode not in (0, POLICY_REJECTED):
+        raise RuntimeError(
+            f"priority-net route for {', '.join(nets)} exited {completed.returncode}"
+        )
+    report = _load_summary(priority_stats)
+    failed = _failed_net_names(report)
+    if _failed_count(report) or failed:
+        raise RuntimeError(
+            "priority-net route did not close every selected connection: "
+            + ", ".join(failed or [str(_failed_count(report)) + " failed group(s)"])
+        )
+    if not staged.is_file():
+        raise RuntimeError("priority-net route reported success without a board")
+    _carry_rules(board, staged)
+    _align_priority_via_floors(staged, via_size, via_drill)
+    return staged
+
+
+def _parse_priority_stage(spec: str) -> tuple[float, float, float, float, list[str]]:
+    """Parse ``track/clearance/via/drill=pattern,pattern`` stage syntax."""
+    settings, separator, pattern_text = spec.partition("=")
+    values = settings.split("/")
+    patterns = [pattern.strip() for pattern in pattern_text.split(",") if pattern.strip()]
+    if not separator or len(values) != 4 or not patterns:
+        raise argparse.ArgumentTypeError(
+            "expected TRACK/CLEARANCE/VIA/DRILL=NET_PATTERN[,NET_PATTERN...]"
+        )
+    try:
+        track, clearance, via, drill = (float(value) for value in values)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("priority-stage sizes must be numbers") from error
+    if track <= 0 or clearance < 0 or via <= 0 or drill <= 0 or drill >= via:
+        raise argparse.ArgumentTypeError(
+            "priority-stage sizes require track/via/drill > 0, clearance >= 0, and drill < via"
+        )
+    return track, clearance, via, drill, patterns
+
+
+def _align_priority_via_floors(board: Path, via_size: float,
+                               via_drill: float) -> None:
+    """Declare the fab-tier microvia floor used by the priority pass.
+
+    KRT's JLC Advanced ladder can place 0.25/0.15 mm microvias while the
+    source project still declares 0.30/0.10 in each netclass. KiCad then
+    reports the route as a via-diameter error despite the selected Advanced
+    process supporting it. Bring the output project rules and class defaults
+    into line with the exact sizes passed to KRT; this records the process
+    floor and lets independent KiCad DRC grade the same geometry.
+    """
+    project = board.with_suffix(".kicad_pro")
+    if not project.is_file():
+        raise RuntimeError(f"priority-net route did not write {project.name}")
+    try:
+        data = json.loads(project.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"could not align microvia floors in {project}: {error}") from error
+    rules = data.setdefault("board", {}).setdefault("design_settings", {}).setdefault("rules", {})
+    rules["min_microvia_diameter"] = via_size
+    rules["min_microvia_drill"] = via_drill
+    classes = data.setdefault("net_settings", {}).get("classes", [])
+    for netclass in classes:
+        netclass["microvia_diameter"] = via_size
+        netclass["microvia_drill"] = via_drill
+    project.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def _load_summary(stats: Path) -> dict:
@@ -718,6 +1302,244 @@ def _select_nets(command: list[str], source: Path, output: Path,
     return selected
 
 
+def _board_net_names(board: Path) -> list[str]:
+    """Read named board nets in KiCad order, excluding the empty net."""
+    names: list[str] = []
+    for match in re.finditer(r'\(net(?:\s+\d+)?\s+"((?:\\.|[^"\\])*)"\)',
+                             board.read_text()):
+        name = re.sub(r"\\(.)", r"\1", match.group(1))
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _nets_for_patterns(board: Path, patterns: list[str]) -> list[str]:
+    """Resolve KRT-style positive and `!`-negative patterns for checkpointing."""
+    names = _board_net_names(board)
+    positive = [pattern for pattern in patterns if not pattern.startswith("!")]
+    negative = [pattern[1:] for pattern in patterns if pattern.startswith("!")]
+    if not positive:
+        positive = ["*"]
+    return [
+        name for name in names
+        if any(fnmatch.fnmatchcase(name, pattern) for pattern in positive)
+        and not any(fnmatch.fnmatchcase(name, pattern) for pattern in negative)
+    ]
+
+
+def _checkpoint_open_nets(
+    command: list[str], board: Path, stats: Path, patterns: list[str],
+    requested: list[str], budget: int,
+) -> set[str] | None:
+    """Read retry candidates from the saved copper using KRT's checker API."""
+    checker = Path(command[1]).parent / "check_connected.py"
+    if budget <= 0 or not checker.is_file():
+        return None
+    requested_set = set(requested)
+    if not requested_set.issubset(_board_net_names(board)):
+        return None
+    report = stats.with_name(stats.stem + ".checkpoint-open.json")
+    report.unlink(missing_ok=True)
+    try:
+        checked = _run_bounded([
+            command[0], "-c",
+            """import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from check_connected import run_connectivity_check
+issues = run_connectivity_check(sys.argv[2], net_patterns=sys.argv[4:])
+Path(sys.argv[3]).write_text(json.dumps([issue["net_name"] for issue in issues]))
+""",
+            str(checker.parent), str(board), str(report), *patterns,
+        ], budget)
+        if checked is None or checked.returncode or not report.is_file():
+            return None
+        names = json.loads(report.read_text())
+        if isinstance(names, list) and all(
+            isinstance(name, str) and name in requested_set for name in names
+        ):
+            return set(names)
+        return None
+    except (OSError, ValueError):
+        return None
+    finally:
+        report.unlink(missing_ok=True)
+
+
+def _route_checkpoint_batches(
+    command: list[str], input_board: Path, output_board: Path, stats: Path,
+    batch_size: int, deadline: float, reserve_seconds: int,
+) -> int:
+    """Route bounded batches and keep each completed board as a resumable checkpoint.
+
+    KRT writes the board only after a pass finishes. Batching the requested nets
+    gives the adapter a durable output boundary before the entire board is
+    complete; a timed-out batch leaves the preceding checkpoint intact.
+    """
+    patterns_at = command.index("--nets")
+    patterns_end = next(
+        (i for i in range(patterns_at + 1, len(command))
+         if command[i].startswith("--")), len(command),
+    )
+    patterns = command[patterns_at + 1:patterns_end]
+    board_nets = set(_board_net_names(input_board))
+    nets = _nets_for_patterns(input_board, patterns)
+    if not nets:
+        print("error: checkpoint mode found no nets matching the requested patterns",
+              file=sys.stderr)
+        return 1
+
+    batches = [nets[i:i + batch_size] for i in range(0, len(nets), batch_size)]
+    current = input_board
+    records: list[dict] = []
+    clean = True
+    stage = output_board.with_name(output_board.stem + ".checkpoint-stage.kicad_pcb")
+    stage_stats = stats.with_name(stats.stem + ".checkpoint-stage.json")
+    output_board.unlink(missing_ok=True)
+    # The input may already contain copper resumed from a previous MCP call.
+    # Preserve that snapshot before the first bounded batch: if its first KRT
+    # pass times out before writing a board, returning no candidate would lose
+    # the only resumable checkpoint the agent supplied.
+    shutil.copyfile(input_board, output_board)
+    source_project = input_board.with_suffix(".kicad_pro")
+    if source_project.is_file():
+        shutil.copyfile(source_project, output_board.with_suffix(".kicad_pro"))
+    _carry_rules(input_board, output_board)
+    stats.unlink(missing_ok=True)
+
+    def manifest(selected_complete: bool = False, open_nets: set[str] | None = None) -> dict:
+        completed_set = set(nets) if selected_complete else {
+            net for item in records if item.get("result") == "complete"
+            for net in item.get("nets", [])
+        }
+        if open_nets is not None:
+            completed_set = set(nets) - open_nets
+        reported_reopened = {
+            name
+            for item in records
+            for name in ((item.get("summary", {}).get("regrade") or {}).get("broken_by_run") or [])
+            if isinstance(name, str)
+        }
+        return {
+            "checkpointed": True,
+            "complete": selected_complete and set(nets) == board_nets,
+            "selected_nets_complete": selected_complete,
+            "batch_size": batch_size,
+            "completed_batches": sum(1 for item in records if item.get("result") == "complete"),
+            "saved_batches": sum(1 for item in records if item.get("checkpoint")),
+            "total_batches": len(batches),
+            "requested_nets": len(nets),
+            "completed_nets": [net for net in nets if net in completed_set],
+            "remaining_nets": [net for net in nets if net not in completed_set],
+            "reported_reopened_nets": sorted(reported_reopened),
+            "checked_checkpoint_nets": open_nets is not None,
+            "batches": records,
+        }
+
+    for index, batch in enumerate(batches, start=1):
+        remaining_batches = len(batches) - index + 1
+        budget = _retry_budget_seconds(deadline, reserve_seconds)
+        if budget <= 0:
+            clean = False
+            records.append({"batch": index, "nets": batch, "result": "no_budget"})
+            break
+        batch_budget = max(1, budget // remaining_batches)
+        stage.unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        selected = _select_nets(command, current, stage, stage_stats, batch)
+        print(f"routing checkpoint batch {index}/{len(batches)} "
+              f"({len(batch)} nets, {batch_budget}s): {', '.join(batch)}", flush=True)
+        completed = _run_bounded(selected, batch_budget)
+        record: dict = {
+            "batch": index,
+            "nets": batch,
+            "budget_seconds": batch_budget,
+            "return_code": None if completed is None else completed.returncode,
+        }
+        has_checkpoint = stage.is_file()
+        stage_project = stage.with_suffix(".kicad_pro")
+        stage_rules = stage.with_suffix(".kicad_dru")
+        if has_checkpoint:
+            _carry_rules(current, stage)
+            shutil.copyfile(stage, output_board)
+            if stage_project.is_file():
+                shutil.copyfile(stage_project, output_board.with_suffix(".kicad_pro"))
+            if stage_rules.is_file():
+                shutil.copyfile(stage_rules, output_board.with_suffix(".kicad_dru"))
+            current = output_board
+            record["checkpoint"] = str(output_board)
+        else:
+            clean = False
+            record["result"] = "timed_out_without_checkpoint" if completed is None else "no_board_written"
+        if stage_stats.is_file():
+            try:
+                report = json.loads(stage_stats.read_text())
+            except (OSError, json.JSONDecodeError):
+                report = {}
+                clean = False
+            record["summary"] = report
+            batch_failed = _failed_count(report) or any(
+                report.get(key) for key in ("failed_single", "open_single", "failed_multipoint")
+            )
+            record["result"] = (
+                "complete" if completed and completed.returncode == 0 and not batch_failed
+                else "partial"
+            )
+            clean = clean and record["result"] == "complete"
+        else:
+            clean = False
+            record["result"] = "missing_summary"
+        records.append(record)
+        stats.write_text(json.dumps(manifest(), indent=2))
+        stage.unlink(missing_ok=True)
+        stage_project.unlink(missing_ok=True)
+        stage.with_suffix(".kicad_dru").unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        if completed is None or not has_checkpoint:
+            break
+
+    if not output_board.is_file():
+        print("error: no completed checkpoint batch wrote a board", file=sys.stderr)
+        return 1
+    selected_complete = clean and len(records) == len(batches)
+    final_check_failed = False
+    if selected_complete:
+        checker = Path(command[1]).parent / "check_connected.py"
+        if checker.is_file():
+            remaining = _retry_budget_seconds(deadline, 0)
+            checked = _run_bounded([
+                command[0], str(checker), str(output_board), "--quiet",
+                "--nets", *patterns,
+            ], remaining) if remaining > 0 else None
+            if checked is None or checked.returncode:
+                selected_complete = False
+                final_check_failed = True
+                print("error: checkpoint batches did not pass KRT's final connectivity check",
+                      file=sys.stderr)
+    open_nets = None if selected_complete else _checkpoint_open_nets(
+        command, output_board, stats, patterns, nets, _retry_budget_seconds(deadline, 2),
+    )
+    report = manifest(selected_complete, open_nets)
+    if final_check_failed and not open_nets:
+        # Keep the entire selection retryable when the final check failed and
+        # the checkpoint readback did not identify which nets were affected.
+        report["completed_nets"] = []
+        report["remaining_nets"] = nets
+        report["checked_checkpoint_nets"] = False
+    report["note"] = (
+        "All selected nets passed their batches and final connectivity check."
+        if selected_complete else
+        "Last completed batch is resumable diagnostic copper, not release evidence."
+    )
+    stats.write_text(json.dumps(report, indent=2))
+    print(f"checkpoint retained at {output_board}; "
+          f"{report['saved_batches']} batches saved copper, "
+          f"{report['completed_batches']}/{len(batches)} passed; "
+          f"selected-net pass complete={selected_complete}; "
+          f"whole-board pass complete={report['complete']}", flush=True)
+    return 0 if selected_complete else 1
+
+
 def _retry_budget_seconds(
     deadline: float, reserve_seconds: int, share: float = 1.0
 ) -> int:
@@ -783,12 +1605,58 @@ def main() -> int:
     parser.add_argument(
         "--ordering", choices=("mps", "inside_out", "original", "bus"), default="mps"
     )
+    parser.add_argument(
+        "--grid-step", type=float,
+        help="KRT maze-grid resolution in millimetres; changes search precision, not fabrication floors",
+    )
+    parser.add_argument(
+        "--net-pattern", action="append", default=[],
+        help="KRT net-name pattern to route; repeat to route a bounded batch",
+    )
+    parser.add_argument(
+        "--rip-existing-net-pattern", action="append", default=[],
+        help="Existing KRT net that may be rerouted if it blocks a selected net; repeat to add patterns",
+    )
+    parser.add_argument(
+        "--diff-net-pattern", action="append", default=None,
+        help="Select differential pairs independently of the full-board net pass; "
+             "repeatable, primarily for resuming pair checkpoints",
+    )
+    parser.add_argument(
+        "--priority-stage", action="append", default=[],
+        help="Ordered single-ended priority stage: TRACK/CLEARANCE/VIA/DRILL=PATTERN[,PATTERN...]; repeat to establish wider escape copper before narrow nets",
+    )
+    parser.add_argument(
+        "--priority-net-pattern", action="append", default=[],
+        help="Append measured narrow-access nets as a stage using the priority size flags",
+    )
+    parser.add_argument(
+        "--priority-track-width", type=float, default=0.0762,
+        help="Track width for the priority-net stage (default: 0.0762 mm)",
+    )
+    parser.add_argument(
+        "--priority-clearance", type=float, default=0.09,
+        help="Clearance for the priority-net stage (default: 0.09 mm)",
+    )
+    parser.add_argument(
+        "--priority-via-size", type=float, default=0.25,
+        help="Via diameter for the priority-net stage (default: JLC Advanced 0.25 mm)",
+    )
+    parser.add_argument(
+        "--priority-via-drill", type=float, default=0.15,
+        help="Via drill for the priority-net stage (default: 0.15 mm)",
+    )
     parser.add_argument("--stats", type=Path, help="JSON route summary output")
     parser.add_argument(
         "--wall-clock-budget-seconds",
         type=int,
         default=DEFAULT_WALL_CLOCK_BUDGET_SECONDS,
         help="total route-stage budget supplied by Synth; retries leave finalization time and share the remainder",
+    )
+    parser.add_argument(
+        "--checkpoint-batch-size", type=int, default=0,
+        help="route at most this many selected nets per KRT pass, saving the last "
+        "completed board and a resumable manifest if a later batch fails",
     )
     parser.add_argument(
         "--no-write-fill", action="store_true", help="Do not write filled zone polygons"
@@ -801,6 +1669,14 @@ def main() -> int:
     )
     parser.add_argument("--fab-overrides", type=Path)
     parser.add_argument("--same-net-pad-clearance", type=float, default=0.1)
+    parser.add_argument(
+        "--diff-track-width", type=float, default=None,
+        help="Override KRT differential-pair leg width in mm; otherwise use board rules.",
+    )
+    parser.add_argument(
+        "--diff-clearance", type=float, default=None,
+        help="Override KRT differential-pair routing clearance in mm; otherwise use board rules.",
+    )
     parser.add_argument("--strict-sizes", action="store_true", default=True)
     parser.add_argument("--allow-via-in-pad", action="store_true")
     parser.add_argument(
@@ -824,11 +1700,13 @@ def main() -> int:
         "--fanout-component",
         action="append",
         default=[],
-        metavar="REFDES[:METHOD[:LAYERS]]",
+        metavar="REFDES[:METHOD[:LAYERS[:NETS]]]",
         help="Escape this package before routing. Repeatable. Synth passes the "
-        "packages a board declared an `escape` block on, plus the dense grid "
-        "arrays it found, minus any the board declared `escape { off }` on. "
-        "METHOD and LAYERS come from that block; omitted, the defaults apply.",
+             "packages a board declared an `escape` block on, plus the dense grid "
+             "arrays it found, minus any the board declared `escape { off }` on. "
+             "METHOD and LAYERS come from that block; omitted, the defaults apply. "
+             "Use qfn_stub for fine-pitch packages whose pads need short surface "
+             "escapes; optional comma-separated NETS limits those stubs to named nets.",
     )
     parser.add_argument(
         "--escape-method",
@@ -866,6 +1744,14 @@ def main() -> int:
         "board, so a real BGA keeps its keep-out",
     )
     args = parser.parse_args()
+    if any(
+        not pattern or len(pattern) > 128 or any(ord(char) < 32 for char in pattern)
+        for pattern in [*args.net_pattern, *(args.diff_net_pattern or []), *args.rip_existing_net_pattern,
+                        *args.priority_net_pattern]
+    ):
+        parser.error("each net pattern must contain 1–128 printable characters")
+    if any(pattern.startswith("-") for pattern in args.rip_existing_net_pattern):
+        parser.error("a rip-existing pattern cannot start with a hyphen")
     postprocess_reserve_seconds = max(
         POSTPROCESS_RESERVE_MIN_SECONDS,
         (max(0, args.wall_clock_budget_seconds) * POSTPROCESS_RESERVE_PERCENT + 99)
@@ -921,6 +1807,8 @@ def main() -> int:
             str(args.same_net_pad_clearance),
             "--fab-tier", args.fab_tier,
         ]
+        if args.grid_step is not None:
+            pinned_base.extend(("--grid-step", str(args.grid_step)))
         if args.fab_overrides:
             pinned_base.extend(("--fab-overrides", str(args.fab_overrides)))
         if args.strict_sizes:
@@ -929,18 +1817,107 @@ def main() -> int:
             args.python, route, board_to_route, args.output_board,
             args.net_layers, pinned_base,
         )
+    priority_net_names: list[str] = []
+    priority_stages: list[tuple[float, float, float, float, list[str]]] = []
+    if not args.fast:
+        for spec in args.priority_stage:
+            try:
+                priority_stages.append(_parse_priority_stage(spec))
+            except argparse.ArgumentTypeError as error:
+                parser.error(f"invalid --priority-stage {spec!r}: {error}")
+        if args.priority_net_pattern:
+            priority_stages.append((
+                args.priority_track_width, args.priority_clearance,
+                args.priority_via_size, args.priority_via_drill,
+                args.priority_net_pattern,
+            ))
+    if priority_stages:
+        all_names = _board_net_names(board_to_route)
+        all_pair_members = {
+            name
+            for selector in _differential_pair_selectors(board_to_route, ["*"], set())
+            for pair in _differential_pair_members(board_to_route, [selector])
+            for name in pair
+        }
+        for index, (track_width, clearance, via_size, via_drill, patterns) in enumerate(
+            priority_stages, start=1
+        ):
+            stage_nets = sorted({
+                name for name in all_names
+                if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+            })
+            if not stage_nets:
+                parser.error(f"priority stage {index} did not match any board nets")
+            overlap = sorted(set(stage_nets) & all_pair_members)
+            if overlap:
+                parser.error(
+                    f"priority stage {index} must be single-ended; matched "
+                    "differential-pair members: " + ", ".join(overlap)
+                )
+            duplicate = sorted(set(stage_nets) & set(priority_net_names))
+            if duplicate:
+                parser.error(
+                    "a net can appear in only one priority stage: " + ", ".join(duplicate)
+                )
+            stage_output = args.output_board.with_name(
+                f"{args.output_board.stem}.priority-stage-{index}{args.output_board.suffix}"
+            )
+            stage_stats = stats.with_name(f"{stats.stem}.priority-stage-{index}.json")
+            priority_budget = _retry_budget_seconds(
+                route_deadline, postprocess_reserve_seconds, 0.1
+            )
+            try:
+                board_to_route = _route_priority_nets(
+                    args.python, route, board_to_route, stage_output, stage_stats,
+                    stage_nets, args.ordering, args.grid_step,
+                    track_width, clearance, via_size, via_drill,
+                    args.via_cost, args.same_net_pad_clearance, args.fab_tier,
+                    args.escalation, args.fab_overrides, args.strict_sizes,
+                    not args.no_write_fill, priority_budget,
+                )
+            except RuntimeError as error:
+                print(f"error: priority stage {index}: {error}", file=sys.stderr)
+                return ROUTE_FAILED
+            priority_net_names.extend(stage_nets)
+    differential_pairs_routed = False
+    pair_selectors = _differential_pair_selectors(
+        board_to_route,
+        args.net_pattern if args.diff_net_pattern is None else args.diff_net_pattern,
+        {spec.rpartition("=")[0] for spec in args.net_layers},
+    )
+    if not args.fast and pair_selectors:
+        pair_budget = _retry_budget_seconds(
+            route_deadline, postprocess_reserve_seconds, 0.9
+        )
+        pair_board = args.output_board.with_name(
+            args.output_board.stem + ".diff-pairs" + args.output_board.suffix
+        )
+        pair_stats = stats.with_name(stats.stem + ".diff-pairs.json")
+        before_pair_route = board_to_route
+        board_to_route = _route_differential_pairs(
+            args.python, args.repo, board_to_route, pair_board, pair_stats,
+            pair_selectors, _copper_layers(board_to_route),
+            "mps" if args.ordering == "bus" else args.ordering,
+            args.grid_step, args.via_cost,
+            args.same_net_pad_clearance, pair_budget,
+            args.diff_track_width, args.diff_clearance,
+            args.allow_via_in_pad,
+            args.escape_via_size, args.escape_via_drill,
+        )
+        differential_pairs_routed = board_to_route != before_pair_route
     command = [
         args.python,
         str(route),
         str(board_to_route),
         str(args.output_board),
         "--nets",
-        "*",
+        *(args.net_pattern or ["*"]),
         # Hands off the pinned nets: KRT reads a '!'-negated name as neither
         # routed nor a rip candidate, so the general pass cannot rip one and
         # re-route it on a layer its class rules out. One the pinned pass
         # could not finish stays open and fails the route.
         *(f"!{spec.rpartition('=')[0]}" for spec in args.net_layers),
+        *(f"!{name}" for name in priority_net_names),
         "--ordering",
         args.ordering,
         "--stats",
@@ -957,6 +1934,10 @@ def main() -> int:
         "--fab-tier",
         args.fab_tier,
     ]
+    if args.grid_step is not None:
+        command.extend(("--grid-step", str(args.grid_step)))
+    if args.rip_existing_net_pattern:
+        command.extend(("--rip-existing-nets", *args.rip_existing_net_pattern))
     if args.fab_overrides:
         command.extend(("--fab-overrides", str(args.fab_overrides)))
     if args.strict_sizes:
@@ -973,6 +1954,18 @@ def main() -> int:
         # Synth's independent checks still run on whatever copper it wrote.
         command.extend(("--quick", "2"))
 
+    if args.checkpoint_batch_size:
+        if args.checkpoint_batch_size < 1:
+            parser.error("--checkpoint-batch-size must be positive")
+        checkpoint_command = command.copy()
+        if args.via_cost is not None:
+            checkpoint_command.extend(("--via-cost", str(args.via_cost)))
+        return _route_checkpoint_batches(
+            checkpoint_command, board_to_route, args.output_board, stats,
+            args.checkpoint_batch_size, route_deadline,
+            postprocess_reserve_seconds,
+        )
+
     # A layer change on a signal net cuts its return path and W-SYNTH-DRC-016
     # flags it, so the first attempt prices vias high and keeps nets on one
     # layer. A board that does not route that way is routed again at the
@@ -984,6 +1977,17 @@ def main() -> int:
     print("running KiCadRoutingTools:", " ".join(command), flush=True)
     stats.unlink(missing_ok=True)
     args.output_board.unlink(missing_ok=True)
+    # The first KRT run performs its own rip-up/retry ladder and can otherwise
+    # consume the caller's entire wall-clock budget before Synth gets a chance
+    # to run geometry-specific recovery. Keep a share for named perimeter
+    # escapes; ordinary routes may use the full budget minus finalization time.
+    initial_share = (
+        1.0 if differential_pairs_routed else
+        0.65 if args.perimeter_component and not args.fast else 1.0
+    )
+    initial_budget = _retry_budget_seconds(
+        route_deadline, postprocess_reserve_seconds, initial_share
+    )
     if args.fast:
         # The ladder is a shipping measure: two full routes when the first
         # leaves a net open. A diagnosis run takes the engine's single pass,
@@ -994,247 +1998,276 @@ def main() -> int:
         if args.via_cost is not None:
             command.extend(("--via-cost", str(args.via_cost)))
             via_cost = str(args.via_cost)
-        completed = subprocess.run(command, check=False)
+        completed = _run_bounded(command, initial_budget) if initial_budget > 0 else None
     elif args.via_cost is not None:
         command.extend(("--via-cost", str(args.via_cost)))
         via_cost = str(args.via_cost)
-        completed = subprocess.run(command, check=False)
+        completed = _run_bounded(command, initial_budget) if initial_budget > 0 else None
     else:
         via_cost = str(KEEP_LAYER_VIA_COST)
-        completed = subprocess.run(
-            [*command, "--via-cost", str(KEEP_LAYER_VIA_COST)], check=False
+        completed = _run_bounded(
+            [*command, "--via-cost", str(KEEP_LAYER_VIA_COST)], initial_budget
+        ) if initial_budget > 0 else None
+    initial_timed_out = initial_budget > 0 and completed is None
+    if completed is None:
+        # KRT can time out before writing either artifact. Preserve a structured
+        # failure so the perimeter stage and callers can distinguish this from
+        # a successful route with a missing optional summary.
+        print(
+            f"initial KiCadRoutingTools pass exceeded its {initial_budget}s budget",
+            file=sys.stderr,
+            flush=True,
         )
-        if completed.returncode or _failed_nets(stats):
-            failed_names: list[str] = []
-            try:
-                failed_names = _failed_net_names(_load_summary(stats))
-            except RuntimeError:
-                pass
+        completed = subprocess.CompletedProcess(command, 124)
+        if initial_timed_out and not stats.is_file():
+            stats.write_text(json.dumps({
+                "successful": 0,
+                "failed": 1,
+                "failed_single": [],
+                "open_single": [],
+                "failed_multipoint": [],
+                "failure_reason": "initial_route_timeout",
+            }, indent=2))
+    if not args.fast and args.via_cost is None and (completed.returncode or _failed_nets(stats)):
+        failed_names: list[str] = []
+        try:
+            failed_names = _failed_net_names(_load_summary(stats))
+        except RuntimeError:
+            pass
 
-            # When KRT names the open nets, preserve the successful copper and
-            # ask it to route only those nets. This keeps a retry local to the
-            # congestion that caused the first pass to fail. The temporary
-            # candidate is promoted only when KRT writes a fresh, clean report
-            # and board. Exhausting this one bounded attempt leaves the first
-            # partial board and its failure summary for the caller's checks.
-            pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
-            retry_nets = [name for name in failed_names if name not in pinned_names]
-            retry_result = "not_attempted"
-            targeted_retry_result = "not_needed" if not retry_nets else "not_attempted"
-            targeted_retry_budget = 0
-            if retry_nets:
-                retry_board = args.output_board.with_name(
-                    args.output_board.stem + ".targeted-retry" + args.output_board.suffix
+        # When KRT names the open nets, preserve the successful copper and
+        # ask it to route only those nets. This keeps a retry local to the
+        # congestion that caused the first pass to fail. The temporary
+        # candidate is promoted only when KRT writes a fresh, clean report
+        # and board. Exhausting this one bounded attempt leaves the first
+        # partial board and its failure summary for the caller's checks.
+        pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
+        retry_nets = [name for name in failed_names if name not in pinned_names]
+        retry_result = "not_attempted"
+        targeted_retry_result = "not_needed" if not retry_nets else "not_attempted"
+        targeted_retry_budget = 0
+        if retry_nets:
+            retry_board = args.output_board.with_name(
+                args.output_board.stem + ".targeted-retry" + args.output_board.suffix
+            )
+            retry_stats = stats.with_name(stats.stem + ".targeted-retry" + stats.suffix)
+            retry_board.unlink(missing_ok=True)
+            retry_stats.unlink(missing_ok=True)
+            retry_command = _select_nets(
+                command, args.output_board, retry_board, retry_stats, retry_nets
+            )
+            print(
+                "retrying KiCadRoutingTools for unresolved nets:",
+                ", ".join(retry_nets), flush=True,
+            )
+            retry_budget = _retry_budget_seconds(
+                route_deadline,
+                postprocess_reserve_seconds,
+                TARGETED_RETRY_BUDGET_SHARE,
+            )
+            targeted_retry_budget = retry_budget
+            try:
+                targeted = (
+                    _run_bounded(retry_command, retry_budget)
+                    if retry_budget > 0 else None
                 )
-                retry_stats = stats.with_name(stats.stem + ".targeted-retry" + stats.suffix)
+            except OSError as error:
+                print(f"could not start targeted retry: {error}", file=sys.stderr)
+                targeted = None
+            if (
+                targeted is not None
+                and targeted.returncode == 0
+                and retry_board.is_file()
+                and retry_stats.is_file()
+                and not _failed_nets(retry_stats)
+            ):
+                report = _load_summary(retry_stats)
+                report["retry_scope"] = "unresolved_nets"
+                report["retried_nets"] = retry_nets
+                report["retry_budget_seconds"] = retry_budget
+                report["targeted_retry_result"] = "passed"
+                report["targeted_retry_budget_seconds"] = retry_budget
+                stats.write_text(json.dumps(report, indent=2))
+                shutil.move(retry_board, args.output_board)
+                retry_stats.unlink(missing_ok=True)
+                via_cost = "default"
+                completed = targeted
+                retry_result = "targeted_passed"
+                targeted_retry_result = "passed"
+            else:
                 retry_board.unlink(missing_ok=True)
                 retry_stats.unlink(missing_ok=True)
-                retry_command = _select_nets(
-                    command, args.output_board, retry_board, retry_stats, retry_nets
+                targeted_retry_result = (
+                    "no_budget" if retry_budget == 0 else
+                    "timed_out" if targeted is None
+                    else f"failed_with_exit_{targeted.returncode}"
                 )
-                print(
-                    "retrying KiCadRoutingTools for unresolved nets:",
-                    ", ".join(retry_nets), flush=True,
+
+        # Give named fine-pitch perimeter packages their recovery attempt before
+        # the expensive whole-board default-cost retry. The targeted retry above
+        # already had its share; reserve most of the remaining budget for this
+        # geometry-specific recovery and leave time for the general fallback.
+        if (
+            not args.fast
+            and args.perimeter_component
+            and (completed.returncode or _failed_nets(stats))
+            and (initial_timed_out or args.output_board.is_file())
+        ):
+            try:
+                unresolved = _failed_net_names(_load_summary(stats))
+            except RuntimeError:
+                unresolved = []
+            pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
+            unresolved = [name for name in unresolved if name not in pinned_names]
+            if not unresolved and initial_timed_out:
+                unresolved = ["initial route timed out"]
+            if unresolved:
+                # Fan out the unrouted input: qfn_fanout is not designed to place
+                # stubs alongside partial-route copper. Then make a full-board
+                # default-cost attempt so already-routed nets are not omitted.
+                perimeter_budget = _retry_budget_seconds(
+                    route_deadline, postprocess_reserve_seconds, 0.75
                 )
-                retry_budget = _retry_budget_seconds(
-                    route_deadline,
-                    postprocess_reserve_seconds,
-                    TARGETED_RETRY_BUDGET_SHARE,
+                fanned = _perimeter(
+                    args.python, args.repo, board_to_route, args.perimeter_component,
+                    args.escape_clearance, args.escape_track_width,
+                    perimeter_budget,
                 )
-                targeted_retry_budget = retry_budget
-                try:
-                    targeted = (
-                        _run_bounded(retry_command, retry_budget)
-                        if retry_budget > 0 else None
+                if fanned != board_to_route:
+                    retry_board = args.output_board.with_name(
+                        args.output_board.stem + ".perimeter-retry" + args.output_board.suffix
                     )
-                except OSError as error:
-                    print(f"could not start targeted retry: {error}", file=sys.stderr)
-                    targeted = None
-                if (
-                    targeted is not None
-                    and targeted.returncode == 0
-                    and retry_board.is_file()
-                    and retry_stats.is_file()
-                    and not _failed_nets(retry_stats)
-                ):
-                    report = _load_summary(retry_stats)
-                    report["retry_scope"] = "unresolved_nets"
-                    report["retried_nets"] = retry_nets
-                    report["retry_budget_seconds"] = retry_budget
-                    report["targeted_retry_result"] = "passed"
-                    report["targeted_retry_budget_seconds"] = retry_budget
-                    stats.write_text(json.dumps(report, indent=2))
-                    shutil.move(retry_board, args.output_board)
-                    retry_stats.unlink(missing_ok=True)
-                    via_cost = "default"
-                    completed = targeted
-                    retry_result = "targeted_passed"
-                    targeted_retry_result = "passed"
-                else:
+                    retry_stats = stats.with_name(stats.stem + ".perimeter-retry" + stats.suffix)
                     retry_board.unlink(missing_ok=True)
                     retry_stats.unlink(missing_ok=True)
-                    targeted_retry_result = (
-                        "no_budget" if retry_budget == 0 else
-                        "timed_out" if targeted is None
-                        else f"failed_with_exit_{targeted.returncode}"
+                    retry_budget = _retry_budget_seconds(
+                        route_deadline, postprocess_reserve_seconds, 0.75
                     )
-
-            # Keep the historical whole-board retry at KRT's default via cost
-            # as a fallback. It handles count-only summaries and non-zero
-            # exits with otherwise clean summaries, and preserves the first
-            # partial board/report unless a fresh full route passes.
-            fallback_share = (
-                FALLBACK_BUDGET_SHARE_WITH_PERIMETER
-                if args.perimeter_component and retry_nets
-                else 1.0
-            )
-            fallback_budget = _retry_budget_seconds(
-                route_deadline, postprocess_reserve_seconds, fallback_share
-            )
-            fallback_board = args.output_board.with_name(
-                args.output_board.stem + ".default-retry" + args.output_board.suffix
-            )
-            fallback_stats = stats.with_name(stats.stem + ".default-retry" + stats.suffix)
-            fallback_board.unlink(missing_ok=True)
-            fallback_stats.unlink(missing_ok=True)
-            fallback = None
-            if retry_result in {"targeted_passed", "full_board_passed"}:
-                pass
-            elif fallback_budget > 0:
-                print(
-                    f"retrying the full board at KRT's default via cost "
-                    f"(remaining budget {fallback_budget}s)", flush=True,
-                )
-                try:
-                    fallback = _run_bounded(
-                        _default_retry_command(
-                            command, board_to_route, fallback_board, fallback_stats
-                        ),
-                        fallback_budget,
-                    )
-                except OSError as error:
-                    print(f"could not start full-board retry: {error}", file=sys.stderr)
-                if (
-                    fallback is not None
-                    and fallback.returncode == 0
-                    and fallback_board.is_file()
-                    and fallback_stats.is_file()
-                    and not _failed_nets(fallback_stats)
-                ):
-                    report = _load_summary(fallback_stats)
-                    report["retry_scope"] = "full_board_default_fallback"
-                    report["retried_nets"] = retry_nets
-                    report["retry_result"] = "passed"
-                    report["retry_budget_seconds"] = fallback_budget
-                    report["targeted_retry_result"] = targeted_retry_result
-                    report["targeted_retry_budget_seconds"] = targeted_retry_budget
-                    stats.write_text(json.dumps(report, indent=2))
-                    shutil.move(fallback_board, args.output_board)
-                    fallback_stats.unlink(missing_ok=True)
-                    via_cost = "default"
-                    completed = fallback
-                    retry_result = "full_board_passed"
-                else:
-                    retry_result = (
-                        "timed_out" if fallback is None
-                        else f"failed_with_exit_{fallback.returncode}"
-                    )
-            else:
-                retry_result = "no_budget_for_full_board_retry"
-            fallback_board.unlink(missing_ok=True)
-            fallback_stats.unlink(missing_ok=True)
-
-            if retry_result != "full_board_passed" and retry_result != "targeted_passed":
-                try:
-                    report = _load_summary(stats)
-                except RuntimeError as error:
-                    print(f"error: first route summary unavailable: {error}", file=sys.stderr)
-                else:
-                    report["retry_scope"] = "unresolved_nets" if retry_nets else "full_board_default"
-                    report["retried_nets"] = retry_nets
-                    report["retry_result"] = retry_result
-                    report["retry_budget_seconds"] = fallback_budget
-                    report["targeted_retry_result"] = targeted_retry_result
-                    report["targeted_retry_budget_seconds"] = targeted_retry_budget
-                    stats.write_text(json.dumps(report, indent=2))
-    # A fine-pitch package whose pads the maze router could not leave is given
-    # a stub on every pad and the board is routed once more. Only after a plain
-    # route has failed: a stub commits each pad's first lane, and a board that
-    # routed without one came back from the stage with a net open and a via in
-    # a pad.
-    if (not args.fast and (completed.returncode or _failed_nets(stats))
-            and args.perimeter_component and args.output_board.is_file()):
-        try:
-            unresolved = _failed_net_names(_load_summary(stats))
-        except RuntimeError:
-            unresolved = []
-        pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
-        unresolved = [name for name in unresolved if name not in pinned_names]
-        if unresolved:
-            # Fan out the unrouted input: qfn_fanout is not designed to place
-            # stubs alongside partial-route copper. Then make a full-board
-            # default-cost attempt so already-routed nets are not omitted.
-            fanned = _perimeter(
-                args.python, args.repo, board_to_route, args.perimeter_component,
-                args.escape_clearance, args.escape_track_width,
-            )
-            if fanned != board_to_route:
-                retry_board = args.output_board.with_name(
-                    args.output_board.stem + ".perimeter-retry" + args.output_board.suffix
-                )
-                retry_stats = stats.with_name(stats.stem + ".perimeter-retry" + stats.suffix)
-                retry_board.unlink(missing_ok=True)
-                retry_stats.unlink(missing_ok=True)
-                retry_budget = _retry_budget_seconds(
-                    route_deadline, postprocess_reserve_seconds
-                )
-                targeted = None
-                if retry_budget > 0:
-                    retry_command = _default_retry_command(
-                        command, fanned, retry_board, retry_stats
-                    )
-                    print(
-                        "retrying the full board after perimeter escape for unresolved nets:",
-                        ", ".join(unresolved), flush=True,
-                    )
-                    try:
-                        targeted = _run_bounded(retry_command, retry_budget)
-                    except OSError as error:
-                        print(f"could not start perimeter retry: {error}", file=sys.stderr)
-                if (
-                    targeted is not None
-                    and targeted.returncode == 0
-                    and retry_board.is_file()
-                    and retry_stats.is_file()
-                    and not _failed_nets(retry_stats)
-                ):
-                    report = _load_summary(retry_stats)
-                    report["retry_scope"] = "perimeter_full_board"
-                    report["retried_nets"] = unresolved
-                    report["retry_budget_seconds"] = retry_budget
-                    report["retry_result"] = "passed"
-                    stats.write_text(json.dumps(report, indent=2))
-                    shutil.move(retry_board, args.output_board)
-                    via_cost = "default"
-                    completed = targeted
-                else:
-                    try:
-                        report = _load_summary(stats)
-                    except RuntimeError as error:
-                        print(f"error: first route summary unavailable: {error}", file=sys.stderr)
-                    else:
-                        report["perimeter_retry_result"] = (
-                            "no_budget" if retry_budget == 0 else
-                            "timed_out" if targeted is None
-                            else f"failed_with_exit_{targeted.returncode}"
+                    targeted = None
+                    if retry_budget > 0:
+                        retry_command = _default_retry_command(
+                            command, fanned, retry_board, retry_stats
                         )
-                        report["perimeter_retry_nets"] = unresolved
-                        report["perimeter_retry_budget_seconds"] = retry_budget
+                        print(
+                            "retrying the full board after perimeter escape for unresolved nets:",
+                            ", ".join(unresolved), flush=True,
+                        )
+                        try:
+                            targeted = _run_bounded(retry_command, retry_budget)
+                        except OSError as error:
+                            print(f"could not start perimeter retry: {error}", file=sys.stderr)
+                    if (
+                        targeted is not None
+                        and targeted.returncode == 0
+                        and retry_board.is_file()
+                        and retry_stats.is_file()
+                        and not _failed_nets(retry_stats)
+                    ):
+                        report = _load_summary(retry_stats)
+                        report["retry_scope"] = "perimeter_full_board"
+                        report["retried_nets"] = unresolved
+                        report["retry_budget_seconds"] = retry_budget
+                        report["retry_result"] = "passed"
                         stats.write_text(json.dumps(report, indent=2))
-                retry_board.unlink(missing_ok=True)
-                retry_stats.unlink(missing_ok=True)
-                fanned.unlink(missing_ok=True)
+                        shutil.move(retry_board, args.output_board)
+                        via_cost = "default"
+                        completed = targeted
+                        retry_result = "perimeter_passed"
+                    else:
+                        try:
+                            report = _load_summary(stats)
+                        except RuntimeError as error:
+                            print(f"error: first route summary unavailable: {error}", file=sys.stderr)
+                        else:
+                            report["perimeter_retry_result"] = (
+                                "no_budget" if retry_budget == 0 else
+                                "timed_out" if targeted is None
+                                else f"failed_with_exit_{targeted.returncode}"
+                            )
+                            report["perimeter_retry_nets"] = unresolved
+                            report["perimeter_retry_budget_seconds"] = retry_budget
+                            stats.write_text(json.dumps(report, indent=2))
+                    retry_board.unlink(missing_ok=True)
+                    retry_stats.unlink(missing_ok=True)
+                    fanned.unlink(missing_ok=True)
 
+        # Keep the historical whole-board retry at KRT's default via cost
+        # as a fallback. It handles count-only summaries and non-zero exits,
+        # and promotes only a fresh clean board and summary.
+        fallback_share = (
+            FALLBACK_BUDGET_SHARE_WITH_PERIMETER
+            if args.perimeter_component and retry_nets
+            else 1.0
+        )
+        fallback_budget = _retry_budget_seconds(
+            route_deadline, postprocess_reserve_seconds, fallback_share
+        )
+        fallback_board = args.output_board.with_name(
+            args.output_board.stem + ".default-retry" + args.output_board.suffix
+        )
+        fallback_stats = stats.with_name(stats.stem + ".default-retry" + stats.suffix)
+        fallback_board.unlink(missing_ok=True)
+        fallback_stats.unlink(missing_ok=True)
+        fallback = None
+        if retry_result in {"targeted_passed", "full_board_passed", "perimeter_passed"}:
+            pass
+        elif fallback_budget > 0:
+            print(
+                f"retrying the full board at KRT's default via cost "
+                f"(remaining budget {fallback_budget}s)", flush=True,
+            )
+            try:
+                fallback = _run_bounded(
+                    _default_retry_command(
+                        command, board_to_route, fallback_board, fallback_stats
+                    ),
+                    fallback_budget,
+                )
+            except OSError as error:
+                print(f"could not start full-board retry: {error}", file=sys.stderr)
+            if (
+                fallback is not None
+                and fallback.returncode == 0
+                and fallback_board.is_file()
+                and fallback_stats.is_file()
+                and not _failed_nets(fallback_stats)
+            ):
+                report = _load_summary(fallback_stats)
+                report["retry_scope"] = "full_board_default_fallback"
+                report["retried_nets"] = retry_nets
+                report["retry_result"] = "passed"
+                report["retry_budget_seconds"] = fallback_budget
+                report["targeted_retry_result"] = targeted_retry_result
+                report["targeted_retry_budget_seconds"] = targeted_retry_budget
+                stats.write_text(json.dumps(report, indent=2))
+                shutil.move(fallback_board, args.output_board)
+                fallback_stats.unlink(missing_ok=True)
+                via_cost = "default"
+                completed = fallback
+                retry_result = "full_board_passed"
+            else:
+                retry_result = (
+                    "timed_out" if fallback is None
+                    else f"failed_with_exit_{fallback.returncode}"
+                )
+        else:
+            retry_result = "no_budget_for_full_board_retry"
+        fallback_board.unlink(missing_ok=True)
+        fallback_stats.unlink(missing_ok=True)
+
+        if retry_result not in {"full_board_passed", "targeted_passed", "perimeter_passed"}:
+            try:
+                report = _load_summary(stats)
+            except RuntimeError as error:
+                print(f"error: first route summary unavailable: {error}", file=sys.stderr)
+            else:
+                report["retry_scope"] = "unresolved_nets" if retry_nets else "full_board_default"
+                report["retried_nets"] = retry_nets
+                report["retry_result"] = retry_result
+                report["retry_budget_seconds"] = fallback_budget
+                report["targeted_retry_result"] = targeted_retry_result
+                report["targeted_retry_budget_seconds"] = targeted_retry_budget
+                stats.write_text(json.dumps(report, indent=2))
     if _failed_nets(stats):
         try:
             report = _load_summary(stats)
@@ -1280,13 +2313,31 @@ def main() -> int:
         return completed.returncode or POLICY_REJECTED
     # The checks below and Synth's own read the routed board with its rules.
     _carry_rules(board_to_route, args.output_board)
+    # KRT's Advanced ladder can use 0.25/0.15 mm microvias on an 8-layer
+    # board. Keep KiCad's project-wide and netclass floors consistent so DRC
+    # grades the geometry against the selected fabrication process.
+    if args.fab_tier == "advanced":
+        _align_priority_via_floors(
+            args.output_board, args.priority_via_size, args.priority_via_drill
+        )
 
     # The engine's own connectivity checker is a useful cross-check, but a
     # missing checker must not silently skip the gate: say so instead.
     checker = args.repo / "py_router" / "check_connected.py"
     if checker.is_file():
+        check_command = [
+            args.python,
+            str(checker),
+            str(args.output_board),
+            "--quiet",
+        ]
+        # A bounded route batch is intentionally incomplete at the board
+        # level. Check only the requested nets here; Synth's downstream gate
+        # still reports every net left for later batches.
+        if args.net_pattern:
+            check_command.extend(("--nets", *args.net_pattern))
         connected = subprocess.run(
-            [args.python, str(checker), str(args.output_board), "--quiet"], check=False
+            check_command, check=False
         )
         if connected.returncode:
             print(

@@ -9,8 +9,8 @@ The board's `manufacturer` resolves to a profile that the fabricator quotes
 only for certain layer counts, and this board does not have one of them.
 
 A surcharged tier is quoted against a stackup rather than sold outright.
-JLCPCB offers its 0.2 mm minimum drill on the 4- and 6-layer builds; a
-2-layer board cannot buy it at any price. Profile resolution matches on the
+JLCPCB's advanced multilayer process supports even layer counts from 4 through
+32; a 2-layer board cannot buy it at any price. Profile resolution matches on the
 manufacturer string alone, so without this check a 2-layer board could declare
 `jlc-advanced`, clear the 0.2 mm drill and via-in-pad checks against a floor
 no fabricator had agreed to, and be reported fabrication-ready.
@@ -19,7 +19,7 @@ no fabricator had agreed to, and be reported fabrication-ready.
 
     board "sensor" {
       layers 2
-      manufacturer "jlc-advanced"   // offered on 4 and 6 layers
+      manufacturer "jlc-advanced"   // offered on 4–32 even-layer builds
       ...
     }
 

@@ -34,6 +34,7 @@ pub(crate) struct Schematic {
 pub(crate) struct Symbol {
     pub sheet: String,
     pub footprint: Option<String>,
+    pub value: Option<String>,
     pub mpn: Option<String>,
     pub lcsc: Option<String>,
 }
@@ -197,6 +198,7 @@ fn read_file(
         let symbol = Symbol {
             sheet: sheet.to_string(),
             footprint: instance.property("Footprint").map(ToString::to_string),
+            value: instance.property("Value").map(ToString::to_string),
             mpn: instance.property("MPN").map(ToString::to_string),
             lcsc: instance.property("LCSC").map(ToString::to_string),
         };
@@ -250,8 +252,17 @@ fn read_file(
     }
 
     for child in root.find_all("sheet") {
-        let name = child.property("Sheetname").unwrap_or_default();
-        let file = child.property("Sheetfile").unwrap_or_default();
+        // KiCad 6 and earlier use display labels with spaces; newer files
+        // use the compact property names. Accept both so imported project
+        // hierarchy does not silently disappear for older motherboard data.
+        let name = child
+            .property("Sheetname")
+            .or_else(|| child.property("Sheet name"))
+            .unwrap_or_default();
+        let file = child
+            .property("Sheetfile")
+            .or_else(|| child.property("Sheet file"))
+            .unwrap_or_default();
         if file.is_empty() {
             report.warn_in(
                 &path.display().to_string(),
@@ -284,6 +295,38 @@ fn read_file(
             schematic,
             report,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read;
+    use crate::project_import::ImportReport;
+
+    #[test]
+    fn reads_legacy_spaced_sheet_properties() {
+        let dir = tempfile::tempdir().expect("temporary project directory");
+        let root_path = dir.path().join("motherboard.kicad_sch");
+        let child_path = dir.path().join("processor.kicad_sch");
+        std::fs::write(
+            &root_path,
+            r#"(kicad_sch
+                (version 20211123)
+                (sheet
+                    (property "Sheet name" "Processor")
+                    (property "Sheet file" "processor.kicad_sch")
+                )
+            )"#,
+        )
+        .expect("write root schematic");
+        std::fs::write(&child_path, "(kicad_sch (version 20211123))")
+            .expect("write child schematic");
+
+        let mut report = ImportReport::empty(&root_path, "motherboard");
+        let schematic = read(&root_path, &mut report);
+
+        assert_eq!(schematic.sheets, ["motherboard", "Processor"]);
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
     }
 }
 

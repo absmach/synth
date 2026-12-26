@@ -1,0 +1,696 @@
+{
+  "aesthetic_findings_path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/aesthetic_findings.json",
+  "aesthetic_violation_counts": {
+    "E-SYNTH-SCHEM-007": 1,
+    "E-SYNTH-SCHEM-008": 26,
+    "E-SYNTH-SCHEM-009": 24
+  },
+  "aesthetic_violations": [
+    {
+      "code": "E-SYNTH-SCHEM-007",
+      "expected": "all content within 1189 \u00d7 841 mm",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-007",
+      "found": "content extends to (353.9, 2300.7) mm",
+      "message": "content reaches (353.9, 2300.7) mm but the sheet is only 1189 \u00d7 841 mm (origin at the top-left corner); move it onto the page or resize the sheet",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "content overflows the selected sheet size"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-008",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/Bus transceivers/~{W{slash}R}"
+        }
+      ],
+      "expected": "UPPERCASE net name",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-008",
+      "found": "/Bus transceivers/~{W{slash}R}",
+      "location": {
+        "byte_end": 9552,
+        "byte_start": 9486,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/Bus transceivers/~{W{slash}R}\" is not uppercase; rename it (e.g. to \"/BUS TRANSCEIVERS/~{W{SLASH}R}\") \u2014 same-named labels connect, and KiCad matches them case-sensitively",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name not uppercase"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-008",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/CPU/~{D{slash}C}"
+        }
+      ],
+      "expected": "UPPERCASE net name",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-008",
+      "found": "/CPU/~{D{slash}C}",
+      "location": {
+        "byte_end": 9552,
+        "byte_start": 9486,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/CPU/~{D{slash}C}\" is not uppercase; rename it (e.g. to \"/CPU/~{D{SLASH}C}\") \u2014 same-named labels connect, and KiCad matches them case-sensitively",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name not uppercase"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-008",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/CPU/~{M{slash}IO}"
+        }
+      ],
+      "expected": "UPPERCASE net name",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-008",
+      "found": "/CPU/~{M{slash}IO}",
+      "location": {
+        "byte_end": 9552,
+        "byte_start": 9486,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/CPU/~{M{slash}IO}\" is not uppercase; rename it (e.g. to \"/CPU/~{M{SLASH}IO}\") \u2014 same-named labels connect, and KiCad matches them case-sensitively",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name not uppercase"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-008",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "Net-(D1-K)"
+        }
+      ],
+      "expected": "UPPERCASE net name",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-008",
+      "found": "Net-(D1-K)",
+      "location": {
+        "byte_end": 14445,
+        "byte_start": 14382,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"Net-(D1-K)\" is not uppercase; rename it (e.g. to \"NET-(D1-K)\") \u2014 same-named labels connect, and KiCad matches them case-sensitively",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name not uppercase"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-008",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "Net-(D2-K)"
+        }
+      ],
+      "expected": "UPPERCASE net name",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-008",
+      "found": "Net-(D2-K)",
+      "location": {
+        "byte_end": 9989,
+        "byte_start": 9927,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"Net-(D2-K)\" is not uppercase; rename it (e.g. to \"NET-(D2-K)\") \u2014 same-named labels connect, and KiCad matches them case-sensitively",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name not uppercase"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-009",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/AVR/FPGA_REQ_RESET"
+        }
+      ],
+      "expected": "at most 16 characters",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-009",
+      "found": "19 characters",
+      "location": {
+        "byte_end": 5187,
+        "byte_start": 5103,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/AVR/FPGA_REQ_RESET\" is 19 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name too long"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-009",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/AVR/~{AVR_RESET}"
+        }
+      ],
+      "expected": "at most 16 characters",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-009",
+      "found": "17 characters",
+      "location": {
+        "byte_end": 3507,
+        "byte_start": 3398,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/AVR/~{AVR_RESET}\" is 17 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name too long"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-009",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/AVR/~{FPGA_INIT}"
+        }
+      ],
+      "expected": "at most 16 characters",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-009",
+      "found": "17 characters",
+      "location": {
+        "byte_end": 5187,
+        "byte_start": 5103,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/AVR/~{FPGA_INIT}\" is 17 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name too long"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-009",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/AVR/~{FPGA_PROG}"
+        }
+      ],
+      "expected": "at most 16 characters",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-009",
+      "found": "17 characters",
+      "location": {
+        "byte_end": 5187,
+        "byte_start": 5103,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/AVR/~{FPGA_PROG}\" is 17 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name too long"
+    },
+    {
+      "code": "E-SYNTH-SCHEM-009",
+      "entities": [
+        {
+          "kind": "net",
+          "name": "/Bus transceivers/~{W{slash}R}"
+        }
+      ],
+      "expected": "at most 16 characters",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-009",
+      "found": "30 characters",
+      "location": {
+        "byte_end": 9552,
+        "byte_start": 9486,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "net name \"/Bus transceivers/~{W{slash}R}\" is 30 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "net name too long"
+    }
+  ],
+  "aesthetic_violations_omitted": 40,
+  "aesthetic_violations_truncated": true,
+  "bom_path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/bom.csv",
+  "capability_tier": "engineer-review-required",
+  "compiler_version": "0.0.1",
+  "design_hash": "90ff2b441cc19c819b5d3507b8d99a84f894da61ce5f7b3ef51436df9eea67a6",
+  "design_hash_files": [
+    {
+      "path": "fabrication.json",
+      "sha256": "4d185587e3a4f033d71bec10ba1ad03caf8a5cde443f5cd286eb5a32be1c510c"
+    },
+    {
+      "path": "intel_486_mainboard_prompt.generated-placement.layout.toml",
+      "sha256": "ff55413f2cdb1d835b781f29bcbaba34dd33646724a97d8c35cec34bb59bbbce"
+    },
+    {
+      "path": "intel_486_mainboard_prompt.synth",
+      "sha256": "b7e26302ff319d2737f43d01dab6d45a29b1c10893d6e08b66c6d55c30eefcf8"
+    },
+    {
+      "path": "registry/imported_486_socket_486socket.synth.toml",
+      "sha256": "c08c518fd77c616ff6e667779acf98ff6c785b5b332aa116f5b15f4db0016a38"
+    },
+    {
+      "path": "registry/imported_486custom_connector_mini_din_female_6pin_2rows.synth.toml",
+      "sha256": "676491db30f6aede4e00657a9801476bd281b81fac0fc59eed0590237f90bfd4"
+    },
+    {
+      "path": "registry/imported_button_switch_tht_sw_push_6mm.synth.toml",
+      "sha256": "8e93bdc783e5ff8edee2a440c76c74a2251b456bfe73f137d708c3521f887765"
+    },
+    {
+      "path": "registry/imported_capacitor_smd_c_0805_2012metric_pad1_18x1_45mm_handsolder.synth.toml",
+      "sha256": "fcd05dc2ede5516bc224fe851230a340dfc43b6b448eb22f7a91a652f76a86d3"
+    },
+    {
+      "path": "registry/imported_capacitor_tht_cp_radial_d5_0mm_p2_50mm.synth.toml",
+      "sha256": "afb1c7f0204f6d296dc0f910d848ebb2ae96290c37db83623c8bfc07759edfc7"
+    },
+    {
+      "path": "registry/imported_connector_molex_molex_mini_fit_jr_5566_20a_2x10_p4_20mm_vertical.synth.toml",
+      "sha256": "92c5b6f67db85f4e9a08b07da9c06225a2aa60a9fa1d64f6d3a47703705cb3cc"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_1x01_p2_54mm_vertical.synth.toml",
+      "sha256": "d131a0a8a4354818e008067ffc70d78a66cddad57dfb8a6a4c07644f43777975"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_1x02_p2_54mm_vertical.synth.toml",
+      "sha256": "6b98de6aff85e84f3091c6a387e44cbfdbbd6cf39f4c528aea42f466ebe71fd3"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_1x03_p2_54mm_vertical.synth.toml",
+      "sha256": "9913d509777047d15e9d7dc889eb165fac0411d328a5116cc60b35357019300d"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_1x03_p2_54mm_vertical_2.synth.toml",
+      "sha256": "76c4ac9727c0268ae47e2579cdcf03612520ea9dd07999b2777b47fc3c3a7dee"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_1x04_p2_54mm_vertical.synth.toml",
+      "sha256": "bf5dde13c8f4bc293af3a8e35d6e9e814695248ab21ec7e903a0e153f67f546c"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_1x06_p2_54mm_vertical.synth.toml",
+      "sha256": "baf17761f6cdaaa8448aa2f3f898a22e90094ff5fad518f3eec0e0c677bb0ae9"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_1x10_p2_54mm_vertical.synth.toml",
+      "sha256": "c060c486b412c71226f827199e58bbfba4460bb64f00799b9d01e63a35449eac"
+    },
+    {
+      "path": "registry/imported_connector_pinheader_2_54mm_pinheader_2x03_p2_54mm_vertical.synth.toml",
+      "sha256": "40806850c891dd16cb28e3cb808914298aa00b923d16553740e1b762de90dfa3"
+    },
+    {
+      "path": "registry/imported_crystal_crystal_hc49_4h_vertical.synth.toml",
+      "sha256": "8e5e21eda69a2290a71936d8facbffc1130f07aa3213c06d9f4994786471253b"
+    },
+    {
+      "path": "registry/imported_led_tht_led_d4_0mm.synth.toml",
+      "sha256": "d8efd93c6b16116d93cf96399e6a1ebd58dcac255c0f319de4da5a1ad6efa11d"
+    },
+    {
+      "path": "registry/imported_mountinghole_mountinghole_4mm.synth.toml",
+      "sha256": "eacca18263cad79015f762b6b1490df1720d018830fad691242e9c45d453e84b"
+    },
+    {
+      "path": "registry/imported_oscillator_oscillator_dip_14.synth.toml",
+      "sha256": "8aed9f7d7b1aff652c6e252e12c62b2391d5b600026a971edf07a16770c0df6c"
+    },
+    {
+      "path": "registry/imported_oscillator_oscillator_smd_seikoepson_sg8002ca_4pin_7_0x5_0mm_handsoldering.synth.toml",
+      "sha256": "12945e1b594906771eeb30ce3a9aab67ca6b03b0a602802b2d47fc4fd34cd2fb"
+    },
+    {
+      "path": "registry/imported_package_dip_dip_24_w15_24mm.synth.toml",
+      "sha256": "cae63dbd43a125ce344b26bc65ced51a110aed4ed3105c25561902e604f9ac69"
+    },
+    {
+      "path": "registry/imported_package_dip_dip_32_w15_24mm.synth.toml",
+      "sha256": "4d53ca873e8c5e2562e9c629d71adf9c3eb0d7a29b59a2441b223b6b7465945b"
+    },
+    {
+      "path": "registry/imported_package_lcc_plcc_28_tht_socket.synth.toml",
+      "sha256": "ce6f9a9c53780256679cae7e2ef39f2442ac4e18654611cd346888b4bf50eb6e"
+    },
+    {
+      "path": "registry/imported_package_qfp_tqfp_144_20x20mm_p0_5mm.synth.toml",
+      "sha256": "30c56afd6504306b5ac4bc859abc2087d243c2cc26251fef9add7f62c8fc6063"
+    },
+    {
+      "path": "registry/imported_package_qfp_tqfp_64_14x14mm_p0_8mm.synth.toml",
+      "sha256": "e5f632c2b0392815fd829a08baa58394e54659274197de4da932818e1a2f024e"
+    },
+    {
+      "path": "registry/imported_package_so_sop_20_7_5x12_8mm_p1_27mm.synth.toml",
+      "sha256": "23bac74ed4e2e4cb35bc9214b918daaed7d912dc02b4a2fefcb750f302934d46"
+    },
+    {
+      "path": "registry/imported_package_so_sop_32_11_305x20_495mm_p1_27mm.synth.toml",
+      "sha256": "393301ccdc25d15cbcb5726a372f1657ae0ad67f086d96ecabcb0c72661e0066"
+    },
+    {
+      "path": "registry/imported_package_to_sot_smd_sot_223_3_tabpin2.synth.toml",
+      "sha256": "e05361f1f48b43721874995c74fa2c5827237e3c4a5cdeed1fd1d4b76e343486"
+    },
+    {
+      "path": "registry/imported_resistor_smd_r_0805_2012metric_pad1_20x1_40mm_handsolder.synth.toml",
+      "sha256": "622ea8ca1031699aabc97789ebe8b13fe71ad7297499842808feb926d90a6c62"
+    },
+    {
+      "path": "registry/imported_ultimateretro_isa16.synth.toml",
+      "sha256": "c5a5d94c5f74444bbc0b1f4a89d8eca574d20b03990d869ef32d2468469fd94e"
+    }
+  ],
+  "evidence_path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/evidence.json",
+  "fab_outputs": {
+    "reason": "the export is not release ready; a draft never gets fabrication files",
+    "written": false
+  },
+  "gates": [
+    {
+      "name": "design",
+      "status": "pass"
+    },
+    {
+      "evidence_ref": "parts_without_real_footprint",
+      "name": "footprints",
+      "status": "pass"
+    },
+    {
+      "evidence_ref": "state",
+      "name": "routing",
+      "reason": "independent validation rejected the routed board",
+      "status": "fail"
+    },
+    {
+      "evidence_ref": "validation.kicad_drc",
+      "name": "kicad_drc",
+      "reason": "not run: `kicad-cli pcb drc` could not be performed",
+      "status": "blocked"
+    },
+    {
+      "blocked_by": "routing",
+      "evidence_ref": "signal_integrity",
+      "name": "signal_integrity",
+      "reason": "not run: routing failed",
+      "status": "blocked"
+    },
+    {
+      "evidence_ref": "aesthetic_findings_path",
+      "name": "schematic_readability",
+      "reason": "51 warning(s)",
+      "status": "warn"
+    }
+  ],
+  "kicad_version": "10.0.5",
+  "outcome": {
+    "applied": [
+      {
+        "item": "kicad_project"
+      },
+      {
+        "item": "signal_integrity"
+      },
+      {
+        "item": "aesthetic_findings"
+      },
+      {
+        "item": "evidence"
+      }
+    ],
+    "failed": [
+      {
+        "item": {
+          "item": "routing"
+        },
+        "reason": "draft: the route is not fabrication-ready (state validation_failed)"
+      }
+    ],
+    "kind": "partial",
+    "unattempted": [],
+    "verified": true,
+    "written_paths": [
+      {
+        "path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicad_pro",
+        "sha256": "383c1fe8af658969329c74adf61c8643826483a1a198d56be201997ee0ad885a"
+      },
+      {
+        "path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicad_sch",
+        "sha256": "ea6fa1545997dd77f6c668c3b0eed2e1a40f722263241cf5cc3fa24184f6676c"
+      },
+      {
+        "path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicad_sym",
+        "sha256": "589f41c4d5988cc1388a865abc60f65be221e76d8a13704b435a2874bb114903"
+      },
+      {
+        "path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicad_pcb",
+        "sha256": "f680ad9a0ccaac500839924160e7251da77c2493b21435c1b40796414d67332f"
+      },
+      {
+        "path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/bom.csv",
+        "sha256": "1c8c2e298e65bffaa32af73d9d5ad19c998e8bcd1ff63a9537437fc23a15b140"
+      },
+      {
+        "path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/aesthetic_findings.json",
+        "sha256": "180d52ada3503c6edb090497d0cf9219cfd6dc0695f484d09af8b364f9714193"
+      },
+      {
+        "path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/evidence.json",
+        "sha256": "55493fa0eb5c2082edc030d3feaed17171f57ce6b5662ffce03383c664122ab9"
+      }
+    ]
+  },
+  "parts_without_real_footprint": [],
+  "pcb_path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicad_pcb",
+  "placement_sidecar": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt.generated-placement.layout.toml",
+  "project_path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicad_pro",
+  "registry_version": "0.0.1",
+  "release_ready": false,
+  "route_complete": false,
+  "routing": {
+    "artifacts": {
+      "baseline": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.synth.kicad_pcb",
+      "candidate": null,
+      "connectivity_report": null,
+      "delivered": null,
+      "drc_report": null,
+      "partial_candidate": null,
+      "quality_report": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.quality.json",
+      "router_report": null,
+      "ses": null,
+      "session_log": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicadroutingtools.log"
+    },
+    "capability": {
+      "available": true,
+      "detail": null,
+      "engine": "kicad-routing-tools",
+      "failure": null,
+      "runtime_version": "Python 3.14.10",
+      "version": "3235ba6"
+    },
+    "engine": "kicad-routing-tools",
+    "escape": [
+      {
+        "detail": "adjacent pins are 0.500 mm apart and the pads leave 0.200 mm between them; a fabrication-floor via needs 0.587 mm between centres, so the drill that would fit is 0.113 mm; even a minimum track needs 0.254 mm of gap",
+        "gap_mm": 0.2,
+        "layers": 4,
+        "limit": "track",
+        "max_drill_mm": 0.113,
+        "package": "Package_QFP:TQFP-144_20x20mm_P0.5mm",
+        "pads": 144,
+        "pitch_mm": 0.5,
+        "refdes": "U2",
+        "remediation": "use via-in-pad if the process allows, or choose a coarser-pitch part",
+        "suggested_layers": null,
+        "via_span_mm": 0.587
+      },
+      {
+        "detail": "adjacent pins are 0.800 mm apart and the pads leave 0.250 mm between them; a fabrication-floor via needs 0.587 mm between centres, so the drill that would fit is 0.413 mm; even a minimum track needs 0.254 mm of gap",
+        "gap_mm": 0.25,
+        "layers": 4,
+        "limit": "track",
+        "max_drill_mm": 0.413,
+        "package": "Package_QFP:TQFP-64_14x14mm_P0.8mm",
+        "pads": 64,
+        "pitch_mm": 0.8,
+        "refdes": "U22",
+        "remediation": "use via-in-pad if the process allows, or choose a coarser-pitch part",
+        "suggested_layers": null,
+        "via_span_mm": 0.587
+      }
+    ],
+    "failure": {
+      "detail": "tools/kicad_routing_tools_route.py exited 124: initial KiCadRoutingTools pass exceeded its 174s budget",
+      "engine": "kicad-routing-tools",
+      "exit_code": 124,
+      "reason": "crashed",
+      "remediation": "inspect the retained session log for the engine's own error; the baseline export is unchanged",
+      "stage": "route"
+    },
+    "provenance": {
+      "command": [],
+      "duration_ms": 0,
+      "engine": "kicad-routing-tools",
+      "engine_version": null,
+      "input_hash": "f680ad9a0ccaac500839924160e7251da77c2493b21435c1b40796414d67332f",
+      "output_hash": "",
+      "profile": "jlcpcb",
+      "runtime_version": null,
+      "settings": {},
+      "source_revision": null
+    },
+    "schema_version": "synth.routing.v1",
+    "state": "validation_failed",
+    "statistics": {
+      "baseline_copper_known": true,
+      "baseline_segments": 0,
+      "baseline_vias": 2,
+      "connected_nets": 0,
+      "engine_findings": {},
+      "open_net_names": [],
+      "open_nets": 0,
+      "pad_escape_rejections": 0,
+      "segments": 0,
+      "vias": 0,
+      "wire_length_mm": 0.0
+    },
+    "validation": null
+  },
+  "schematic_path": "/tmp/synth-702-final-krt/intel_486_mainboard_prompt-export/intel_486_mainboard_prompt.kicad_sch",
+  "schematic_sidecar": null,
+  "signal_integrity": [
+    {
+      "code": "W-SYNTH-DRC-025",
+      "components": [],
+      "message": "the `GND` pour on F.Cu has no fill, so its voltage clearance was not measured; refill the zones (KiCad `B`, or `kicad-cli pcb drc --refill-zones`) and rerun",
+      "nets": [
+        189
+      ],
+      "pos_mm": [
+        0.5,
+        0.5
+      ],
+      "suggested_override": null,
+      "witness": [
+        {
+          "x_nm": 500000,
+          "y_nm": 500000
+        }
+      ]
+    },
+    {
+      "code": "W-SYNTH-DRC-025",
+      "components": [],
+      "message": "the `GND` pour on In1.Cu has no fill, so its voltage clearance was not measured; refill the zones (KiCad `B`, or `kicad-cli pcb drc --refill-zones`) and rerun",
+      "nets": [
+        189
+      ],
+      "pos_mm": [
+        0.5,
+        0.5
+      ],
+      "suggested_override": null,
+      "witness": [
+        {
+          "x_nm": 500000,
+          "y_nm": 500000
+        }
+      ]
+    },
+    {
+      "code": "W-SYNTH-DRC-025",
+      "components": [],
+      "message": "the `GND` pour on In2.Cu has no fill, so its voltage clearance was not measured; refill the zones (KiCad `B`, or `kicad-cli pcb drc --refill-zones`) and rerun",
+      "nets": [
+        189
+      ],
+      "pos_mm": [
+        0.5,
+        0.5
+      ],
+      "suggested_override": null,
+      "witness": [
+        {
+          "x_nm": 500000,
+          "y_nm": 500000
+        }
+      ]
+    },
+    {
+      "code": "W-SYNTH-DRC-025",
+      "components": [],
+      "message": "the `GND` pour on B.Cu has no fill, so its voltage clearance was not measured; refill the zones (KiCad `B`, or `kicad-cli pcb drc --refill-zones`) and rerun",
+      "nets": [
+        189
+      ],
+      "pos_mm": [
+        0.5,
+        0.5
+      ],
+      "suggested_override": null,
+      "witness": [
+        {
+          "x_nm": 500000,
+          "y_nm": 500000
+        }
+      ]
+    }
+  ],
+  "signal_integrity_blocking": 0,
+  "signal_integrity_notes": [],
+  "status": "draft_incomplete",
+  "verdict": "INCOMPLETE",
+  "verdict_detail": {
+    "blocked_gates": [
+      "kicad_drc",
+      "signal_integrity"
+    ],
+    "failing_gates": [
+      "routing"
+    ],
+    "summary": "2 gate(s) could not be evaluated \u2014 kicad_drc: not run: `kicad-cli pcb drc` could not be performed; signal_integrity: not run: routing failed"
+  },
+  "warning": "DRAFT ONLY: the board is not fabrication-ready. Review the routing run record and manually complete the PCB before any fabrication use."
+}

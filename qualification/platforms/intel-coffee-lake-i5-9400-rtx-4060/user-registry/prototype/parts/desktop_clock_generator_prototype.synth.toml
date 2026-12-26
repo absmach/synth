@@ -1,0 +1,73 @@
+id = "desktop_clock_generator_prototype"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "Agent-authored 25 MHz input / CPU and PCIe reference clock generator block; timing outputs are board-level topology placeholders."
+kicad_footprint = "DesktopProto:ClockGen_Prototype"
+mpn = "PROTOTYPE"
+
+[footprint_dimensions]
+width_mm = 8
+height_mm = 5
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "REF25"
+number = "1"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "CPUCLKP"
+number = "2"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "CPUCLKN"
+number = "3"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PCIECLKP"
+number = "4"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PCIECLKN"
+number = "5"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PCHCLK"
+number = "6"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "VCC"
+number = "7"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "GND"
+number = "8"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "ENABLE"
+number = "9"
+electrical_type = "input"
+required = false

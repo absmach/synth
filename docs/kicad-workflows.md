@@ -48,6 +48,8 @@ Each footprint is matched to a registry part by LCSC number, then MPN, then foot
 
 A board made outside Synth keeps its own footprints, and KiCad's library does not carry them. The board embeds a full copy of each, so the import writes that copy as a real `.kicad_mod` under `<user registry>/footprints/`, where the export resolves it like any other footprint; a stock footprint still comes from KiCad's own library. The report lists every copy under `written_footprints`, two parts that share a footprint share one copy, and re-importing reuses it instead of adding a numbered one. The user registry is shared by every import, so the import writes outside `--out` and never rewrites a file another board wrote: a copy (or generated part) already there is reused only when it is byte-identical, and otherwise this board's goes under the next numbered name (`tex_socket_3_2`), which its generated part names. For the same reason, a part matched by footprint alone is not reused when its footprint copy holds other pads than this board's. Only a copy that could not be written raises `W-SYNTH-KICAD-106`, and the export then refuses that part rather than guessing its pads.
 
+For a generated Tier-2 part, import measures the footprint's physical envelope and records its centre offset from KiCad's footprint origin as `center_offset_x_mm` / `center_offset_y_mm`. The offset is zero for centred footprints. It matters for long slots and other asymmetric footprints whose KiCad origin sits at one end: placement works around the envelope centre, while export translates that centre back to the real footprint origin so pads stay inside the board.
+
 A class-scoped custom DRC rule is mapped onto the net class it names. If no net belongs to that class, the rule cannot fire and the report says so; a rule whose condition is anything other than `A.NetClass == 'NAME'`, or whose constraint is not clearance or track width, is reported rather than guessed.
 
 ### Copper: kept, dropped, and validated
@@ -366,6 +368,8 @@ synth export-kicad board.synth --out output/board --router free-routing
 
 Synth runs KRT in conservative production-review mode by default: it uses `--escalation board --strict-sizes`, keeps vias 0.1 mm away from same-net SMD pads and paste openings, and runs KRT's independent connectivity checker. Synth still writes the routed board when routing is incomplete, but returns exit status 1 and labels the result review-only. KRT's own report is written next to the board as `<name>.krt-stats.json`.
 
+During `synth route`, compact KRT progress lines are forwarded live to stderr: the currently routed net, batch completion counts, rescue totals, and engine warnings. The full stdout/stderr transcript remains in the session log and the final JSON run record, so a long route can be monitored without waiting for process exit or flooding the terminal with per-cell A* diagnostics.
+
 Before a route starts, Synth asks KRT's own `krt_capabilities.py --require` for the modules and flags its helper drives. A checkout that exists but is on the wrong branch, is missing a stage, or does not support a flag is reported as `router_unavailable` with the exact gaps named, rather than routing green against an engine that cannot do what the run record claims. This also means the checkout must be a complete KRT install (KRT 0.23.0 or newer), not just a directory containing `py_router/route.py`.
 
 The independent verdict is also written as a compact quality report at `<name>.quality.json`, beside the run record. Its `passed` field is true only when all pads of every net share one copper island, `kicad-cli pcb drc` ran with zero errors and zero unconnected items, topology matches the exported baseline, and no required check was unavailable. The counts alongside it come from the delivered board and KRT's checker, never from the engine's own summary.
@@ -397,6 +401,17 @@ This shortens the route stage only. The deterministic export, schematic auto-lay
 
 ```text
 synth route board.synth --router fastroute
+```
+
+When a design uses agent-authored Tier-2 parts, pass that registry explicitly
+through route and DRC; these commands do not require a host-wide
+`SYNTH_USER_REGISTRY_DIR`:
+
+```text
+synth route board.synth --registry registry/parts --user-registry research/tier2 \
+  --router fastroute --router-timeout 30
+synth drc board.synth --registry registry/parts --user-registry research/tier2 \
+  --router fastroute --router-timeout 30
 ```
 
 To point at a binary you built or installed yourself:

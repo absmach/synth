@@ -591,8 +591,9 @@ pub(crate) fn nearest_edge(point: Point, usable: Rect) -> BoardEdge {
 /// its index among them, in source order, and how many there are. Connectors
 /// alone on their edge are absent, so they keep their single-connector
 /// position. USB connectors place themselves and are not counted.
-fn edge_connector_slots(board: &Board) -> HashMap<ComponentId, (usize, usize)> {
+fn edge_connector_slots(board: &Board, usable: Rect) -> HashMap<ComponentId, (usize, usize)> {
     let mut by_edge: HashMap<u8, Vec<ComponentId>> = HashMap::new();
+    let implicit_dense_edges = implicit_dense_connector_edges(board, usable);
     for comp in &board.components {
         let refdes = comp.refdes.to_lowercase();
         let usb = refdes.starts_with('j')
@@ -613,12 +614,13 @@ fn edge_connector_slots(board: &Board) -> HashMap<ComponentId, (usize, usize)> {
         let edge = if jst {
             hinted_edge(comp).unwrap_or(BoardEdge::Left)
         } else if comp.kind.as_str() == "connector" {
-            match hinted_edge(comp) {
+            match hinted_edge(comp).or_else(|| implicit_dense_edges.get(&comp.id).copied()) {
                 Some(edge)
-                    if comp
-                        .placement_hint
-                        .as_ref()
-                        .is_some_and(|h| h.edge.is_some()) =>
+                    if implicit_dense_edges.contains_key(&comp.id)
+                        || comp
+                            .placement_hint
+                            .as_ref()
+                            .is_some_and(|h| h.edge.is_some()) =>
                 {
                     edge
                 }
@@ -645,6 +647,122 @@ fn edge_connector_slots(board: &Board) -> HashMap<ComponentId, (usize, usize)> {
     slots
 }
 
+/// Give unhinted high-pin-count connectors an edge that follows their long
+/// footprint axis. Alternating opposite edges keeps a pair of expansion rows
+/// from competing for one side; the same assignment feeds the slot allocator.
+fn implicit_dense_connector_edges(board: &Board, usable: Rect) -> HashMap<ComponentId, BoardEdge> {
+    const EDGE_GAP_MM: f64 = 8.0;
+    let edge_length = |edge: BoardEdge| match edge {
+        BoardEdge::Top | BoardEdge::Bottom => usable.width_nm(),
+        BoardEdge::Left | BoardEdge::Right => usable.height_nm(),
+    };
+    let edge_index = |edge: BoardEdge| match edge {
+        BoardEdge::Top => 0,
+        BoardEdge::Bottom => 1,
+        BoardEdge::Left => 2,
+        BoardEdge::Right => 3,
+    };
+    let mut loads = [0_i64; 4];
+    let mut edges = HashMap::new();
+    let mut ordered_components: Vec<_> = board
+        .components
+        .iter()
+        .filter(|component| {
+            component.kind == "connector"
+                && hinted_edge(component).is_none()
+                && component
+                    .part
+                    .as_ref()
+                    .is_some_and(|part| part.pins.len() >= 8)
+        })
+        .collect();
+    ordered_components.sort_by(|a, b| {
+        let span = |component: &synth_ir::Component| {
+            component
+                .part
+                .as_ref()
+                .and_then(|part| part.footprint_dimensions.as_ref())
+                .map_or(0, |dims| {
+                    synth_geometry::mm_to_nm(dims.width_mm.max(dims.height_mm))
+                })
+        };
+        span(b).cmp(&span(a))
+    });
+    // Explicit edge contracts are handled by the authored hint path. This
+    // allocator assigns only unhinted connectors, largest first, so their
+    // mechanical perimeter demand can be spread over all four sides.
+    for component in ordered_components {
+        if component.kind != "connector"
+            || component
+                .part
+                .as_ref()
+                .is_none_or(|part| part.pins.len() < 8)
+        {
+            continue;
+        }
+        let Some(dimensions) = component
+            .part
+            .as_ref()
+            .and_then(|part| part.footprint_dimensions.as_ref())
+        else {
+            continue;
+        };
+        // Every candidate turns the footprint so its long row follows the
+        // edge, so its perimeter demand is the same long dimension on all
+        // four sides.
+        let span_nm = synth_geometry::mm_to_nm(dimensions.width_mm.max(dimensions.height_mm));
+        let span_on = |_edge: BoardEdge| span_nm;
+        let gap_nm = synth_geometry::mm_to_nm(EDGE_GAP_MM);
+        let preferred = if dimensions.width_mm >= dimensions.height_mm {
+            [BoardEdge::Top, BoardEdge::Bottom]
+        } else {
+            [BoardEdge::Left, BoardEdge::Right]
+        };
+        let choose = |candidates: &[BoardEdge]| {
+            candidates
+                .iter()
+                .copied()
+                .filter(|edge| loads[edge_index(*edge)] + span_on(*edge) <= edge_length(*edge))
+                .min_by_key(|edge| {
+                    let index = edge_index(*edge);
+                    let total =
+                        loads[index] + span_on(*edge) + i64::from(loads[index] > 0) * gap_nm;
+                    total * 1_000_000 / edge_length(*edge).max(1)
+                })
+        };
+        let edge = choose(&preferred)
+            .or_else(|| {
+                choose(&[
+                    BoardEdge::Top,
+                    BoardEdge::Bottom,
+                    BoardEdge::Left,
+                    BoardEdge::Right,
+                ])
+            })
+            .unwrap_or_else(|| {
+                [
+                    BoardEdge::Top,
+                    BoardEdge::Bottom,
+                    BoardEdge::Left,
+                    BoardEdge::Right,
+                ]
+                .into_iter()
+                .min_by_key(|edge| {
+                    let index = edge_index(*edge);
+                    (loads[index] + span_on(*edge)) * 1_000_000 / edge_length(*edge).max(1)
+                })
+                .expect("four board edges")
+            });
+        let index = edge_index(edge);
+        if loads[index] > 0 {
+            loads[index] += synth_geometry::mm_to_nm(EDGE_GAP_MM);
+        }
+        loads[index] += span_on(edge);
+        edges.insert(component.id, edge);
+    }
+    edges
+}
+
 /// Compute target floorplan positions and rotations for connectors and macro ICs.
 #[allow(clippy::too_many_lines, clippy::implicit_hasher)]
 pub fn compute_floorplan_targets(
@@ -666,7 +784,8 @@ pub fn compute_floorplan_targets(
     // pushing one inward, and an edge connector ended up off the edge. With
     // more than one on an edge they are spread evenly along it, in source
     // order; a lone connector keeps the position it always had.
-    let slots = edge_connector_slots(board);
+    let slots = edge_connector_slots(board, usable);
+    let implicit_dense_edges = implicit_dense_connector_edges(board, usable);
     let mut usb_count = 0_i64;
     // JST connectors already placed on each edge: left, right, top, bottom.
     let mut jst_per_edge = [0_i64; 4];
@@ -770,6 +889,68 @@ pub fn compute_floorplan_targets(
                 },
             );
             jst_per_edge[edge_index] += 1;
+        } else if comp.kind.as_str() == "connector"
+            && let Some(edge) = implicit_dense_edges.get(&comp.id).copied()
+        {
+            // The connector's long row follows the board edge. Put dense
+            // unhinted connectors on their own edge before the greedy placer
+            // consumes that corridor, while preserving explicit source hints.
+            let along = |len: i64, lo: i64| lo + len / 2;
+            let rotation = match edge {
+                BoardEdge::Top | BoardEdge::Bottom => {
+                    if w_mm >= h_mm {
+                        Rotation::Zero
+                    } else {
+                        Rotation::Ninety
+                    }
+                }
+                BoardEdge::Left | BoardEdge::Right => {
+                    if h_mm >= w_mm {
+                        Rotation::Zero
+                    } else {
+                        Rotation::Ninety
+                    }
+                }
+            };
+            let (edge_half_w, edge_half_h) = if rotation.swaps_extents() {
+                (half_h, half_w)
+            } else {
+                (half_w, half_h)
+            };
+            let (x, y) = match edge {
+                BoardEdge::Top => (
+                    along(width_nm, min_x),
+                    min_y + edge_half_h + synth_geometry::mm_to_nm(1.0),
+                ),
+                BoardEdge::Bottom => (
+                    along(width_nm, min_x),
+                    max_y - edge_half_h - synth_geometry::mm_to_nm(1.0),
+                ),
+                BoardEdge::Left => (
+                    min_x + edge_half_w + synth_geometry::mm_to_nm(1.0),
+                    along(height_nm, min_y),
+                ),
+                BoardEdge::Right => (
+                    max_x - edge_half_w - synth_geometry::mm_to_nm(1.0),
+                    along(height_nm, min_y),
+                ),
+            };
+            let (x, y) = if let Some(&(index, count)) = slots.get(&comp.id) {
+                let slot = |len: i64, lo: i64| lo + len * (index as i64 + 1) / (count as i64 + 1);
+                match edge {
+                    BoardEdge::Left | BoardEdge::Right => (x, slot(height_nm, min_y)),
+                    BoardEdge::Top | BoardEdge::Bottom => (slot(width_nm, min_x), y),
+                }
+            } else {
+                (x, y)
+            };
+            targets.insert(
+                comp.id,
+                FloorplanTarget {
+                    point: Point::new(x, y),
+                    rotation,
+                },
+            );
         } else if comp.kind.as_str() == "connector" {
             // Honor an explicitly requested edge. The previous alternating
             // fallback ignored `edge: left/right`, so the order of components
@@ -1340,6 +1521,76 @@ mod tests {
             "J5 at {}",
             mm(at("J5").y_nm)
         );
+    }
+
+    #[test]
+    fn unhinted_dense_connectors_follow_their_long_axis_and_split_edges() {
+        let source = r#"board "fp" {
+            layers 2
+            component J1: connector "header_1x12"
+            component J2: connector "header_1x12"
+            component J3: connector "header_1x12"
+        }"#;
+        let parse = synth_parser::parse(source, "fp.synth".to_string());
+        let ast = parse.ast.as_ref().expect("parses");
+        let registry =
+            synth_registry::load_dir(&std::path::Path::new("../..").join("registry").join("parts"))
+                .expect("registry");
+        let mut board = synth_ir::lower(ast, &registry, "fp.synth")
+            .board
+            .expect("lowers");
+        for component in &mut board.components {
+            let dimensions = component
+                .part
+                .as_mut()
+                .and_then(|part| part.footprint_dimensions.as_mut())
+                .expect("header dimensions");
+            if component.refdes != "J3" {
+                dimensions.width_mm = 40.0;
+                dimensions.height_mm = 3.0;
+            }
+        }
+        let lookup: HashMap<ComponentId, (f64, f64)> = board
+            .components
+            .iter()
+            .map(|component| {
+                let dimensions = component
+                    .part
+                    .as_ref()
+                    .unwrap()
+                    .footprint_dimensions
+                    .as_ref()
+                    .unwrap();
+                (component.id, (dimensions.width_mm, dimensions.height_mm))
+            })
+            .collect();
+        let usable = Rect::new(
+            Point::new(0, 0),
+            Point::new(
+                synth_geometry::mm_to_nm(80.0),
+                synth_geometry::mm_to_nm(60.0),
+            ),
+        );
+        let targets = compute_floorplan_targets(&board, usable, &lookup);
+        let target = |refdes: &str| {
+            let component = board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+                .expect(refdes);
+            &targets[&component.id]
+        };
+        let mm = synth_geometry::nm_to_mm;
+        assert!((mm(target("J1").point.y_nm) - 2.5).abs() < 0.01);
+        assert!((mm(target("J2").point.y_nm) - 57.5).abs() < 0.01);
+        assert_eq!(target("J1").rotation, Rotation::Zero);
+        assert_eq!(target("J2").rotation, Rotation::Zero);
+        assert!(
+            (mm(target("J3").point.x_nm) - 2.77).abs() < 0.01,
+            "J3 target: {:?}",
+            target("J3")
+        );
+        assert_eq!(target("J3").rotation, Rotation::Zero);
     }
 
     /// A lone connector on an edge keeps the position it has with nothing else

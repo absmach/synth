@@ -216,8 +216,10 @@ Its own knobs (`--krt-escalation`, `--krt-fab-tier`, `--krt-via-cost`,
 `--krt-fast`, …) stay in `KiCadRoutingToolsOptions` and never leak into
 another engine's command line. Discovery asserts KRT's capability manifest
 (`krt_capabilities.py --require`) and that its compiled Rust core imports,
-so a checkout on the wrong branch reports `router_unavailable` with the
-exact gaps instead of routing against a partial engine.
+and runs its Python dependency preflight with the configured interpreter.
+Thus an incomplete checkout or environment (for example, missing Shapely)
+reports `router_unavailable` with the exact gap before an agent spends time
+on a route attempt.
 
 ### FreeRouting
 

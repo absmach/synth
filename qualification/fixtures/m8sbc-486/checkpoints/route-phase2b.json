@@ -1,0 +1,21 @@
+{
+  "escalations": 0,
+  "failed": 0,
+  "failed_single": [],
+  "finalize_excluded_nets": [
+    "GND"
+  ],
+  "main_loop_time_s": 0.84,
+  "min_clearance_used": 0.127,
+  "multipoint_deficit": 0,
+  "open_single": [],
+  "pad_pairs_open": {
+    "count": 0,
+    "nets": []
+  },
+  "regraded_nets": 1,
+  "routed": 1,
+  "scope": "merged",
+  "terminal_restores_broken": [],
+  "vias": 15
+}

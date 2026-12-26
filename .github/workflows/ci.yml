@@ -78,6 +78,14 @@ jobs:
       - name: Test qualification matrix selection and resource parsing
         run: python3 scripts/test_run_qualification_matrix.py
 
+      - name: Test independent MCP netlist comparison
+        run: python3 scripts/test_run_mcp_prompt_qualification.py
+
+      - name: Test motherboard role coverage
+        run: |
+          python3 scripts/test_check_m8sbc_subsystem_graph.py
+          python3 scripts/test_m8sbc_layout_requirements.py
+
       - name: Run linter
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
@@ -101,9 +109,9 @@ jobs:
   round-trip-gate:
     name: KiCad round-trip gate
     # Import, export unchanged and compare every checked-in qualification
-    # board. It runs the production import and export paths through the MCP
-    # tools and `kicad-cli pcb drc`, so it needs KiCad installed and takes
-    # minutes; it is a named step rather than part of the sharded test run.
+    # board, including the pinned external Intel processor-board fixture. It
+    # runs production MCP import/export and `kicad-cli pcb drc`, so it needs
+    # KiCad installed and takes minutes; it is separate from test shards.
     runs-on: ubuntu-24.04
 
     steps:
@@ -129,13 +137,47 @@ jobs:
       - name: Install kicad-cli and the stock symbol/footprint libraries
         run: .github/scripts/install-kicad.sh
 
+      - name: Build Synth for the Intel mainboard MCP qualification
+        run: cargo build --release -p synth-cli --locked -j 2
+
+      - name: Verify the pinned COM Express PCIe channel graph
+        run: python3 scripts/check_pcie_graph_fixture.py
+
+      - name: Run bounded Intel mainboard qualification (expected blocked draft)
+        run: >-
+          python3 scripts/run_m8sbc_mainboard_qualification.py
+          --synth target/release/synth
+          --out "$RUNNER_TEMP/m8sbc-mainboard-qualification"
+          --expected-unqualified
+          --router-timeout-secs 20
+          --export-response-timeout-secs 90
+
+      - name: Upload Intel mainboard qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: m8sbc-mainboard-qualification
+          path: ${{ runner.temp }}/m8sbc-mainboard-qualification/
+          if-no-files-found: warn
+
+      - name: Author and compile the external OCuLink profile through Synth MCP
+        run: >-
+          python3 scripts/run_pcie_profile_mcp_qualification.py
+          --synth target/release/synth
+          --out "$RUNNER_TEMP/pcie-channel-qualification"
+
+      - name: Upload OCuLink MCP route evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pcie-channel-mcp-qualification
+          path: ${{ runner.temp }}/pcie-channel-qualification/
+          if-no-files-found: warn
+
       - name: Import, export and compare every qualification board
         run: |
           cargo test -p synth-cli --locked --test kicad_roundtrip_gate \
             the_checked_in_qualification_boards_round_trip -- --nocapture
-        # A maintainer can point the same test at boards Synth did not write:
-        # SYNTH_EXTERNAL_BOARDS=/usr/share/kicad/demos cargo test ... \
-        #   external_boards_round_trip_when_configured -- --nocapture
 
   test:
     name: Test shard ${{ matrix.shard }}/3

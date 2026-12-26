@@ -13,12 +13,14 @@ import sys
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 from pathlib import Path
 
 ADAPTER = Path(__file__).parent / "kicad_routing_tools_route.py"
 
 STUB = """\\
-import json, sys
+import json, sys, time
 from pathlib import Path
 
 here = Path(__file__).parent
@@ -33,17 +35,31 @@ plan = json.loads((here / "summaries.json").read_text())
 step = plan[min(count, len(plan) - 1)]
 if not isinstance(step, dict) or "summary" not in step:
     step = {"summary": step}
+if step.get("sleep"):
+    time.sleep(step["sleep"])
 if step["summary"] is not None and "--json-out" in sys.argv:
     Path(sys.argv[sys.argv.index("--json-out") + 1]).write_text(json.dumps(step["summary"]))
 if step.get("board", True):
-    Path(sys.argv[2]).write_text("(kicad_pcb)")
+    source = Path(sys.argv[1]).read_text() if step.get("preserve_input") else "(kicad_pcb)"
+    Path(sys.argv[2]).write_text(source)
 sys.exit(step.get("exit", 0))
+"""
+
+CHECK_CONNECTED_STUB = """\\
+import sys
+from pathlib import Path
+Path(__file__).with_name("connectivity.log").write_text(" ".join(sys.argv[1:]))
 """
 
 
 def run_adapter(
     summaries, extra=(), calls_out=None, stats_out=None, rules=None, rules_out=None,
-    stderr_out=None,
+    stderr_out=None, checker_calls_out=None, output_exists_out=None,
+    board_text="(kicad_pcb)",
+    project_text=None,
+    with_diff=False,
+    diff_calls_out=None,
+    checkpoint_issues=None,
 ):
     """Run the adapter against the stub; return (exit code, via costs requested).
 
@@ -54,9 +70,24 @@ def run_adapter(
         repo = Path(tmp) / "krt"
         (repo / "py_router").mkdir(parents=True)
         (repo / "py_router" / "route.py").write_text(STUB)
+        if with_diff:
+            (repo / "py_router" / "route_diff.py").write_text(
+                "import sys\nfrom pathlib import Path\n"
+                "with Path(__file__).with_name('diff-calls.log').open('a') as f: f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+                "Path(sys.argv[2]).write_text(Path(sys.argv[1]).read_text() + '\\n(diff-pairs)')\n"
+            )
+        if checker_calls_out is not None:
+            (repo / "py_router" / "check_connected.py").write_text(CHECK_CONNECTED_STUB)
+        if checkpoint_issues is not None:
+            (repo / "py_router" / "check_connected.py").write_text(
+                "def run_connectivity_check(board, *, net_patterns):\n"
+                f"    return {checkpoint_issues!r}\n"
+            )
         (repo / "py_router" / "summaries.json").write_text(json.dumps(summaries))
         board = Path(tmp) / "in.kicad_pcb"
-        board.write_text("(kicad_pcb)")
+        board.write_text(board_text)
+        if project_text is not None:
+            board.with_suffix(".kicad_pro").write_text(project_text)
         if rules is not None:
             board.with_suffix(".kicad_dru").write_text(rules)
         done = subprocess.run(
@@ -75,9 +106,13 @@ def run_adapter(
             text=True,
             check=False,
         )
-        calls = (repo / "py_router" / "calls.log").read_text().splitlines()
+        calls_file = repo / "py_router" / "calls.log"
+        calls = calls_file.read_text().splitlines() if calls_file.exists() else []
         if calls_out is not None:
             calls_out.extend(calls)
+        if diff_calls_out is not None:
+            diff_log = repo / "py_router" / "diff-calls.log"
+            diff_calls_out.extend(diff_log.read_text().splitlines() if diff_log.exists() else [])
         if rules_out is not None:
             rules_out.extend((repo / "py_router" / "rules.log").read_text().splitlines())
             output_rules = Path(tmp) / "out.kicad_dru"
@@ -85,8 +120,14 @@ def run_adapter(
         if stats_out is not None:
             stats = Path(tmp) / "out.krt-stats.json"
             stats_out.append(json.loads(stats.read_text()) if stats.exists() else None)
+        if output_exists_out is not None:
+            output_exists_out.append((Path(tmp) / "out.kicad_pcb").is_file())
         if stderr_out is not None:
             stderr_out.append(done.stderr)
+        if checker_calls_out is not None:
+            checker_calls_out.append(
+                (repo / "py_router" / "connectivity.log").read_text()
+            )
         costs = [
             line.split("--via-cost ")[1].split()[0] if "--via-cost" in line else "default"
             for line in calls
@@ -151,25 +192,39 @@ class PerimeterTest(unittest.TestCase):
         self.assertEqual(calls, [], "the stubs must not touch a board that routed")
         self.assertEqual(routed, "in.kicad_pcb")
 
-    def test_a_board_that_fails_plainly_is_routed_again_with_the_stubs(self):
+    def test_perimeter_retry_precedes_expensive_full_board_fallback(self):
         route_calls = []
         code, routed, calls = run_perimeter(
-            summaries=[FAILED, FAILED, FAILED, {"summary": CLEAN}],
+            summaries=[FAILED, FAILED, {"summary": CLEAN}],
             route_calls_out=route_calls,
         )
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(len(route_calls), 4)
-        self.assertIn("--nets *", route_calls[-1])
+        self.assertEqual(len(route_calls), 3)
+        self.assertIn("in.perimeter0.kicad_pcb", route_calls[-1])
+        self.assertNotIn("default-retry", " ".join(route_calls))
         self.assertIn("--component U2", calls[0])
         self.assertEqual(Path(calls[0].split()[0]).name, "in.kicad_pcb")
         self.assertEqual(routed, "in.perimeter0.kicad_pcb")
 
     def test_the_stage_leaves_the_projects_clearances_alone(self):
         _, _, calls = run_perimeter(
-            summaries=[FAILED, FAILED, FAILED, {"summary": CLEAN}]
+            summaries=[FAILED, FAILED, {"summary": CLEAN}]
         )
         self.assertIn("--no-fix-drc-settings", calls[0])
+
+    def test_initial_route_timeout_still_gets_a_bounded_perimeter_attempt(self):
+        route_calls = []
+        code, routed, calls = run_perimeter(
+            summaries=[{"summary": FAILED["summary"], "sleep": 20}, CLEAN],
+            extra=("--wall-clock-budget-seconds", "50"),
+            route_calls_out=route_calls,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(route_calls), 2)
+        self.assertIn("in.perimeter0.kicad_pcb", route_calls[-1])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(routed, "in.perimeter0.kicad_pcb")
 
     def test_a_perimeter_fanout_that_fails_leaves_the_failed_route_as_it_was(self):
         code, routed, calls = run_perimeter(
@@ -188,6 +243,234 @@ class PerimeterTest(unittest.TestCase):
         )
         self.assertNotEqual(code, 0)
         self.assertEqual(calls, [])
+
+
+class DifferentialPairStageTest(unittest.TestCase):
+    def test_ordered_priority_stages_preserve_wide_escape_before_narrow_nets(self):
+        board = """(kicad_pcb
+(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))
+(net 1 "/ACDRV1") (net 2 "Net-(U15-BTST1)")
+(net 3 "HDMI_CLKP") (net 4 "HDMI_CLKN")
+)"""
+        route_calls, diff_calls = [], []
+        project = json.dumps({"board": {"design_settings": {"rules": {
+            "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1}},
+            "net_settings": {"classes": [{"microvia_diameter": 0.3,
+                                            "microvia_drill": 0.1}]}}})
+        code, _ = run_adapter(
+            [
+                {"summary": CLEAN, "preserve_input": True, "exit": 3},
+                {"summary": CLEAN, "preserve_input": True, "exit": 3},
+                CLEAN,
+            ],
+            board_text=board, project_text=project,
+            calls_out=route_calls, with_diff=True, diff_calls_out=diff_calls,
+            extra=(
+                "--fab-tier", "advanced",
+                "--priority-stage", "0.2/0.2/0.35/0.15=/ACDRV1",
+                "--priority-stage", "0.0762/0.09/0.25/0.15=Net-(U15-BTST1)",
+            ),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(route_calls), 3)
+        self.assertIn("--nets /ACDRV1", route_calls[0])
+        self.assertIn("--track-width 0.2 --clearance 0.2", route_calls[0])
+        self.assertIn("--via-size 0.35 --via-drill 0.15", route_calls[0])
+        self.assertIn("--nets Net-(U15-BTST1)", route_calls[1])
+        self.assertIn("--track-width 0.0762 --clearance 0.09", route_calls[1])
+        self.assertIn("--via-size 0.25 --via-drill 0.15", route_calls[1])
+        self.assertIn("priority-stage-1.priority.kicad_pcb", route_calls[1])
+        self.assertIn("priority-stage-2.priority.kicad_pcb", diff_calls[0])
+        self.assertIn("!/ACDRV1", route_calls[2])
+        self.assertIn("!Net-(U15-BTST1)", route_calls[2])
+
+    def test_advanced_microvia_floor_is_consistent_across_global_and_class_rules(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "board.kicad_pcb"
+            board.write_text("(kicad_pcb)")
+            project = {
+                "board": {"design_settings": {"rules": {
+                    "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1,
+                    "min_via_diameter": 0.3,
+                }}},
+                "net_settings": {"classes": [
+                    {"microvia_diameter": 0.3, "microvia_drill": 0.1},
+                    {"microvia_diameter": 0.3, "microvia_drill": 0.1},
+                ]},
+            }
+            board.with_suffix(".kicad_pro").write_text(json.dumps(project))
+            adapter._align_priority_via_floors(board, 0.25, 0.15)
+            aligned = json.loads(board.with_suffix(".kicad_pro").read_text())
+            rules = aligned["board"]["design_settings"]["rules"]
+            self.assertEqual(rules["min_microvia_diameter"], 0.25)
+            self.assertEqual(rules["min_microvia_drill"], 0.15)
+            self.assertEqual(rules["min_via_diameter"], 0.3)
+            self.assertEqual(
+                [(c["microvia_diameter"], c["microvia_drill"])
+                 for c in aligned["net_settings"]["classes"]],
+                [(0.25, 0.15), (0.25, 0.15)],
+            )
+
+    def test_diff_pair_filter_does_not_filter_the_final_board_router(self):
+        board = """(kicad_pcb
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+(net 1 "USB_A_DP") (net 2 "USB_A_DN")
+(net 3 "USB_B_DP") (net 4 "USB_B_DN")
+)"""
+        route_calls, diff_calls = [], []
+        code, _ = run_adapter(
+            [CLEAN], board_text=board, calls_out=route_calls,
+            with_diff=True, diff_calls_out=diff_calls,
+            extra=("--diff-net-pattern", "USB_B_DP"),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(diff_calls), 1)
+        self.assertIn("--nets USB_B_DP", diff_calls[0])
+        self.assertIn("--nets *", route_calls[0])
+
+    def test_coupled_pairs_run_before_the_single_ended_router_on_all_copper_layers(self):
+        board = """(kicad_pcb
+(layers
+ (0 "F.Cu" signal)
+ (4 "In1.Cu" signal)
+ (2 "B.Cu" signal)
+ )
+(net 1 "PCIE_TX_P")
+(net 2 "PCIE_TX_N")
+)"""
+        route_calls = []
+        diff_calls = []
+        rules_out = []
+        code, _ = run_adapter(
+            [CLEAN],
+            calls_out=route_calls,
+            board_text=board,
+            with_diff=True,
+            diff_calls_out=diff_calls,
+            rules_out=rules_out,
+            extra=("--diff-track-width", "0.0762", "--diff-clearance", "0.09",
+                   "--allow-via-in-pad", "--escape-via-size", "0.25",
+                   "--escape-via-drill", "0.15"),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(route_calls), 1)
+        route_call = route_calls[0]
+        self.assertIn(".diff-pairs.kicad_pcb", route_call)
+        self.assertEqual(len(diff_calls), 1)
+        self.assertIn("--keep-input-copper", diff_calls[0])
+        self.assertIn("--layers F.Cu In1.Cu B.Cu", diff_calls[0])
+        self.assertIn("--track-width 0.0762", diff_calls[0])
+        self.assertIn("--clearance 0.09", diff_calls[0])
+        self.assertIn("--net-clearances", diff_calls[0])
+        self.assertIn("--via-size 0.25 --via-drill 0.15", diff_calls[0])
+        self.assertIn("--same-net-pad-clearance -1", diff_calls[0])
+        self.assertIn("Synth diff breakout PCIE_TX_P PCIE_TX_N", rules_out[-1])
+
+    def test_measured_priority_net_is_routed_narrow_before_pairs_and_protected(self):
+        board = """(kicad_pcb
+(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))
+(net 1 "HDMI_CLKP") (net 2 "HDMI_CLKN") (net 3 "Net-(U10-XOUT)")
+)"""
+        route_calls, diff_calls = [], []
+        code, _ = run_adapter(
+            [{"summary": CLEAN, "preserve_input": True, "exit": 3}, CLEAN],
+            board_text=board, calls_out=route_calls,
+            project_text=json.dumps({"board": {"design_settings": {"rules": {
+                "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1}},
+                "net_settings": {"classes": [{"microvia_diameter": 0.3,
+                                                "microvia_drill": 0.1}]}}}),
+            with_diff=True, diff_calls_out=diff_calls,
+            extra=("--priority-net-pattern", "Net-(U10-XOUT)",
+                   "--priority-track-width", "0.0762",
+                   "--priority-clearance", "0.09", "--grid-step", "0.04"),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(route_calls), 2)
+        self.assertIn("--nets Net-(U10-XOUT)", route_calls[0])
+        self.assertIn("--track-width 0.0762 --clearance 0.09", route_calls[0])
+        self.assertIn("--via-size 0.25 --via-drill 0.15", route_calls[0])
+        self.assertIn("--grid-step 0.04", route_calls[0])
+        self.assertIn("--write-fill", route_calls[0])
+        self.assertIn("out.priority-stage-1.priority.kicad_pcb", diff_calls[0])
+        self.assertIn("out.diff-pairs.kicad_pcb", route_calls[1])
+        self.assertIn("!Net-(U10-XOUT)", route_calls[1])
+
+    def test_pair_clearance_rule_resolves_only_selected_pn_pairs(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "in.kicad_pcb"
+            board.write_text("""(kicad_pcb
+(net 1 "USB2B_DP") (net 2 "USB2B_DN")
+(net 3 "USB2A_DP") (net 4 "USB2A_DN")
+)""")
+            pairs = adapter._differential_pair_members(board, ["USB2B_DP"])
+            self.assertEqual(pairs, [("USB2B_DP", "USB2B_DN")])
+            rules = adapter._install_pair_clearance_rules(board, ["USB2B_DP"], 0.09)
+            self.assertIn("USB2B_DP", rules.read_text())
+            self.assertIn("USB2B_DN", rules.read_text())
+            self.assertNotIn("USB2A_DP", rules.read_text())
+
+    def test_qfn_stub_escape_runs_only_the_requested_signal_nets(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "krt"
+            (repo / "py_router").mkdir(parents=True)
+            (repo / "py_router" / "qfn_fanout.py").touch()
+            board = root / "in.kicad_pcb"
+            board.write_text("(kicad_pcb)")
+            seen = []
+
+            def qfn_stub(command, **_kwargs):
+                seen.append(command)
+                output = Path(command[command.index("--output") + 1])
+                output.write_text(
+                    '(kicad_pcb (segment (net "USB_DP") (uuid a)) '
+                    '(segment (net "USB_DN") (uuid b)))'
+                )
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout='JSON_SUMMARY: {"requested": 2, "escaped": 2, '
+                           '"failed": 0, "unescaped_nets": []}\n',
+                )
+
+            with mock.patch.object(adapter.subprocess, "run", qfn_stub):
+                result = adapter._fanout(
+                    sys.executable, repo, board,
+                    ["U14:qfn_stub:F.Cu:USB_DP,USB_DN"], "underpad", 0.09,
+                    0.25, 0.15, "advanced", True, "fab", None, True,
+                    {"U14"}, 0.0762,
+                )
+            self.assertEqual(result.name, "in.fanned0.kicad_pcb")
+            self.assertEqual(
+                seen[0][seen[0].index("--nets"):seen[0].index("--nets") + 3],
+                ["--nets", "USB_DP", "USB_DN"],
+            )
+            self.assertEqual(
+                seen[0][seen[0].index("--escape-method"):seen[0].index("--escape-method") + 2],
+                ["--escape-method", "stub"],
+            )
+
+    def test_differential_pair_batches_checkpoint_each_pair_independently(self):
+        board = """(kicad_pcb
+(layers
+ (0 "F.Cu" signal)
+ (2 "B.Cu" signal)
+)
+(net 1 "USB_A_DP") (net 2 "USB_A_DN")
+(net 3 "USB_B_DP") (net 4 "USB_B_DN")
+(net 5 "PCIE_TX_P") (net 6 "PCIE_TX_N")
+)"""
+        diff_calls = []
+        code, _ = run_adapter(
+            [CLEAN], board_text=board, with_diff=True, diff_calls_out=diff_calls,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(diff_calls), 3)
+        for call in diff_calls:
+            nets = call.split("--nets ", 1)[1].split(" --layers", 1)[0]
+            self.assertEqual(len(nets.split()), 1)
 
 
 # The defect this class reproduces: a package mistaken for a grid array (a
@@ -489,6 +772,33 @@ class DesignRulesTest(unittest.TestCase):
 
     RULES = '(version 1)(rule "voltage GND to PG")'
 
+    def test_a_fanout_checkpoint_keeps_the_project_when_helper_writes_only_pcb(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.kicad_pcb"
+            staged = Path(tmp) / "fanned.kicad_pcb"
+            source.write_text("(kicad_pcb)")
+            source.with_suffix(".kicad_dru").write_text(self.RULES)
+            source.with_suffix(".kicad_pro").write_text('{"net_settings": {}}')
+            staged.write_text("(kicad_pcb (segment))")
+            adapter._carry_rules(source, staged)
+            self.assertEqual(staged.with_suffix(".kicad_dru").read_text(), self.RULES)
+            self.assertEqual(
+                staged.with_suffix(".kicad_pro").read_text(), '{"net_settings": {}}'
+            )
+
+    def test_engine_written_project_is_not_overwritten_by_the_source_project(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.kicad_pcb"
+            staged = Path(tmp) / "routed.kicad_pcb"
+            source.with_suffix(".kicad_pro").write_text('{"source": true}')
+            staged.with_suffix(".kicad_pro").write_text('{"engine": true}')
+            adapter._carry_rules(source, staged)
+            self.assertEqual(
+                staged.with_suffix(".kicad_pro").read_text(), '{"engine": true}'
+            )
+
     def test_every_board_the_engine_reads_has_the_design_rules_beside_it(self):
         seen = []
         code, _ = run_adapter(
@@ -687,9 +997,8 @@ class RetryTest(unittest.TestCase):
             stats_out=stats,
         )
         self.assertNotEqual(code, 0)
-        self.assertEqual(costs, ["1000"])
-        self.assertEqual(stats[0]["retry_result"], "no_budget_for_full_board_retry")
-        self.assertEqual(stats[0]["targeted_retry_result"], "no_budget")
+        self.assertEqual(costs, [])
+        self.assertEqual(stats, [None])
 
 
 FANOUT_STUB = """\
@@ -932,6 +1241,34 @@ class EscapeVerdictTest(unittest.TestCase):
     def test_a_crash_fails(self):
         with self.assertRaises(RuntimeError):
             run_fanout(["U1"], required=[], plan={"exit": 1})
+
+    def test_connector_escape_counts_pads_but_verifies_unique_nets(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            before = Path(tmp) / "before.kicad_pcb"
+            after = Path(tmp) / "after.kicad_pcb"
+            before.write_text("(kicad_pcb)")
+            after.write_text(
+                '(kicad_pcb (segment (net "GND") (uuid a)) '
+                '(segment (net "UART_RX") (uuid b)))'
+            )
+            adapter._verify_escape(
+                "J1", "connector", {"requested": 200, "escaped": 200, "failed": 0},
+                before, after, {"GND", "UART_RX"},
+            )
+
+    def test_connector_escape_fails_if_a_unique_net_gains_no_copper(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            before = Path(tmp) / "before.kicad_pcb"
+            after = Path(tmp) / "after.kicad_pcb"
+            before.write_text("(kicad_pcb)")
+            after.write_text('(kicad_pcb (segment (net "GND") (uuid a)))')
+            with self.assertRaisesRegex(RuntimeError, "UART_RX"):
+                adapter._verify_escape(
+                    "J1", "connector", {"requested": 200, "escaped": 200, "failed": 0},
+                    before, after, {"GND", "UART_RX"},
+                )
 
 
 class KnownGapTest(unittest.TestCase):
@@ -1190,6 +1527,24 @@ class StagedAdapterTest(unittest.TestCase):
         self.assertIn("--same-net-pad-clearance 0.1", logs["route"][0])
         self.assertNotIn("--same-net-pad-clearance -1", logs["route"][0])
 
+    def test_a_selective_laser_escape_routes_only_the_named_connector_nets(self):
+        import re
+
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_connector_fanout import under_pad_board
+
+        board, _ = under_pad_board()
+        code, stderr, logs, routed = run_staged(
+            ["J1:underpad:In2.Cu,In3.Cu:S1,S2"],
+            extra=("--escape-required", "J1", "--escape-clearance", "0.1",
+                   "--escape-via-size", "0.25", "--escape-via-drill", "0.1",
+                   "--allow-via-in-pad"),
+            missing=("bga_fanout", "route_planes"), board_text=board,
+        )
+        self.assertEqual((code, routed), (0, True), stderr)
+        escaped_nets = re.findall(r'\(via blind .*?\(net (\d+)\)', logs["output"])
+        self.assertEqual(escaped_nets, ["1", "2"])
+
     def test_a_mechanical_under_pad_escape_still_goes_to_the_engine(self):
         # 0.3 mm is a drilled via: the engine's under-pad fanout, as before.
         code, stderr, logs, routed = run_staged(["U1"], extra=self.FLOORS)
@@ -1343,6 +1698,122 @@ class FastModeTest(unittest.TestCase):
         self.assertEqual(costs, ["1000", "default"])
         self.assertNotIn("--quick", calls[0])
         self.assertIn("--nets N1", calls[1])
+
+    def test_selected_net_patterns_are_forwarded_as_a_bounded_route_batch(self):
+        calls, checker_calls = [], []
+        code, _ = run_adapter(
+            [CLEAN], extra=("--net-pattern", "/CPU/*", "--net-pattern", "+5V",
+                            "--rip-existing-net-pattern=/FPGA/TCK",
+                            "--rip-existing-net-pattern=/FPGA/PS2_DATA"),
+            calls_out=calls, checker_calls_out=checker_calls,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--nets /CPU/* +5V", calls[0])
+        self.assertIn("--rip-existing-nets /FPGA/TCK /FPGA/PS2_DATA", calls[0])
+        self.assertNotIn("--nets *", calls[0])
+        self.assertEqual(len(checker_calls), 1)
+        self.assertTrue(
+            checker_calls[0].endswith("out.kicad_pcb --quiet --nets /CPU/* +5V"),
+            checker_calls[0],
+        )
+
+    def test_checkpoint_batches_save_each_completed_board_and_manifest(self):
+        calls, manifests = [], []
+        code, _ = run_adapter(
+            [CLEAN, CLEAN],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "*"),
+            calls_out=calls,
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--nets N1", calls[0])
+        self.assertIn("--nets N2", calls[1])
+        self.assertIn("out.kicad_pcb", calls[1], "the next batch starts from saved copper")
+        self.assertTrue(manifests[0]["checkpointed"])
+        self.assertTrue(manifests[0]["complete"])
+        self.assertTrue(manifests[0]["selected_nets_complete"])
+        self.assertEqual(manifests[0]["completed_batches"], 2)
+        self.assertEqual(manifests[0]["saved_batches"], 2)
+        self.assertEqual(manifests[0]["completed_nets"], ["N1", "N2"])
+        self.assertEqual(manifests[0]["remaining_nets"], [])
+
+    def test_checkpoint_completing_one_net_does_not_complete_the_board(self):
+        manifests = []
+        code, _ = run_adapter(
+            [CLEAN],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "N1"),
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertEqual(code, 0)
+        self.assertFalse(manifests[0]["complete"])
+        self.assertTrue(manifests[0]["selected_nets_complete"])
+        self.assertEqual(manifests[0]["completed_nets"], ["N1"])
+        self.assertEqual(manifests[0]["remaining_nets"], [])
+
+    def test_checkpoint_reports_a_reopened_net_outside_the_selection(self):
+        manifests = []
+        code, _ = run_adapter(
+            [{"summary": {"successful": 1, "failed": 1, "failed_single": ["N2"],
+                          "regrade": {"broken_by_run": ["N2"]}}, "exit": 1}],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "N1",
+                   "--rip-existing-net-pattern=N2"),
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertNotEqual(code, 0)
+        self.assertFalse(manifests[0]["complete"])
+        self.assertEqual(manifests[0]["reported_reopened_nets"], ["N2"])
+
+    def test_checkpoint_mode_keeps_last_board_when_a_batch_fails(self):
+        calls, manifests = [], []
+        code, _ = run_adapter(
+            [CLEAN, {"summary": FAILED["summary"], "exit": 1}],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "*"),
+            calls_out=calls,
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(manifests[0]["checkpointed"])
+        self.assertFalse(manifests[0]["complete"])
+        self.assertEqual(manifests[0]["completed_batches"], 1)
+        self.assertEqual(manifests[0]["saved_batches"], 2)
+        self.assertEqual(manifests[0]["completed_nets"], ["N1"])
+        self.assertEqual(manifests[0]["remaining_nets"], ["N2"])
+
+    def test_checkpoint_mode_keeps_the_resumed_input_if_first_batch_times_out(self):
+        output_exists, manifests = [], []
+        code, _ = run_adapter(
+            [{"summary": None, "board": False}],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "*"),
+            output_exists_out=output_exists,
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1"))',
+        )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(output_exists, [True])
+        self.assertEqual(manifests[0]["completed_nets"], [])
+        self.assertEqual(manifests[0]["remaining_nets"], ["N1"])
+
+    def test_partial_checkpoint_reports_only_nets_open_on_saved_copper(self):
+        manifests = []
+        code, _ = run_adapter(
+            [{"summary": CLEAN, "exit": 1, "preserve_input": True}],
+            extra=("--checkpoint-batch-size", "2"),
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+            checkpoint_issues=[{"net_name": "N2"}],
+        )
+        self.assertNotEqual(code, 0)
+        self.assertFalse(manifests[0]["complete"])
+        self.assertTrue(manifests[0]["checked_checkpoint_nets"])
+        self.assertEqual(manifests[0]["completed_nets"], ["N1"])
+        self.assertEqual(manifests[0]["remaining_nets"], ["N2"])
 
 
 if __name__ == "__main__":
