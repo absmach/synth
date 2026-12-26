@@ -1,0 +1,19 @@
+id = "microatx_mounting_hole_4mm"
+kind = "mounting_hole"
+version = 1
+lifecycle = "active"
+description = "MicroATX chassis mounting hole, 4 mm NPTH"
+kicad_symbol = "Mechanical:MountingHole"
+kicad_footprint = "MountingHole:MountingHole_4mm"
+
+[footprint_dimensions]
+width_mm = 4.0
+height_mm = 4.0
+courtyard_margin_mm = 1.0
+mount = "unspecified"
+
+[provenance]
+source = "authored"
+generator = "KiCad MountingHole_4mm"
+license = "CC-BY-SA-4.0"
+reviewed_by = ""

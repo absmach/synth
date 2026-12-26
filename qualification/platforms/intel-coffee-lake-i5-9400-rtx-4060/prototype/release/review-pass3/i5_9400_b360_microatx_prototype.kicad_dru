@@ -1,0 +1,2286 @@
+(version 1)
+(rule "manufacturer copper to board edge"
+  (constraint edge_clearance (min 0.2mm)))
+(rule "manufacturer copper to NPTH hole"
+  (constraint edge_clearance (min 0.15mm))
+  (condition "A.Pad_Type == 'NPTH, mechanical'"))
+(rule "manufacturer copper to hole"
+  (constraint hole_clearance (min 0.15mm)))
+(rule "filled and capped via in pad via-in-pad U1 pad 1 0"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 1 0')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 2 1"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 2 1')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 3 2"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 3 2')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 4 3"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 4 3')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 5 4"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 5 4')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 6 5"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 6 5')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 7 6"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 7 6')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 8 7"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 8 7')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 9 8"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 9 8')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 10 9"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 10 9')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 11 10"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 11 10')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 12 11"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 12 11')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 13 12"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 13 12')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 14 13"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 14 13')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 15 14"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 15 14')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 16 15"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 16 15')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 17 16"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 17 16')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 18 17"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 18 17')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 19 18"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 19 18')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 20 19"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 20 19')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 21 20"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 21 20')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 22 21"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 22 21')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 23 22"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 23 22')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 24 23"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 24 23')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 25 24"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 25 24')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 26 25"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 26 25')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 27 26"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 27 26')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 28 27"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 28 27')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 29 28"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 29 28')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 30 29"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 30 29')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 31 30"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 31 30')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 32 31"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 32 31')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 33 32"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 33 32')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 34 33"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 34 33')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 35 34"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 35 34')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 36 35"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 36 35')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 37 36"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 37 36')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 38 37"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 38 37')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 39 38"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 39 38')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 40 39"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 40 39')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 41 40"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 41 40')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 42 41"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 42 41')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 43 42"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 43 42')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 44 43"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 44 43')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 45 44"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 45 44')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 46 45"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 46 45')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 47 46"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 47 46')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 48 47"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 48 47')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 49 48"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 49 48')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 50 49"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 50 49')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 51 50"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 51 50')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 52 51"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 52 51')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 53 52"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 53 52')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 54 53"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 54 53')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 55 54"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 55 54')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 56 55"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 56 55')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 57 56"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 57 56')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 58 57"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 58 57')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 59 58"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 59 58')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 60 59"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 60 59')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 61 60"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 61 60')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 62 61"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 62 61')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 63 62"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 63 62')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 64 63"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 64 63')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 65 64"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 65 64')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 66 65"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 66 65')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 67 66"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 67 66')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 68 67"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 68 67')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 69 68"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 69 68')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 70 69"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 70 69')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 71 70"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 71 70')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 72 71"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 72 71')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 73 72"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 73 72')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 74 73"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 74 73')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 75 74"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 75 74')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 76 75"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 76 75')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 77 76"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 77 76')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 78 77"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 78 77')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 79 78"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 79 78')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 80 79"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 80 79')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 81 80"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 81 80')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 82 81"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 82 81')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 83 82"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 83 82')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 84 83"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 84 83')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 85 84"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 85 84')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 86 85"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 86 85')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 87 86"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 87 86')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 88 87"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 88 87')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 89 88"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 89 88')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 90 89"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 90 89')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 91 90"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 91 90')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 92 91"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 92 91')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 93 92"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 93 92')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 94 93"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 94 93')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 95 94"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 95 94')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 96 95"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 96 95')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 97 96"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 97 96')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 98 97"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 98 97')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 99 98"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 99 98')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 100 99"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 100 99')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 101 100"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 101 100')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 102 101"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 102 101')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 103 102"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 103 102')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 104 103"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 104 103')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 105 104"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 105 104')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 106 105"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 106 105')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 107 106"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 107 106')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 108 107"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 108 107')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 109 108"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 109 108')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 110 109"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 110 109')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 111 110"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 111 110')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 112 111"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 112 111')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 113 112"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 113 112')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 114 113"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 114 113')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 115 114"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 115 114')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 116 115"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 116 115')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 117 116"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 117 116')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 118 117"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 118 117')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 119 118"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 119 118')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 120 119"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 120 119')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 121 120"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 121 120')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 122 121"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 122 121')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 123 122"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 123 122')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 124 123"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 124 123')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 125 124"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 125 124')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 126 125"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 126 125')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 127 126"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 127 126')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 128 127"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 128 127')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 129 128"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 129 128')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 130 129"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 130 129')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 131 130"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 131 130')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 132 131"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 132 131')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 133 132"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 133 132')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 134 133"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 134 133')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 135 134"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 135 134')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 136 135"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 136 135')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 137 136"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 137 136')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 138 137"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 138 137')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 139 138"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 139 138')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 140 139"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 140 139')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 141 140"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 141 140')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 142 141"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 142 141')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 143 142"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 143 142')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 144 143"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 144 143')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 145 144"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 145 144')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 146 145"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 146 145')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 147 146"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 147 146')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 148 147"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 148 147')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 149 148"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 149 148')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 150 149"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 150 149')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 151 150"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 151 150')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 152 151"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 152 151')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 153 152"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 153 152')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 154 153"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 154 153')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 155 154"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 155 154')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 156 155"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 156 155')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 157 156"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 157 156')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 158 157"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 158 157')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 159 158"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 159 158')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 160 159"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 160 159')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 161 160"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 161 160')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 162 161"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 162 161')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 163 162"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 163 162')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 164 163"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 164 163')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 165 164"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 165 164')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 166 165"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 166 165')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 167 166"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 167 166')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 168 167"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 168 167')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 169 168"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 169 168')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 170 169"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 170 169')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 171 170"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 171 170')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 172 171"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 172 171')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 173 172"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 173 172')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 174 173"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 174 173')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 175 174"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 175 174')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 176 175"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 176 175')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 177 176"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 177 176')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 178 177"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 178 177')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 179 178"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 179 178')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 180 179"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 180 179')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 181 180"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 181 180')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 182 181"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 182 181')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 183 182"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 183 182')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 184 183"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 184 183')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 185 184"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 185 184')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 186 185"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 186 185')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 187 186"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 187 186')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 188 187"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 188 187')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 189 188"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 189 188')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 190 189"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 190 189')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 191 190"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 191 190')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 192 191"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 192 191')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 193 192"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 193 192')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 194 193"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 194 193')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 195 194"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 195 194')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 196 195"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 196 195')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 197 196"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 197 196')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 198 197"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 198 197')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 199 198"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 199 198')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 200 199"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 200 199')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 201 200"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 201 200')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 202 201"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 202 201')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 203 202"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 203 202')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 204 203"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 204 203')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 205 204"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 205 204')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 206 205"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 206 205')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 207 206"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 207 206')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 208 207"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 208 207')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 209 208"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 209 208')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 210 209"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 210 209')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 211 210"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 211 210')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 212 211"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 212 211')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 213 212"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 213 212')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 214 213"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 214 213')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 215 214"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 215 214')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 216 215"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 216 215')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 217 216"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 217 216')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 218 217"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 218 217')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 219 218"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 219 218')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 220 219"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 220 219')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 221 220"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 221 220')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 222 221"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 222 221')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 223 222"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 223 222')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 224 223"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 224 223')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 225 224"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 225 224')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 226 225"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 226 225')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 227 226"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 227 226')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 228 227"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 228 227')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 229 228"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 229 228')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 230 229"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 230 229')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 231 230"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 231 230')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 232 231"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 232 231')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 233 232"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 233 232')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 234 233"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 234 233')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 235 234"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 235 234')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 236 235"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 236 235')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 237 236"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 237 236')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 238 237"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 238 237')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 239 238"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 239 238')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 240 239"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 240 239')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 241 240"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 241 240')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 242 241"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 242 241')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 243 242"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 243 242')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 244 243"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 244 243')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 245 244"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 245 244')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 246 245"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 246 245')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 247 246"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 247 246')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 248 247"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 248 247')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 249 248"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 249 248')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 250 249"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 250 249')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 251 250"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 251 250')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 252 251"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 252 251')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 253 252"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 253 252')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 254 253"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 254 253')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 255 254"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 255 254')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 256 255"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 256 255')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 257 256"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 257 256')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 258 257"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 258 257')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 259 258"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 259 258')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 260 259"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 260 259')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 261 260"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 261 260')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 262 261"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 262 261')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 263 262"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 263 262')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 264 263"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 264 263')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 265 264"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 265 264')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 266 265"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 266 265')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 267 266"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 267 266')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 268 267"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 268 267')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 269 268"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 269 268')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 270 269"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 270 269')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 271 270"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 271 270')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 272 271"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 272 271')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 273 272"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 273 272')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 274 273"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 274 273')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 275 274"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 275 274')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 276 275"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 276 275')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 277 276"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 277 276')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 278 277"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 278 277')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 279 278"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 279 278')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 280 279"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 280 279')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 281 280"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 281 280')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 282 281"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 282 281')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 283 282"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 283 282')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 284 283"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 284 283')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 285 284"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 285 284')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 286 285"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 286 285')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 287 286"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 287 286')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 288 287"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 288 287')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 289 288"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 289 288')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 290 289"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 290 289')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 291 290"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 291 290')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 292 291"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 292 291')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 293 292"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 293 292')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 294 293"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 294 293')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 295 294"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 295 294')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 296 295"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 296 295')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 297 296"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 297 296')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 298 297"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 298 297')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 299 298"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 299 298')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 300 299"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 300 299')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 301 300"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 301 300')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 302 301"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 302 301')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 303 302"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 303 302')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 304 303"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 304 303')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 305 304"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 305 304')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 306 305"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 306 305')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 307 306"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 307 306')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 308 307"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 308 307')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 309 308"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 309 308')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 310 309"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 310 309')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 311 310"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 311 310')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 312 311"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 312 311')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 313 312"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 313 312')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 314 313"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 314 313')"))
+(rule "filled and capped via in pad via-in-pad U1 pad 315 314"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U1 pad 315 314')"))
+(rule "filled and capped via in pad via-in-pad U2 pad A17 0"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad A17 0')"))
+(rule "filled and capped via in pad via-in-pad U2 pad A2 1"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad A2 1')"))
+(rule "filled and capped via in pad via-in-pad U2 pad A22 2"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad A22 2')"))
+(rule "filled and capped via in pad via-in-pad U2 pad A42 3"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad A42 3')"))
+(rule "filled and capped via in pad via-in-pad U2 pad A6 4"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad A6 4')"))
+(rule "filled and capped via in pad via-in-pad U2 pad AA22 5"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad AA22 5')"))
+(rule "filled and capped via in pad via-in-pad U2 pad AG5 6"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad AG5 6')"))
+(rule "filled and capped via in pad via-in-pad U2 pad AU41 7"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad AU41 7')"))
+(rule "filled and capped via in pad via-in-pad U2 pad AW47 8"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad AW47 8')"))
+(rule "filled and capped via in pad via-in-pad U2 pad AY47 9"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad AY47 9')"))
+(rule "filled and capped via in pad via-in-pad U2 pad AY48 10"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad AY48 10')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B10 11"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B10 11')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B17 12"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B17 12')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B18 13"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B18 13')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B19 14"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B19 14')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B21 15"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B21 15')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B33 16"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B33 16')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B36 17"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B36 17')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B40 18"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B40 18')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B41 19"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B41 19')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B42 20"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B42 20')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B6 21"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B6 21')"))
+(rule "filled and capped via in pad via-in-pad U2 pad B9 22"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad B9 22')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BA45 23"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BA45 23')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BA46 24"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BA46 24')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BC49 25"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BC49 25')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BD11 26"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BD11 26')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BE10 27"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BE10 27')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BE11 28"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BE11 28')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BF10 29"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BF10 29')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BF12 30"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BF12 30')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BG13 31"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BG13 31')"))
+(rule "filled and capped via in pad via-in-pad U2 pad BE48 32"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad BE48 32')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C10 33"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C10 33')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C11 34"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C11 34')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C16 35"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C16 35')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C19 36"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C19 36')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C20 37"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C20 37')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C3 38"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C3 38')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C33 39"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C33 39')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C36 40"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C36 40')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C39 41"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C39 41')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C40 42"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C40 42')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C41 43"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C41 43')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C42 44"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C42 44')"))
+(rule "filled and capped via in pad via-in-pad U2 pad C9 45"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad C9 45')"))
+(rule "filled and capped via in pad via-in-pad U2 pad D11 46"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad D11 46')"))
+(rule "filled and capped via in pad via-in-pad U2 pad D20 47"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad D20 47')"))
+(rule "filled and capped via in pad via-in-pad U2 pad D39 48"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad D39 48')"))
+(rule "filled and capped via in pad via-in-pad U2 pad D4 49"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad D4 49')"))
+(rule "filled and capped via in pad via-in-pad U2 pad D42 50"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad D42 50')"))
+(rule "filled and capped via in pad via-in-pad U2 pad E45 51"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad E45 51')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F11 52"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F11 52')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F16 53"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F16 53')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F20 54"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F20 54')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F34 55"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F34 55')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F39 56"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F39 56')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F44 57"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F44 57')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F6 58"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F6 58')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F7 59"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F7 59')"))
+(rule "filled and capped via in pad via-in-pad U2 pad F9 60"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad F9 60')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G12 61"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G12 61')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G17 62"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G17 62')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G2 63"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G2 63')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G20 64"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G20 64')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G33 65"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G33 65')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G38 66"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G38 66')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G4 67"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G4 67')"))
+(rule "filled and capped via in pad via-in-pad U2 pad G5 68"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad G5 68')"))
+(rule "filled and capped via in pad via-in-pad U2 pad H2 69"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad H2 69')"))
+(rule "filled and capped via in pad via-in-pad U2 pad H42 70"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad H42 70')"))
+(rule "filled and capped via in pad via-in-pad U2 pad J18 71"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad J18 71')"))
+(rule "filled and capped via in pad via-in-pad U2 pad J2 72"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad J2 72')"))
+(rule "filled and capped via in pad via-in-pad U2 pad J3 73"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad J3 73')"))
+(rule "filled and capped via in pad via-in-pad U2 pad N13 74"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad N13 74')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K4 75"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K4 75')"))
+(rule "filled and capped via in pad via-in-pad U2 pad M10 76"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad M10 76')"))
+(rule "filled and capped via in pad via-in-pad U2 pad M1 77"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad M1 77')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K7 78"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K7 78')"))
+(rule "filled and capped via in pad via-in-pad U2 pad L4 79"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad L4 79')"))
+(rule "filled and capped via in pad via-in-pad U2 pad J35 80"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad J35 80')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K18 81"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K18 81')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K3 82"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K3 82')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K34 83"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K34 83')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K43 84"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K43 84')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K44 85"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K44 85')"))
+(rule "filled and capped via in pad via-in-pad U2 pad K6 86"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad K6 86')"))
+(rule "filled and capped via in pad via-in-pad U2 pad L2 87"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad L2 87')"))
+(rule "filled and capped via in pad via-in-pad U2 pad L3 88"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad L3 88')"))
+(rule "filled and capped via in pad via-in-pad U2 pad L41 89"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad L41 89')"))
+(rule "filled and capped via in pad via-in-pad U2 pad L9 90"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad L9 90')"))
+(rule "filled and capped via in pad via-in-pad U2 pad M40 91"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad M40 91')"))
+(rule "filled and capped via in pad via-in-pad U2 pad M6 92"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad M6 92')"))
+(rule "filled and capped via in pad via-in-pad U2 pad N15 93"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad N15 93')"))
+(rule "filled and capped via in pad via-in-pad U2 pad N18 94"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad N18 94')"))
+(rule "filled and capped via in pad via-in-pad U2 pad N2 95"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad N2 95')"))
+(rule "filled and capped via in pad via-in-pad U2 pad N8 96"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad N8 96')"))
+(rule "filled and capped via in pad via-in-pad U2 pad P21 97"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad P21 97')"))
+(rule "filled and capped via in pad via-in-pad U2 pad P41 98"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad P41 98')"))
+(rule "filled and capped via in pad via-in-pad U2 pad P9 99"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad P9 99')"))
+(rule "filled and capped via in pad via-in-pad U2 pad R18 100"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad R18 100')"))
+(rule "filled and capped via in pad via-in-pad U2 pad R21 101"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad R21 101')"))
+(rule "filled and capped via in pad via-in-pad U2 pad R40 102"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.25mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.25mm && A.enclosedByArea('via-in-pad U2 pad R40 102')"))
+(rule "voltage +12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != 'GND' && B.NetName != 'USB2_PWR' && B.NetName != 'USB3_ILIM' && B.NetName != 'USB3_PWR' && B.NetName != 'USB4_PWR' && B.NetName != 'USB_ILIM' && B.NetName != 'USB_PWR' && B.NetName != 'net_282' && B.NetName != 'net_283' && B.NetName != 'net_284' && B.NetName != 'net_285' && B.NetName != 'net_286' && B.NetName != 'net_320' && B.NetName != 'net_342' && B.NetName != 'net_371' && B.NetName != 'net_372' && B.NetName != 'net_373' && B.NetName != 'net_374' && B.NetName != 'net_375' && B.NetName != 'net_381' && B.NetName != 'net_382' && B.NetName != 'net_383' && B.NetName != 'net_384' && B.NetName != 'net_385' && B.NetName != 'net_386'"))
+(rule "voltage +12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != 'GND' && B.NetName != 'USB2_PWR' && B.NetName != 'USB3_ILIM' && B.NetName != 'USB3_PWR' && B.NetName != 'USB4_PWR' && B.NetName != 'USB_ILIM' && B.NetName != 'USB_PWR' && B.NetName != 'net_282' && B.NetName != 'net_283' && B.NetName != 'net_284' && B.NetName != 'net_285' && B.NetName != 'net_286' && B.NetName != 'net_320' && B.NetName != 'net_342' && B.NetName != 'net_371' && B.NetName != 'net_372' && B.NetName != 'net_373' && B.NetName != 'net_374' && B.NetName != 'net_375' && B.NetName != 'net_381' && B.NetName != 'net_382' && B.NetName != 'net_383' && B.NetName != 'net_384' && B.NetName != 'net_385' && B.NetName != 'net_386'"))
+(rule "voltage +12V edge outer"
+  (layer outer)
+  (constraint edge_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V'"))
+(rule "voltage +12V to +3V3 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+3V3'"))
+(rule "voltage +12V to +3V3 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+3V3'"))
+(rule "voltage +12V to +5V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+5V'"))
+(rule "voltage +12V to +5V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+5V'"))
+(rule "voltage +12V to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'GND'"))
+(rule "voltage +12V to GND hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'GND'"))
+(rule "voltage +12V to USB2_PWR clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB2_PWR'"))
+(rule "voltage +12V to USB2_PWR hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB2_PWR'"))
+(rule "voltage +12V to USB3_ILIM clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_ILIM'"))
+(rule "voltage +12V to USB3_ILIM hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_ILIM'"))
+(rule "voltage +12V to USB3_PWR clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_PWR'"))
+(rule "voltage +12V to USB3_PWR hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_PWR'"))
+(rule "voltage +12V to USB4_PWR clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB4_PWR'"))
+(rule "voltage +12V to USB4_PWR hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB4_PWR'"))
+(rule "voltage +12V to USB_ILIM clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_ILIM'"))
+(rule "voltage +12V to USB_ILIM hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_ILIM'"))
+(rule "voltage +12V to USB_PWR clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_PWR'"))
+(rule "voltage +12V to USB_PWR hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_PWR'"))
+(rule "voltage +12V to net_282 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_282'"))
+(rule "voltage +12V to net_282 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_282'"))
+(rule "voltage +12V to net_283 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_283'"))
+(rule "voltage +12V to net_283 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_283'"))
+(rule "voltage +12V to net_284 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_284'"))
+(rule "voltage +12V to net_284 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_284'"))
+(rule "voltage +12V to net_285 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_285'"))
+(rule "voltage +12V to net_285 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_285'"))
+(rule "voltage +12V to net_286 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_286'"))
+(rule "voltage +12V to net_286 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_286'"))
+(rule "voltage +12V to net_320 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_320'"))
+(rule "voltage +12V to net_320 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_320'"))
+(rule "voltage +12V to net_342 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_342'"))
+(rule "voltage +12V to net_342 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_342'"))
+(rule "voltage +12V to net_371 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_371'"))
+(rule "voltage +12V to net_371 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_371'"))
+(rule "voltage +12V to net_372 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_372'"))
+(rule "voltage +12V to net_372 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_372'"))
+(rule "voltage +12V to net_373 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_373'"))
+(rule "voltage +12V to net_373 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_373'"))
+(rule "voltage +12V to net_374 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_374'"))
+(rule "voltage +12V to net_374 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_374'"))
+(rule "voltage +12V to net_375 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_375'"))
+(rule "voltage +12V to net_375 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_375'"))
+(rule "voltage +12V to net_381 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_381'"))
+(rule "voltage +12V to net_381 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_381'"))
+(rule "voltage +12V to net_382 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_382'"))
+(rule "voltage +12V to net_382 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_382'"))
+(rule "voltage +12V to net_383 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_383'"))
+(rule "voltage +12V to net_383 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_383'"))
+(rule "voltage +12V to net_384 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_384'"))
+(rule "voltage +12V to net_384 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_384'"))
+(rule "voltage +12V to net_385 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_385'"))
+(rule "voltage +12V to net_385 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_385'"))
+(rule "voltage +12V to net_386 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_386'"))
+(rule "voltage +12V to net_386 hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_386'"))
+(rule "voltage +12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != 'GND' && B.NetName != 'USB2_PWR' && B.NetName != 'USB3_ILIM' && B.NetName != 'USB3_PWR' && B.NetName != 'USB4_PWR' && B.NetName != 'USB_ILIM' && B.NetName != 'USB_PWR' && B.NetName != 'net_282' && B.NetName != 'net_283' && B.NetName != 'net_284' && B.NetName != 'net_285' && B.NetName != 'net_286' && B.NetName != 'net_320' && B.NetName != 'net_342' && B.NetName != 'net_371' && B.NetName != 'net_372' && B.NetName != 'net_373' && B.NetName != 'net_374' && B.NetName != 'net_375' && B.NetName != 'net_381' && B.NetName != 'net_382' && B.NetName != 'net_383' && B.NetName != 'net_384' && B.NetName != 'net_385' && B.NetName != 'net_386'"))
+(rule "voltage +12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != 'GND' && B.NetName != 'USB2_PWR' && B.NetName != 'USB3_ILIM' && B.NetName != 'USB3_PWR' && B.NetName != 'USB4_PWR' && B.NetName != 'USB_ILIM' && B.NetName != 'USB_PWR' && B.NetName != 'net_282' && B.NetName != 'net_283' && B.NetName != 'net_284' && B.NetName != 'net_285' && B.NetName != 'net_286' && B.NetName != 'net_320' && B.NetName != 'net_342' && B.NetName != 'net_371' && B.NetName != 'net_372' && B.NetName != 'net_373' && B.NetName != 'net_374' && B.NetName != 'net_375' && B.NetName != 'net_381' && B.NetName != 'net_382' && B.NetName != 'net_383' && B.NetName != 'net_384' && B.NetName != 'net_385' && B.NetName != 'net_386'"))
+(rule "voltage +12V edge inner"
+  (layer inner)
+  (constraint edge_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V'"))
+(rule "voltage +12V to +3V3 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+3V3'"))
+(rule "voltage +12V to +3V3 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+3V3'"))
+(rule "voltage +12V to +5V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+5V'"))
+(rule "voltage +12V to +5V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == '+5V'"))
+(rule "voltage +12V to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'GND'"))
+(rule "voltage +12V to GND hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'GND'"))
+(rule "voltage +12V to USB2_PWR clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB2_PWR'"))
+(rule "voltage +12V to USB2_PWR hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB2_PWR'"))
+(rule "voltage +12V to USB3_ILIM clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_ILIM'"))
+(rule "voltage +12V to USB3_ILIM hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_ILIM'"))
+(rule "voltage +12V to USB3_PWR clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_PWR'"))
+(rule "voltage +12V to USB3_PWR hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB3_PWR'"))
+(rule "voltage +12V to USB4_PWR clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB4_PWR'"))
+(rule "voltage +12V to USB4_PWR hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB4_PWR'"))
+(rule "voltage +12V to USB_ILIM clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_ILIM'"))
+(rule "voltage +12V to USB_ILIM hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_ILIM'"))
+(rule "voltage +12V to USB_PWR clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_PWR'"))
+(rule "voltage +12V to USB_PWR hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'USB_PWR'"))
+(rule "voltage +12V to net_282 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_282'"))
+(rule "voltage +12V to net_282 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_282'"))
+(rule "voltage +12V to net_283 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_283'"))
+(rule "voltage +12V to net_283 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_283'"))
+(rule "voltage +12V to net_284 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_284'"))
+(rule "voltage +12V to net_284 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_284'"))
+(rule "voltage +12V to net_285 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_285'"))
+(rule "voltage +12V to net_285 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_285'"))
+(rule "voltage +12V to net_286 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_286'"))
+(rule "voltage +12V to net_286 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_286'"))
+(rule "voltage +12V to net_320 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_320'"))
+(rule "voltage +12V to net_320 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_320'"))
+(rule "voltage +12V to net_342 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_342'"))
+(rule "voltage +12V to net_342 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_342'"))
+(rule "voltage +12V to net_371 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_371'"))
+(rule "voltage +12V to net_371 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_371'"))
+(rule "voltage +12V to net_372 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_372'"))
+(rule "voltage +12V to net_372 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_372'"))
+(rule "voltage +12V to net_373 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_373'"))
+(rule "voltage +12V to net_373 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_373'"))
+(rule "voltage +12V to net_374 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_374'"))
+(rule "voltage +12V to net_374 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_374'"))
+(rule "voltage +12V to net_375 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_375'"))
+(rule "voltage +12V to net_375 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_375'"))
+(rule "voltage +12V to net_381 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_381'"))
+(rule "voltage +12V to net_381 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_381'"))
+(rule "voltage +12V to net_382 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_382'"))
+(rule "voltage +12V to net_382 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_382'"))
+(rule "voltage +12V to net_383 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_383'"))
+(rule "voltage +12V to net_383 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_383'"))
+(rule "voltage +12V to net_384 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_384'"))
+(rule "voltage +12V to net_384 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_384'"))
+(rule "voltage +12V to net_385 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_385'"))
+(rule "voltage +12V to net_385 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_385'"))
+(rule "voltage +12V to net_386 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_386'"))
+(rule "voltage +12V to net_386 hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'net_386'"))
+(rule "diff pair U1_PEG0_TXP/U1_PEG0_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG0_TXP' || A.NetName == 'U1_PEG0_TXN'"))
+(rule "diff pair U1_PEG0_RXP/U1_PEG0_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG0_RXP' || A.NetName == 'U1_PEG0_RXN'"))
+(rule "diff pair U1_PEG1_TXP/U1_PEG1_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG1_TXP' || A.NetName == 'U1_PEG1_TXN'"))
+(rule "diff pair U1_PEG1_RXP/U1_PEG1_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG1_RXP' || A.NetName == 'U1_PEG1_RXN'"))
+(rule "diff pair U1_PEG2_TXP/U1_PEG2_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG2_TXP' || A.NetName == 'U1_PEG2_TXN'"))
+(rule "diff pair U1_PEG2_RXP/U1_PEG2_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG2_RXP' || A.NetName == 'U1_PEG2_RXN'"))
+(rule "diff pair U1_PEG3_TXP/U1_PEG3_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG3_TXP' || A.NetName == 'U1_PEG3_TXN'"))
+(rule "diff pair U1_PEG3_RXP/U1_PEG3_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG3_RXP' || A.NetName == 'U1_PEG3_RXN'"))
+(rule "diff pair U1_PEG4_TXP/U1_PEG4_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG4_TXP' || A.NetName == 'U1_PEG4_TXN'"))
+(rule "diff pair U1_PEG4_RXP/U1_PEG4_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG4_RXP' || A.NetName == 'U1_PEG4_RXN'"))
+(rule "diff pair U1_PEG5_TXP/U1_PEG5_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG5_TXP' || A.NetName == 'U1_PEG5_TXN'"))
+(rule "diff pair U1_PEG5_RXP/U1_PEG5_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG5_RXP' || A.NetName == 'U1_PEG5_RXN'"))
+(rule "diff pair U1_PEG6_TXP/U1_PEG6_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG6_TXP' || A.NetName == 'U1_PEG6_TXN'"))
+(rule "diff pair U1_PEG6_RXP/U1_PEG6_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG6_RXP' || A.NetName == 'U1_PEG6_RXN'"))
+(rule "diff pair U1_PEG7_TXP/U1_PEG7_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG7_TXP' || A.NetName == 'U1_PEG7_TXN'"))
+(rule "diff pair U1_PEG7_RXP/U1_PEG7_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG7_RXP' || A.NetName == 'U1_PEG7_RXN'"))
+(rule "diff pair U1_PEG8_TXP/U1_PEG8_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG8_TXP' || A.NetName == 'U1_PEG8_TXN'"))
+(rule "diff pair U1_PEG8_RXP/U1_PEG8_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG8_RXP' || A.NetName == 'U1_PEG8_RXN'"))
+(rule "diff pair U1_PEG9_TXP/U1_PEG9_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG9_TXP' || A.NetName == 'U1_PEG9_TXN'"))
+(rule "diff pair U1_PEG9_RXP/U1_PEG9_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG9_RXP' || A.NetName == 'U1_PEG9_RXN'"))
+(rule "diff pair U1_PEG10_TXP/U1_PEG10_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG10_TXP' || A.NetName == 'U1_PEG10_TXN'"))
+(rule "diff pair U1_PEG10_RXP/U1_PEG10_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG10_RXP' || A.NetName == 'U1_PEG10_RXN'"))
+(rule "diff pair U1_PEG11_TXP/U1_PEG11_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG11_TXP' || A.NetName == 'U1_PEG11_TXN'"))
+(rule "diff pair U1_PEG11_RXP/U1_PEG11_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG11_RXP' || A.NetName == 'U1_PEG11_RXN'"))
+(rule "diff pair U1_PEG12_TXP/U1_PEG12_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG12_TXP' || A.NetName == 'U1_PEG12_TXN'"))
+(rule "diff pair U1_PEG12_RXP/U1_PEG12_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG12_RXP' || A.NetName == 'U1_PEG12_RXN'"))
+(rule "diff pair U1_PEG13_TXP/U1_PEG13_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG13_TXP' || A.NetName == 'U1_PEG13_TXN'"))
+(rule "diff pair U1_PEG13_RXP/U1_PEG13_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG13_RXP' || A.NetName == 'U1_PEG13_RXN'"))
+(rule "diff pair U1_PEG14_TXP/U1_PEG14_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG14_TXP' || A.NetName == 'U1_PEG14_TXN'"))
+(rule "diff pair U1_PEG14_RXP/U1_PEG14_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG14_RXP' || A.NetName == 'U1_PEG14_RXN'"))
+(rule "diff pair U1_PEG15_TXP/U1_PEG15_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG15_TXP' || A.NetName == 'U1_PEG15_TXN'"))
+(rule "diff pair U1_PEG15_RXP/U1_PEG15_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_PEG15_RXP' || A.NetName == 'U1_PEG15_RXN'"))
+(rule "diff pair U1_DMI0_TXP/U1_DMI0_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_DMI0_TXP' || A.NetName == 'U1_DMI0_TXN'"))
+(rule "diff pair U1_DMI0_RXP/U1_DMI0_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U1_DMI0_RXP' || A.NetName == 'U1_DMI0_RXN'"))
+(rule "diff pair U2_PCIE1_TXP/U2_PCIE1_TXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U2_PCIE1_TXP' || A.NetName == 'U2_PCIE1_TXN'"))
+(rule "diff pair U2_PCIE1_RXP/U2_PCIE1_RXN skew"
+  (constraint skew (max 2mm))
+  (condition "A.NetName == 'U2_PCIE1_RXP' || A.NetName == 'U2_PCIE1_RXN'"))
+(rule "diff pair U1_IGD_DDI0_D2P/U1_IGD_DDI0_D2N skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U1_IGD_DDI0_D2P' || A.NetName == 'U1_IGD_DDI0_D2N'"))
+(rule "diff pair U1_IGD_DDI0_D1P/U1_IGD_DDI0_D1N skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U1_IGD_DDI0_D1P' || A.NetName == 'U1_IGD_DDI0_D1N'"))
+(rule "diff pair U1_IGD_DDI0_D0P/U1_IGD_DDI0_D0N skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U1_IGD_DDI0_D0P' || A.NetName == 'U1_IGD_DDI0_D0N'"))
+(rule "diff pair U1_IGD_DDI0_CLKP/U1_IGD_DDI0_CLKN skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U1_IGD_DDI0_CLKP' || A.NetName == 'U1_IGD_DDI0_CLKN'"))
+(rule "diff pair U2_PCIE5_TXP/U2_PCIE5_TXN skew"
+  (constraint skew (max 0.5mm))
+  (condition "A.NetName == 'U2_PCIE5_TXP' || A.NetName == 'U2_PCIE5_TXN'"))
+(rule "diff pair U2_PCIE5_RXP/U2_PCIE5_RXN skew"
+  (constraint skew (max 0.5mm))
+  (condition "A.NetName == 'U2_PCIE5_RXP' || A.NetName == 'U2_PCIE5_RXN'"))
+(rule "diff pair U2_USB31_1_TXP/U2_USB31_1_TXN skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U2_USB31_1_TXP' || A.NetName == 'U2_USB31_1_TXN'"))
+(rule "diff pair U2_USB31_1_RXP/U2_USB31_1_RXN skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U2_USB31_1_RXP' || A.NetName == 'U2_USB31_1_RXN'"))
+(rule "diff pair U2_USB31_2_TXP/U2_USB31_2_TXN skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U2_USB31_2_TXP' || A.NetName == 'U2_USB31_2_TXN'"))
+(rule "diff pair U2_USB31_2_RXP/U2_USB31_2_RXN skew"
+  (constraint skew (max 0.15mm))
+  (condition "A.NetName == 'U2_USB31_2_RXP' || A.NetName == 'U2_USB31_2_RXN'"))
+(rule "diff pair U6_MDI_PLUS_0_NC/U6_MDI_MINUS_0_SFP_I2C_DATA skew"
+  (constraint skew (max 0.5mm))
+  (condition "A.NetName == 'U6_MDI_PLUS_0_NC' || A.NetName == 'U6_MDI_MINUS_0_SFP_I2C_DATA'"))
+(rule "diff pair U6_MDI_PLUS_1_SFP_I2C_CLK/U6_MDI_MINUS_1_SRDS_SIG_DET skew"
+  (constraint skew (max 0.5mm))
+  (condition "A.NetName == 'U6_MDI_PLUS_1_SFP_I2C_CLK' || A.NetName == 'U6_MDI_MINUS_1_SRDS_SIG_DET'"))
+(rule "diff pair U6_MDI_PLUS_2/U6_MDI_MINUS_2_SET_N skew"
+  (constraint skew (max 0.5mm))
+  (condition "A.NetName == 'U6_MDI_PLUS_2' || A.NetName == 'U6_MDI_MINUS_2_SET_N'"))
+(rule "diff pair U6_MDI_PLUS_3_SER_P/U6_MDI_MINUS_3_SER_N skew"
+  (constraint skew (max 0.5mm))
+  (condition "A.NetName == 'U6_MDI_PLUS_3_SER_P' || A.NetName == 'U6_MDI_MINUS_3_SER_N'"))

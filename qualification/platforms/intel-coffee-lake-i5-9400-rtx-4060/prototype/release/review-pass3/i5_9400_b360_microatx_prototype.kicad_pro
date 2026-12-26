@@ -1,0 +1,177 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "min_clearance": 0.1,
+        "min_copper_edge_clearance": 0.2,
+        "min_hole_clearance": 0.15,
+        "min_through_hole_diameter": 0.1,
+        "min_track_width": 0.1,
+        "min_via_annular_width": 0.075,
+        "min_via_diameter": 0.25
+      },
+      "meta": {
+        "version": 2
+      },
+      "rules": {
+        "min_clearance": 0.1,
+        "min_copper_edge_clearance": 0.2,
+        "min_hole_clearance": 0.15,
+        "min_microvia_diameter": 0.25,
+        "min_microvia_drill": 0.1,
+        "min_through_hole_diameter": 0.1,
+        "min_track_width": 0.1,
+        "min_via_annular_width": 0.075,
+        "min_via_diameter": 0.25
+      }
+    }
+  },
+  "boards": [],
+  "meta": {
+    "filename": "i5_9400_b360_microatx_prototype.kicad_pro",
+    "uuid": "3a891b48-5570-57f4-ba25-00ed0aa40c83",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.09,
+        "diff_pair_gap": 0.09,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.1,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PROTO_SIG",
+        "pcb_color": "rgba(144, 191, 67, 1.000)",
+        "priority": 0,
+        "schematic_color": "rgba(144, 191, 67, 1.000)",
+        "track_width": 0.1,
+        "via_diameter": 0.46,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.09,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PROTO_GND",
+        "pcb_color": "rgba(191, 67, 106, 1.000)",
+        "priority": 1,
+        "schematic_color": "rgba(191, 67, 106, 1.000)",
+        "track_width": 0.6,
+        "via_diameter": 0.46,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.09,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PROTO_PWR",
+        "pcb_color": "rgba(67, 191, 73, 1.000)",
+        "priority": 2,
+        "schematic_color": "rgba(67, 191, 73, 1.000)",
+        "track_width": 0.6,
+        "via_diameter": 0.46,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.1,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 1.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "net_colors": null,
+    "netclass_assignments": {
+      "+12V": "PROTO_PWR",
+      "+3V3": "PROTO_PWR",
+      "+5V": "PROTO_PWR",
+      "+5VSB": "PROTO_PWR",
+      "-12V": "PROTO_PWR",
+      "AUDIO_LDO1": "PROTO_PWR",
+      "AUDIO_LDO2": "PROTO_PWR",
+      "AUDIO_REGREF": "PROTO_PWR",
+      "AUDIO_VREF": "PROTO_PWR",
+      "CPU_RESETN": "PROTO_SIG",
+      "DIMM_1V2": "PROTO_PWR",
+      "GND": "PROTO_GND",
+      "HDMI_DDC_HIGH_SCL": "PROTO_SIG",
+      "HDMI_DDC_HIGH_SDA": "PROTO_SIG",
+      "HDMI_DDC_LOW_SCL": "PROTO_SIG",
+      "HDMI_DDC_LOW_SDA": "PROTO_SIG",
+      "LAN_0V9": "PROTO_PWR",
+      "LAN_1V5": "PROTO_PWR",
+      "LAN_CT": "PROTO_PWR",
+      "PS_ON_N": "PROTO_SIG",
+      "PWR_OK": "PROTO_SIG",
+      "USB1_VBUS": "PROTO_PWR",
+      "USB2_PWR": "PROTO_PWR",
+      "USB2_VBUS": "PROTO_PWR",
+      "USB3_ILIM": "PROTO_SIG",
+      "USB3_PWR": "PROTO_PWR",
+      "USB3_VBUS": "PROTO_PWR",
+      "USB4_PWR": "PROTO_PWR",
+      "USB4_VBUS": "PROTO_PWR",
+      "USB_ILIM": "PROTO_SIG",
+      "USB_PWR": "PROTO_PWR",
+      "VCCGT": "PROTO_PWR",
+      "VCCIO": "PROTO_PWR",
+      "VCCSA": "PROTO_PWR",
+      "VCORE": "PROTO_PWR",
+      "VDDQ": "PROTO_PWR",
+      "VRM_PHASE1_BOOT": "PROTO_PWR",
+      "VRM_PHASE1_SW": "PROTO_PWR",
+      "VRM_PHASE2_BOOT": "PROTO_PWR",
+      "VRM_PHASE2_SW": "PROTO_PWR",
+      "VRM_PHASE3_BOOT": "PROTO_PWR",
+      "VRM_PHASE3_SW": "PROTO_PWR",
+      "VRM_PHASE4_BOOT": "PROTO_PWR",
+      "VRM_PHASE4_SW": "PROTO_PWR",
+      "VRM_PHASE5_BOOT": "PROTO_PWR",
+      "VRM_PHASE5_SW": "PROTO_PWR",
+      "VRM_PHASE6_BOOT": "PROTO_PWR",
+      "VRM_PHASE6_SW": "PROTO_PWR"
+    },
+    "netclass_patterns": []
+  },
+  "schematic": {
+    "annotate_start_num": 0,
+    "drawing": {},
+    "variants": []
+  },
+  "sheets": [
+    [
+      "dd6cf5bb-360f-5c84-a379-94d400989fbb",
+      ""
+    ]
+  ]
+}

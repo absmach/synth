@@ -3,12 +3,12 @@ kind = "connector"
 version = 1
 lifecycle = "active"
 description = "8-contact CPU EPS12V PSU connector prototype"
-kicad_footprint = "DesktopProto:EPS12V_8_Prototype"
+kicad_footprint = "Connector_Molex:Molex_Mini-Fit_Jr_5566-08A_2x04_P4.20mm_Vertical"
 mpn = "PROTOTYPE"
 
 [footprint_dimensions]
-width_mm = 18
-height_mm = 12
+width_mm = 15.6
+height_mm = 15.8
 edge_mount = false
 courtyard_margin_mm = 0.5
 

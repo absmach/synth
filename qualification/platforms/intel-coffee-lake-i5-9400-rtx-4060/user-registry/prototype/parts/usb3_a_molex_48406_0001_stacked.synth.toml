@@ -3,14 +3,14 @@ kind = "connector"
 version = 1
 lifecycle = "active"
 description = "Molex 48406-0001 dual stacked USB 3.0 Type-A receptacle; standard USB 3.x pad map."
-kicad_footprint = "DesktopProto:USB3_A_Molex_48406-0001_Horizontal_Stacked"
+kicad_footprint = "Connector_USB:USB3_A_Molex_48406-0001_Horizontal_Stacked"
 mpn = "48406-0001"
 
 [footprint_dimensions]
 width_mm = 17.0
 height_mm = 23.0
 edge_mount = true
-mating_face = "top"
+mating_face = "left"
 courtyard_margin_mm = 0.5
 
 [provenance]

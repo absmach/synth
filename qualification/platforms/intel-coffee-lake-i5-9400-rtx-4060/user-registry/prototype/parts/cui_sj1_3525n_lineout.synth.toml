@@ -3,7 +3,7 @@ kind = "jack"
 version = 1
 lifecycle = "active"
 description = "CUI SJ1-3525N 3.5 mm switched stereo audio jack."
-kicad_footprint = "DesktopProto:Jack_3.5mm_CUI_SJ1-3525N_Horizontal"
+kicad_footprint = "Connector_Audio:Jack_3.5mm_CUI_SJ1-3525N_Horizontal"
 mpn = "SJ1-3525N"
 
 [footprint_dimensions]
