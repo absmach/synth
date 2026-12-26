@@ -6,7 +6,13 @@ DDR4-2666, one PCIe x16 graphics slot, M.2 NVMe boot storage, and SATA storage.
 The existing PNY RTX 4060 profile can be reused as an off-board card: the board
 provides PCIe 3.0 x16 and the card's own auxiliary power comes from the PSU.
 
-This is a public-source intake, not a qualified motherboard design. Intel's
+The repository now contains a single Synth-generated and fully routed
+MicroATX prototype, independent KiCad reports, pad/net parity evidence, and a
+fabrication-output bundle in [`prototype/release/`](prototype/release/README.md).
+It passes connectivity, ERC, and KiCad physical DRC. It retains 27 Synth
+differential-pair skew findings and is not high-speed SI qualified. Its CPU,
+PCH, socket, and memory contact maps are conceptual prototype mappings, not
+vendor-verified land maps. Intel's
 combined 8th/9th-generation S-processor datasheet documents the LGA1151
 package dimensions and signal definitions. A separate 8th-generation S-platform
 datasheet contains an LGA1151 ball listing and land map, but its exact signal
@@ -78,22 +84,16 @@ assign electrical pin types or establish the package pitch, pad dimensions,
 symbol, footprint, or 3D model. Those still need independent package-level
 verification before this PCH can be placed in a buildable design.
 
-## Hard implementation gates
+## Product qualification still required
 
-1. Import the CPU land map and B360 PCH pin definitions from the Intel
-   datasheets; bind every used pad to a matching symbol and footprint. Keep the
-   parts in Tier 2 until those maps and package drawings are independently
-   checked.
-2. Build a fresh Synth source graph for CPU, PCH, DDR4, PCIe GPU slot, M.2,
-   SATA, ATX/EPS power, firmware flash, clocks, reset, and required support
-   circuitry. No commercial-board copper or placement is a source for the
-   generated layout.
-3. Use a standard microATX outline and mounting pattern; constrain CPU cooler,
-   DIMM, GPU, rear-I/O, M.2 service access, and power regions before placement.
-4. Generate placement and route with saved checkpoints. Require complete
-   connectivity, independent ERC/DRC, power and timing checks, netlist parity,
-   and a fabrication bundle from the same source revision before attaching a
-   board image as evidence to PR #731.
+1. Replace conceptual CPU/socket and PCH land maps with exact vendor mappings
+   if the design is used beyond Synth workflow qualification.
+2. Validate high-speed topology, channel timing, return paths, power integrity,
+   socket/cooler keepouts, connector mechanics, and firmware provisioning.
+3. Close the 27 differential-pair skew findings in the saved Synth audit before
+   treating the routing as high-speed qualified. The current evidence and
+   prototype limitations are in
+   [`prototype/release/README.md`](prototype/release/README.md).
 
 The i5-9400 is a 2019 desktop-class processor, so this target is materially
 newer than the 486 fixture. Intel publishes processor package information and

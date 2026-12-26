@@ -1,0 +1,2101 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "min_clearance": 0.1,
+        "min_copper_edge_clearance": 0.2,
+        "min_hole_clearance": 0.15,
+        "min_through_hole_diameter": 0.1,
+        "min_track_width": 0.1,
+        "min_via_annular_width": 0.075,
+        "min_via_diameter": 0.3
+      },
+      "meta": {
+        "version": 2
+      },
+      "rules": {
+        "min_clearance": 0.1,
+        "min_copper_edge_clearance": 0.2,
+        "min_hole_clearance": 0.15,
+        "min_microvia_diameter": 0.25,
+        "min_microvia_drill": 0.1,
+        "min_through_hole_diameter": 0.1,
+        "min_track_width": 0.1,
+        "min_via_annular_width": 0.075,
+        "min_via_diameter": 0.3
+      }
+    }
+  },
+  "boards": [],
+  "meta": {
+    "filename": "i5_9400_b360_microatx_prototype.kicad_pro",
+    "uuid": "3a891b48-5570-57f4-ba25-00ed0aa40c83",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.1,
+        "diff_pair_gap": 0.1,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.1,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PROTO_SIG",
+        "pcb_color": "rgba(144, 191, 67, 1.000)",
+        "priority": 0,
+        "schematic_color": "rgba(144, 191, 67, 1.000)",
+        "track_width": 0.1,
+        "via_diameter": 0.3,
+        "via_drill": 0.1,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.1,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PROTO_GND",
+        "pcb_color": "rgba(191, 67, 106, 1.000)",
+        "priority": 1,
+        "schematic_color": "rgba(191, 67, 106, 1.000)",
+        "track_width": 0.6,
+        "via_diameter": 0.3,
+        "via_drill": 0.1,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.1,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PROTO_PWR",
+        "pcb_color": "rgba(67, 191, 73, 1.000)",
+        "priority": 2,
+        "schematic_color": "rgba(67, 191, 73, 1.000)",
+        "track_width": 0.6,
+        "via_diameter": 0.3,
+        "via_drill": 0.1,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.1,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 1.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "net_colors": null,
+    "netclass_assignments": {
+      "+12V": "PROTO_PWR",
+      "+3V3": "PROTO_PWR",
+      "/CPU_RESETN": "PROTO_SIG",
+      "/CS": "PROTO_SIG",
+      "/DIMM_1V2": "PROTO_PWR",
+      "/MISO": "PROTO_SIG",
+      "/MOSI": "PROTO_SIG",
+      "/MOSI_U2": "PROTO_SIG",
+      "/MOSI_U2_": "PROTO_SIG",
+      "/NET_CLKOUT_CPUPCIBCLK_P": "PROTO_SIG",
+      "/NET_CPUCLKN": "PROTO_SIG",
+      "/NET_CPUCLKP": "PROTO_SIG",
+      "/NET_CPU_FAN_PWM": "PROTO_SIG",
+      "/NET_CPU_FAN_TACH": "PROTO_SIG",
+      "/NET_DDRA_A0": "PROTO_SIG",
+      "/NET_DDRA_A1": "PROTO_SIG",
+      "/NET_DDRA_A10": "PROTO_SIG",
+      "/NET_DDRA_A11": "PROTO_SIG",
+      "/NET_DDRA_A12": "PROTO_SIG",
+      "/NET_DDRA_A13": "PROTO_SIG",
+      "/NET_DDRA_A14": "PROTO_SIG",
+      "/NET_DDRA_A15": "PROTO_SIG",
+      "/NET_DDRA_A16": "PROTO_SIG",
+      "/NET_DDRA_A2": "PROTO_SIG",
+      "/NET_DDRA_A3": "PROTO_SIG",
+      "/NET_DDRA_A4": "PROTO_SIG",
+      "/NET_DDRA_A5": "PROTO_SIG",
+      "/NET_DDRA_A6": "PROTO_SIG",
+      "/NET_DDRA_A7": "PROTO_SIG",
+      "/NET_DDRA_A8": "PROTO_SIG",
+      "/NET_DDRA_A9": "PROTO_SIG",
+      "/NET_DDRA_ACTN": "PROTO_SIG",
+      "/NET_DDRA_ALERTN": "PROTO_SIG",
+      "/NET_DDRA_BA0": "PROTO_SIG",
+      "/NET_DDRA_BA1": "PROTO_SIG",
+      "/NET_DDRA_BG0": "PROTO_SIG",
+      "/NET_DDRA_CKE": "PROTO_SIG",
+      "/NET_DDRA_CKN": "PROTO_SIG",
+      "/NET_DDRA_CKP": "PROTO_SIG",
+      "/NET_DDRA_CSN": "PROTO_SIG",
+      "/NET_DDRA_DQ0": "PROTO_SIG",
+      "/NET_DDRA_DQ1": "PROTO_SIG",
+      "/NET_DDRA_DQ10": "PROTO_SIG",
+      "/NET_DDRA_DQ11": "PROTO_SIG",
+      "/NET_DDRA_DQ12": "PROTO_SIG",
+      "/NET_DDRA_DQ13": "PROTO_SIG",
+      "/NET_DDRA_DQ14": "PROTO_SIG",
+      "/NET_DDRA_DQ15": "PROTO_SIG",
+      "/NET_DDRA_DQ16": "PROTO_SIG",
+      "/NET_DDRA_DQ17": "PROTO_SIG",
+      "/NET_DDRA_DQ18": "PROTO_SIG",
+      "/NET_DDRA_DQ19": "PROTO_SIG",
+      "/NET_DDRA_DQ2": "PROTO_SIG",
+      "/NET_DDRA_DQ20": "PROTO_SIG",
+      "/NET_DDRA_DQ21": "PROTO_SIG",
+      "/NET_DDRA_DQ22": "PROTO_SIG",
+      "/NET_DDRA_DQ23": "PROTO_SIG",
+      "/NET_DDRA_DQ24": "PROTO_SIG",
+      "/NET_DDRA_DQ25": "PROTO_SIG",
+      "/NET_DDRA_DQ26": "PROTO_SIG",
+      "/NET_DDRA_DQ27": "PROTO_SIG",
+      "/NET_DDRA_DQ28": "PROTO_SIG",
+      "/NET_DDRA_DQ29": "PROTO_SIG",
+      "/NET_DDRA_DQ3": "PROTO_SIG",
+      "/NET_DDRA_DQ30": "PROTO_SIG",
+      "/NET_DDRA_DQ31": "PROTO_SIG",
+      "/NET_DDRA_DQ32": "PROTO_SIG",
+      "/NET_DDRA_DQ33": "PROTO_SIG",
+      "/NET_DDRA_DQ34": "PROTO_SIG",
+      "/NET_DDRA_DQ35": "PROTO_SIG",
+      "/NET_DDRA_DQ36": "PROTO_SIG",
+      "/NET_DDRA_DQ37": "PROTO_SIG",
+      "/NET_DDRA_DQ38": "PROTO_SIG",
+      "/NET_DDRA_DQ39": "PROTO_SIG",
+      "/NET_DDRA_DQ4": "PROTO_SIG",
+      "/NET_DDRA_DQ40": "PROTO_SIG",
+      "/NET_DDRA_DQ41": "PROTO_SIG",
+      "/NET_DDRA_DQ42": "PROTO_SIG",
+      "/NET_DDRA_DQ43": "PROTO_SIG",
+      "/NET_DDRA_DQ44": "PROTO_SIG",
+      "/NET_DDRA_DQ45": "PROTO_SIG",
+      "/NET_DDRA_DQ46": "PROTO_SIG",
+      "/NET_DDRA_DQ47": "PROTO_SIG",
+      "/NET_DDRA_DQ48": "PROTO_SIG",
+      "/NET_DDRA_DQ49": "PROTO_SIG",
+      "/NET_DDRA_DQ5": "PROTO_SIG",
+      "/NET_DDRA_DQ50": "PROTO_SIG",
+      "/NET_DDRA_DQ51": "PROTO_SIG",
+      "/NET_DDRA_DQ52": "PROTO_SIG",
+      "/NET_DDRA_DQ53": "PROTO_SIG",
+      "/NET_DDRA_DQ54": "PROTO_SIG",
+      "/NET_DDRA_DQ55": "PROTO_SIG",
+      "/NET_DDRA_DQ56": "PROTO_SIG",
+      "/NET_DDRA_DQ57": "PROTO_SIG",
+      "/NET_DDRA_DQ58": "PROTO_SIG",
+      "/NET_DDRA_DQ59": "PROTO_SIG",
+      "/NET_DDRA_DQ6": "PROTO_SIG",
+      "/NET_DDRA_DQ60": "PROTO_SIG",
+      "/NET_DDRA_DQ61": "PROTO_SIG",
+      "/NET_DDRA_DQ62": "PROTO_SIG",
+      "/NET_DDRA_DQ63": "PROTO_SIG",
+      "/NET_DDRA_DQ7": "PROTO_SIG",
+      "/NET_DDRA_DQ8": "PROTO_SIG",
+      "/NET_DDRA_DQ9": "PROTO_SIG",
+      "/NET_DDRA_DQS0N": "PROTO_SIG",
+      "/NET_DDRA_DQS0P": "PROTO_SIG",
+      "/NET_DDRA_DQS1N": "PROTO_SIG",
+      "/NET_DDRA_DQS1P": "PROTO_SIG",
+      "/NET_DDRA_DQS2N": "PROTO_SIG",
+      "/NET_DDRA_DQS2P": "PROTO_SIG",
+      "/NET_DDRA_DQS3N": "PROTO_SIG",
+      "/NET_DDRA_DQS3P": "PROTO_SIG",
+      "/NET_DDRA_DQS4N": "PROTO_SIG",
+      "/NET_DDRA_DQS4P": "PROTO_SIG",
+      "/NET_DDRA_DQS5N": "PROTO_SIG",
+      "/NET_DDRA_DQS5P": "PROTO_SIG",
+      "/NET_DDRA_DQS6N": "PROTO_SIG",
+      "/NET_DDRA_DQS6P": "PROTO_SIG",
+      "/NET_DDRA_DQS7N": "PROTO_SIG",
+      "/NET_DDRA_DQS7P": "PROTO_SIG",
+      "/NET_DDRA_ODT": "PROTO_SIG",
+      "/NET_DDRA_PARITY": "PROTO_SIG",
+      "/NET_DDRA_RESETN": "PROTO_SIG",
+      "/NET_DDRB_A0": "PROTO_SIG",
+      "/NET_DDRB_A1": "PROTO_SIG",
+      "/NET_DDRB_A10": "PROTO_SIG",
+      "/NET_DDRB_A11": "PROTO_SIG",
+      "/NET_DDRB_A12": "PROTO_SIG",
+      "/NET_DDRB_A13": "PROTO_SIG",
+      "/NET_DDRB_A14": "PROTO_SIG",
+      "/NET_DDRB_A15": "PROTO_SIG",
+      "/NET_DDRB_A16": "PROTO_SIG",
+      "/NET_DDRB_A2": "PROTO_SIG",
+      "/NET_DDRB_A3": "PROTO_SIG",
+      "/NET_DDRB_A4": "PROTO_SIG",
+      "/NET_DDRB_A5": "PROTO_SIG",
+      "/NET_DDRB_A6": "PROTO_SIG",
+      "/NET_DDRB_A7": "PROTO_SIG",
+      "/NET_DDRB_A8": "PROTO_SIG",
+      "/NET_DDRB_A9": "PROTO_SIG",
+      "/NET_DDRB_ACTN": "PROTO_SIG",
+      "/NET_DDRB_ALERTN": "PROTO_SIG",
+      "/NET_DDRB_BA0": "PROTO_SIG",
+      "/NET_DDRB_BA1": "PROTO_SIG",
+      "/NET_DDRB_BG0": "PROTO_SIG",
+      "/NET_DDRB_CKE": "PROTO_SIG",
+      "/NET_DDRB_CKN": "PROTO_SIG",
+      "/NET_DDRB_CKP": "PROTO_SIG",
+      "/NET_DDRB_CSN": "PROTO_SIG",
+      "/NET_DDRB_DQ0": "PROTO_SIG",
+      "/NET_DDRB_DQ1": "PROTO_SIG",
+      "/NET_DDRB_DQ10": "PROTO_SIG",
+      "/NET_DDRB_DQ11": "PROTO_SIG",
+      "/NET_DDRB_DQ12": "PROTO_SIG",
+      "/NET_DDRB_DQ13": "PROTO_SIG",
+      "/NET_DDRB_DQ14": "PROTO_SIG",
+      "/NET_DDRB_DQ15": "PROTO_SIG",
+      "/NET_DDRB_DQ16": "PROTO_SIG",
+      "/NET_DDRB_DQ17": "PROTO_SIG",
+      "/NET_DDRB_DQ18": "PROTO_SIG",
+      "/NET_DDRB_DQ19": "PROTO_SIG",
+      "/NET_DDRB_DQ2": "PROTO_SIG",
+      "/NET_DDRB_DQ20": "PROTO_SIG",
+      "/NET_DDRB_DQ21": "PROTO_SIG",
+      "/NET_DDRB_DQ22": "PROTO_SIG",
+      "/NET_DDRB_DQ23": "PROTO_SIG",
+      "/NET_DDRB_DQ24": "PROTO_SIG",
+      "/NET_DDRB_DQ25": "PROTO_SIG",
+      "/NET_DDRB_DQ26": "PROTO_SIG",
+      "/NET_DDRB_DQ27": "PROTO_SIG",
+      "/NET_DDRB_DQ28": "PROTO_SIG",
+      "/NET_DDRB_DQ29": "PROTO_SIG",
+      "/NET_DDRB_DQ3": "PROTO_SIG",
+      "/NET_DDRB_DQ30": "PROTO_SIG",
+      "/NET_DDRB_DQ31": "PROTO_SIG",
+      "/NET_DDRB_DQ32": "PROTO_SIG",
+      "/NET_DDRB_DQ33": "PROTO_SIG",
+      "/NET_DDRB_DQ34": "PROTO_SIG",
+      "/NET_DDRB_DQ35": "PROTO_SIG",
+      "/NET_DDRB_DQ36": "PROTO_SIG",
+      "/NET_DDRB_DQ37": "PROTO_SIG",
+      "/NET_DDRB_DQ38": "PROTO_SIG",
+      "/NET_DDRB_DQ39": "PROTO_SIG",
+      "/NET_DDRB_DQ4": "PROTO_SIG",
+      "/NET_DDRB_DQ40": "PROTO_SIG",
+      "/NET_DDRB_DQ41": "PROTO_SIG",
+      "/NET_DDRB_DQ42": "PROTO_SIG",
+      "/NET_DDRB_DQ43": "PROTO_SIG",
+      "/NET_DDRB_DQ44": "PROTO_SIG",
+      "/NET_DDRB_DQ45": "PROTO_SIG",
+      "/NET_DDRB_DQ46": "PROTO_SIG",
+      "/NET_DDRB_DQ47": "PROTO_SIG",
+      "/NET_DDRB_DQ48": "PROTO_SIG",
+      "/NET_DDRB_DQ49": "PROTO_SIG",
+      "/NET_DDRB_DQ5": "PROTO_SIG",
+      "/NET_DDRB_DQ50": "PROTO_SIG",
+      "/NET_DDRB_DQ51": "PROTO_SIG",
+      "/NET_DDRB_DQ52": "PROTO_SIG",
+      "/NET_DDRB_DQ53": "PROTO_SIG",
+      "/NET_DDRB_DQ54": "PROTO_SIG",
+      "/NET_DDRB_DQ55": "PROTO_SIG",
+      "/NET_DDRB_DQ56": "PROTO_SIG",
+      "/NET_DDRB_DQ57": "PROTO_SIG",
+      "/NET_DDRB_DQ58": "PROTO_SIG",
+      "/NET_DDRB_DQ59": "PROTO_SIG",
+      "/NET_DDRB_DQ6": "PROTO_SIG",
+      "/NET_DDRB_DQ60": "PROTO_SIG",
+      "/NET_DDRB_DQ61": "PROTO_SIG",
+      "/NET_DDRB_DQ62": "PROTO_SIG",
+      "/NET_DDRB_DQ63": "PROTO_SIG",
+      "/NET_DDRB_DQ7": "PROTO_SIG",
+      "/NET_DDRB_DQ8": "PROTO_SIG",
+      "/NET_DDRB_DQ9": "PROTO_SIG",
+      "/NET_DDRB_DQS0N": "PROTO_SIG",
+      "/NET_DDRB_DQS0P": "PROTO_SIG",
+      "/NET_DDRB_DQS1N": "PROTO_SIG",
+      "/NET_DDRB_DQS1P": "PROTO_SIG",
+      "/NET_DDRB_DQS2N": "PROTO_SIG",
+      "/NET_DDRB_DQS2P": "PROTO_SIG",
+      "/NET_DDRB_DQS3N": "PROTO_SIG",
+      "/NET_DDRB_DQS3P": "PROTO_SIG",
+      "/NET_DDRB_DQS4N": "PROTO_SIG",
+      "/NET_DDRB_DQS4P": "PROTO_SIG",
+      "/NET_DDRB_DQS5N": "PROTO_SIG",
+      "/NET_DDRB_DQS5P": "PROTO_SIG",
+      "/NET_DDRB_DQS6N": "PROTO_SIG",
+      "/NET_DDRB_DQS6P": "PROTO_SIG",
+      "/NET_DDRB_DQS7N": "PROTO_SIG",
+      "/NET_DDRB_DQS7P": "PROTO_SIG",
+      "/NET_DDRB_ODT": "PROTO_SIG",
+      "/NET_DDRB_PARITY": "PROTO_SIG",
+      "/NET_DDRB_RESETN": "PROTO_SIG",
+      "/NET_DMI0_RXN": "PROTO_SIG",
+      "/NET_DMI0_RXP": "PROTO_SIG",
+      "/NET_DMI0_TXN": "PROTO_SIG",
+      "/NET_DMI0_TXP": "PROTO_SIG",
+      "/NET_ENABLE": "PROTO_SIG",
+      "/NET_PCIE1_RXN": "PROTO_SIG",
+      "/NET_PCIE1_RXP": "PROTO_SIG",
+      "/NET_PCIE1_TXN": "PROTO_SIG",
+      "/NET_PCIE1_TXP": "PROTO_SIG",
+      "/NET_PCIECLKN": "PROTO_SIG",
+      "/NET_PCIECLKP": "PROTO_SIG",
+      "/NET_PEG0_RXN": "PROTO_SIG",
+      "/NET_PEG0_RXP": "PROTO_SIG",
+      "/NET_PEG0_TXN": "PROTO_SIG",
+      "/NET_PEG0_TXP": "PROTO_SIG",
+      "/NET_PEG10_RXN": "PROTO_SIG",
+      "/NET_PEG10_RXP": "PROTO_SIG",
+      "/NET_PEG10_TXN": "PROTO_SIG",
+      "/NET_PEG10_TXP": "PROTO_SIG",
+      "/NET_PEG11_RXN": "PROTO_SIG",
+      "/NET_PEG11_RXP": "PROTO_SIG",
+      "/NET_PEG11_TXN": "PROTO_SIG",
+      "/NET_PEG11_TXP": "PROTO_SIG",
+      "/NET_PEG12_RXN": "PROTO_SIG",
+      "/NET_PEG12_RXP": "PROTO_SIG",
+      "/NET_PEG12_TXN": "PROTO_SIG",
+      "/NET_PEG12_TXP": "PROTO_SIG",
+      "/NET_PEG13_RXN": "PROTO_SIG",
+      "/NET_PEG13_RXP": "PROTO_SIG",
+      "/NET_PEG13_TXN": "PROTO_SIG",
+      "/NET_PEG13_TXP": "PROTO_SIG",
+      "/NET_PEG14_RXN": "PROTO_SIG",
+      "/NET_PEG14_RXP": "PROTO_SIG",
+      "/NET_PEG14_TXN": "PROTO_SIG",
+      "/NET_PEG14_TXP": "PROTO_SIG",
+      "/NET_PEG15_RXN": "PROTO_SIG",
+      "/NET_PEG15_RXP": "PROTO_SIG",
+      "/NET_PEG15_TXN": "PROTO_SIG",
+      "/NET_PEG15_TXP": "PROTO_SIG",
+      "/NET_PEG1_RXN": "PROTO_SIG",
+      "/NET_PEG1_RXP": "PROTO_SIG",
+      "/NET_PEG1_TXN": "PROTO_SIG",
+      "/NET_PEG1_TXP": "PROTO_SIG",
+      "/NET_PEG2_RXN": "PROTO_SIG",
+      "/NET_PEG2_RXP": "PROTO_SIG",
+      "/NET_PEG2_TXN": "PROTO_SIG",
+      "/NET_PEG2_TXP": "PROTO_SIG",
+      "/NET_PEG3_RXN": "PROTO_SIG",
+      "/NET_PEG3_RXP": "PROTO_SIG",
+      "/NET_PEG3_TXN": "PROTO_SIG",
+      "/NET_PEG3_TXP": "PROTO_SIG",
+      "/NET_PEG4_RXN": "PROTO_SIG",
+      "/NET_PEG4_RXP": "PROTO_SIG",
+      "/NET_PEG4_TXN": "PROTO_SIG",
+      "/NET_PEG4_TXP": "PROTO_SIG",
+      "/NET_PEG5_RXN": "PROTO_SIG",
+      "/NET_PEG5_RXP": "PROTO_SIG",
+      "/NET_PEG5_TXN": "PROTO_SIG",
+      "/NET_PEG5_TXP": "PROTO_SIG",
+      "/NET_PEG6_RXN": "PROTO_SIG",
+      "/NET_PEG6_RXP": "PROTO_SIG",
+      "/NET_PEG6_TXN": "PROTO_SIG",
+      "/NET_PEG6_TXP": "PROTO_SIG",
+      "/NET_PEG7_RXN": "PROTO_SIG",
+      "/NET_PEG7_RXP": "PROTO_SIG",
+      "/NET_PEG7_TXN": "PROTO_SIG",
+      "/NET_PEG7_TXP": "PROTO_SIG",
+      "/NET_PEG8_RXN": "PROTO_SIG",
+      "/NET_PEG8_RXP": "PROTO_SIG",
+      "/NET_PEG8_TXN": "PROTO_SIG",
+      "/NET_PEG8_TXP": "PROTO_SIG",
+      "/NET_PEG9_RXN": "PROTO_SIG",
+      "/NET_PEG9_RXP": "PROTO_SIG",
+      "/NET_PEG9_TXN": "PROTO_SIG",
+      "/NET_PEG9_TXP": "PROTO_SIG",
+      "/NET_PGOOD": "PROTO_SIG",
+      "/NET_SATA0A_RXN": "PROTO_SIG",
+      "/NET_SATA0A_RXP": "PROTO_SIG",
+      "/NET_SATA0A_TXN": "PROTO_SIG",
+      "/NET_SATA0A_TXP": "PROTO_SIG",
+      "/NET_SATA2_RXN": "PROTO_SIG",
+      "/NET_SATA2_RXP": "PROTO_SIG",
+      "/NET_SATA2_TXN": "PROTO_SIG",
+      "/NET_SATA2_TXP": "PROTO_SIG",
+      "/NET_SATA3_RXN": "PROTO_SIG",
+      "/NET_SATA3_RXP": "PROTO_SIG",
+      "/NET_SATA3_TXN": "PROTO_SIG",
+      "/NET_SATA3_TXP": "PROTO_SIG",
+      "/NET_SATA4_RXN": "PROTO_SIG",
+      "/NET_SATA4_RXP": "PROTO_SIG",
+      "/NET_SATA4_TXN": "PROTO_SIG",
+      "/NET_SATA4_TXP": "PROTO_SIG",
+      "/NET_SVIDCLK": "PROTO_SIG",
+      "/NET_SVIDDATA": "PROTO_SIG",
+      "/NET_USB2N_1": "PROTO_SIG",
+      "/SCK": "PROTO_SIG",
+      "/USB2P_1": "PROTO_SIG",
+      "CPU_RESETN": "PROTO_SIG",
+      "CS": "PROTO_SIG",
+      "DIMM_1V2": "PROTO_PWR",
+      "GND": "PROTO_GND",
+      "MISO": "PROTO_SIG",
+      "MOSI": "PROTO_SIG",
+      "MOSI_U2": "PROTO_SIG",
+      "MOSI_U2_": "PROTO_SIG",
+      "NET_CLKOUT_CPUPCIBCLK_P": "PROTO_SIG",
+      "NET_CPUCLKN": "PROTO_SIG",
+      "NET_CPUCLKP": "PROTO_SIG",
+      "NET_CPU_FAN_PWM": "PROTO_SIG",
+      "NET_CPU_FAN_TACH": "PROTO_SIG",
+      "NET_DDRA_A0": "PROTO_SIG",
+      "NET_DDRA_A1": "PROTO_SIG",
+      "NET_DDRA_A10": "PROTO_SIG",
+      "NET_DDRA_A11": "PROTO_SIG",
+      "NET_DDRA_A12": "PROTO_SIG",
+      "NET_DDRA_A13": "PROTO_SIG",
+      "NET_DDRA_A14": "PROTO_SIG",
+      "NET_DDRA_A15": "PROTO_SIG",
+      "NET_DDRA_A16": "PROTO_SIG",
+      "NET_DDRA_A2": "PROTO_SIG",
+      "NET_DDRA_A3": "PROTO_SIG",
+      "NET_DDRA_A4": "PROTO_SIG",
+      "NET_DDRA_A5": "PROTO_SIG",
+      "NET_DDRA_A6": "PROTO_SIG",
+      "NET_DDRA_A7": "PROTO_SIG",
+      "NET_DDRA_A8": "PROTO_SIG",
+      "NET_DDRA_A9": "PROTO_SIG",
+      "NET_DDRA_ACTN": "PROTO_SIG",
+      "NET_DDRA_ALERTN": "PROTO_SIG",
+      "NET_DDRA_BA0": "PROTO_SIG",
+      "NET_DDRA_BA1": "PROTO_SIG",
+      "NET_DDRA_BG0": "PROTO_SIG",
+      "NET_DDRA_CKE": "PROTO_SIG",
+      "NET_DDRA_CKN": "PROTO_SIG",
+      "NET_DDRA_CKP": "PROTO_SIG",
+      "NET_DDRA_CSN": "PROTO_SIG",
+      "NET_DDRA_DQ0": "PROTO_SIG",
+      "NET_DDRA_DQ1": "PROTO_SIG",
+      "NET_DDRA_DQ10": "PROTO_SIG",
+      "NET_DDRA_DQ11": "PROTO_SIG",
+      "NET_DDRA_DQ12": "PROTO_SIG",
+      "NET_DDRA_DQ13": "PROTO_SIG",
+      "NET_DDRA_DQ14": "PROTO_SIG",
+      "NET_DDRA_DQ15": "PROTO_SIG",
+      "NET_DDRA_DQ16": "PROTO_SIG",
+      "NET_DDRA_DQ17": "PROTO_SIG",
+      "NET_DDRA_DQ18": "PROTO_SIG",
+      "NET_DDRA_DQ19": "PROTO_SIG",
+      "NET_DDRA_DQ2": "PROTO_SIG",
+      "NET_DDRA_DQ20": "PROTO_SIG",
+      "NET_DDRA_DQ21": "PROTO_SIG",
+      "NET_DDRA_DQ22": "PROTO_SIG",
+      "NET_DDRA_DQ23": "PROTO_SIG",
+      "NET_DDRA_DQ24": "PROTO_SIG",
+      "NET_DDRA_DQ25": "PROTO_SIG",
+      "NET_DDRA_DQ26": "PROTO_SIG",
+      "NET_DDRA_DQ27": "PROTO_SIG",
+      "NET_DDRA_DQ28": "PROTO_SIG",
+      "NET_DDRA_DQ29": "PROTO_SIG",
+      "NET_DDRA_DQ3": "PROTO_SIG",
+      "NET_DDRA_DQ30": "PROTO_SIG",
+      "NET_DDRA_DQ31": "PROTO_SIG",
+      "NET_DDRA_DQ32": "PROTO_SIG",
+      "NET_DDRA_DQ33": "PROTO_SIG",
+      "NET_DDRA_DQ34": "PROTO_SIG",
+      "NET_DDRA_DQ35": "PROTO_SIG",
+      "NET_DDRA_DQ36": "PROTO_SIG",
+      "NET_DDRA_DQ37": "PROTO_SIG",
+      "NET_DDRA_DQ38": "PROTO_SIG",
+      "NET_DDRA_DQ39": "PROTO_SIG",
+      "NET_DDRA_DQ4": "PROTO_SIG",
+      "NET_DDRA_DQ40": "PROTO_SIG",
+      "NET_DDRA_DQ41": "PROTO_SIG",
+      "NET_DDRA_DQ42": "PROTO_SIG",
+      "NET_DDRA_DQ43": "PROTO_SIG",
+      "NET_DDRA_DQ44": "PROTO_SIG",
+      "NET_DDRA_DQ45": "PROTO_SIG",
+      "NET_DDRA_DQ46": "PROTO_SIG",
+      "NET_DDRA_DQ47": "PROTO_SIG",
+      "NET_DDRA_DQ48": "PROTO_SIG",
+      "NET_DDRA_DQ49": "PROTO_SIG",
+      "NET_DDRA_DQ5": "PROTO_SIG",
+      "NET_DDRA_DQ50": "PROTO_SIG",
+      "NET_DDRA_DQ51": "PROTO_SIG",
+      "NET_DDRA_DQ52": "PROTO_SIG",
+      "NET_DDRA_DQ53": "PROTO_SIG",
+      "NET_DDRA_DQ54": "PROTO_SIG",
+      "NET_DDRA_DQ55": "PROTO_SIG",
+      "NET_DDRA_DQ56": "PROTO_SIG",
+      "NET_DDRA_DQ57": "PROTO_SIG",
+      "NET_DDRA_DQ58": "PROTO_SIG",
+      "NET_DDRA_DQ59": "PROTO_SIG",
+      "NET_DDRA_DQ6": "PROTO_SIG",
+      "NET_DDRA_DQ60": "PROTO_SIG",
+      "NET_DDRA_DQ61": "PROTO_SIG",
+      "NET_DDRA_DQ62": "PROTO_SIG",
+      "NET_DDRA_DQ63": "PROTO_SIG",
+      "NET_DDRA_DQ7": "PROTO_SIG",
+      "NET_DDRA_DQ8": "PROTO_SIG",
+      "NET_DDRA_DQ9": "PROTO_SIG",
+      "NET_DDRA_DQS0N": "PROTO_SIG",
+      "NET_DDRA_DQS0P": "PROTO_SIG",
+      "NET_DDRA_DQS1N": "PROTO_SIG",
+      "NET_DDRA_DQS1P": "PROTO_SIG",
+      "NET_DDRA_DQS2N": "PROTO_SIG",
+      "NET_DDRA_DQS2P": "PROTO_SIG",
+      "NET_DDRA_DQS3N": "PROTO_SIG",
+      "NET_DDRA_DQS3P": "PROTO_SIG",
+      "NET_DDRA_DQS4N": "PROTO_SIG",
+      "NET_DDRA_DQS4P": "PROTO_SIG",
+      "NET_DDRA_DQS5N": "PROTO_SIG",
+      "NET_DDRA_DQS5P": "PROTO_SIG",
+      "NET_DDRA_DQS6N": "PROTO_SIG",
+      "NET_DDRA_DQS6P": "PROTO_SIG",
+      "NET_DDRA_DQS7N": "PROTO_SIG",
+      "NET_DDRA_DQS7P": "PROTO_SIG",
+      "NET_DDRA_ODT": "PROTO_SIG",
+      "NET_DDRA_PARITY": "PROTO_SIG",
+      "NET_DDRA_RESETN": "PROTO_SIG",
+      "NET_DDRB_A0": "PROTO_SIG",
+      "NET_DDRB_A1": "PROTO_SIG",
+      "NET_DDRB_A10": "PROTO_SIG",
+      "NET_DDRB_A11": "PROTO_SIG",
+      "NET_DDRB_A12": "PROTO_SIG",
+      "NET_DDRB_A13": "PROTO_SIG",
+      "NET_DDRB_A14": "PROTO_SIG",
+      "NET_DDRB_A15": "PROTO_SIG",
+      "NET_DDRB_A16": "PROTO_SIG",
+      "NET_DDRB_A2": "PROTO_SIG",
+      "NET_DDRB_A3": "PROTO_SIG",
+      "NET_DDRB_A4": "PROTO_SIG",
+      "NET_DDRB_A5": "PROTO_SIG",
+      "NET_DDRB_A6": "PROTO_SIG",
+      "NET_DDRB_A7": "PROTO_SIG",
+      "NET_DDRB_A8": "PROTO_SIG",
+      "NET_DDRB_A9": "PROTO_SIG",
+      "NET_DDRB_ACTN": "PROTO_SIG",
+      "NET_DDRB_ALERTN": "PROTO_SIG",
+      "NET_DDRB_BA0": "PROTO_SIG",
+      "NET_DDRB_BA1": "PROTO_SIG",
+      "NET_DDRB_BG0": "PROTO_SIG",
+      "NET_DDRB_CKE": "PROTO_SIG",
+      "NET_DDRB_CKN": "PROTO_SIG",
+      "NET_DDRB_CKP": "PROTO_SIG",
+      "NET_DDRB_CSN": "PROTO_SIG",
+      "NET_DDRB_DQ0": "PROTO_SIG",
+      "NET_DDRB_DQ1": "PROTO_SIG",
+      "NET_DDRB_DQ10": "PROTO_SIG",
+      "NET_DDRB_DQ11": "PROTO_SIG",
+      "NET_DDRB_DQ12": "PROTO_SIG",
+      "NET_DDRB_DQ13": "PROTO_SIG",
+      "NET_DDRB_DQ14": "PROTO_SIG",
+      "NET_DDRB_DQ15": "PROTO_SIG",
+      "NET_DDRB_DQ16": "PROTO_SIG",
+      "NET_DDRB_DQ17": "PROTO_SIG",
+      "NET_DDRB_DQ18": "PROTO_SIG",
+      "NET_DDRB_DQ19": "PROTO_SIG",
+      "NET_DDRB_DQ2": "PROTO_SIG",
+      "NET_DDRB_DQ20": "PROTO_SIG",
+      "NET_DDRB_DQ21": "PROTO_SIG",
+      "NET_DDRB_DQ22": "PROTO_SIG",
+      "NET_DDRB_DQ23": "PROTO_SIG",
+      "NET_DDRB_DQ24": "PROTO_SIG",
+      "NET_DDRB_DQ25": "PROTO_SIG",
+      "NET_DDRB_DQ26": "PROTO_SIG",
+      "NET_DDRB_DQ27": "PROTO_SIG",
+      "NET_DDRB_DQ28": "PROTO_SIG",
+      "NET_DDRB_DQ29": "PROTO_SIG",
+      "NET_DDRB_DQ3": "PROTO_SIG",
+      "NET_DDRB_DQ30": "PROTO_SIG",
+      "NET_DDRB_DQ31": "PROTO_SIG",
+      "NET_DDRB_DQ32": "PROTO_SIG",
+      "NET_DDRB_DQ33": "PROTO_SIG",
+      "NET_DDRB_DQ34": "PROTO_SIG",
+      "NET_DDRB_DQ35": "PROTO_SIG",
+      "NET_DDRB_DQ36": "PROTO_SIG",
+      "NET_DDRB_DQ37": "PROTO_SIG",
+      "NET_DDRB_DQ38": "PROTO_SIG",
+      "NET_DDRB_DQ39": "PROTO_SIG",
+      "NET_DDRB_DQ4": "PROTO_SIG",
+      "NET_DDRB_DQ40": "PROTO_SIG",
+      "NET_DDRB_DQ41": "PROTO_SIG",
+      "NET_DDRB_DQ42": "PROTO_SIG",
+      "NET_DDRB_DQ43": "PROTO_SIG",
+      "NET_DDRB_DQ44": "PROTO_SIG",
+      "NET_DDRB_DQ45": "PROTO_SIG",
+      "NET_DDRB_DQ46": "PROTO_SIG",
+      "NET_DDRB_DQ47": "PROTO_SIG",
+      "NET_DDRB_DQ48": "PROTO_SIG",
+      "NET_DDRB_DQ49": "PROTO_SIG",
+      "NET_DDRB_DQ5": "PROTO_SIG",
+      "NET_DDRB_DQ50": "PROTO_SIG",
+      "NET_DDRB_DQ51": "PROTO_SIG",
+      "NET_DDRB_DQ52": "PROTO_SIG",
+      "NET_DDRB_DQ53": "PROTO_SIG",
+      "NET_DDRB_DQ54": "PROTO_SIG",
+      "NET_DDRB_DQ55": "PROTO_SIG",
+      "NET_DDRB_DQ56": "PROTO_SIG",
+      "NET_DDRB_DQ57": "PROTO_SIG",
+      "NET_DDRB_DQ58": "PROTO_SIG",
+      "NET_DDRB_DQ59": "PROTO_SIG",
+      "NET_DDRB_DQ6": "PROTO_SIG",
+      "NET_DDRB_DQ60": "PROTO_SIG",
+      "NET_DDRB_DQ61": "PROTO_SIG",
+      "NET_DDRB_DQ62": "PROTO_SIG",
+      "NET_DDRB_DQ63": "PROTO_SIG",
+      "NET_DDRB_DQ7": "PROTO_SIG",
+      "NET_DDRB_DQ8": "PROTO_SIG",
+      "NET_DDRB_DQ9": "PROTO_SIG",
+      "NET_DDRB_DQS0N": "PROTO_SIG",
+      "NET_DDRB_DQS0P": "PROTO_SIG",
+      "NET_DDRB_DQS1N": "PROTO_SIG",
+      "NET_DDRB_DQS1P": "PROTO_SIG",
+      "NET_DDRB_DQS2N": "PROTO_SIG",
+      "NET_DDRB_DQS2P": "PROTO_SIG",
+      "NET_DDRB_DQS3N": "PROTO_SIG",
+      "NET_DDRB_DQS3P": "PROTO_SIG",
+      "NET_DDRB_DQS4N": "PROTO_SIG",
+      "NET_DDRB_DQS4P": "PROTO_SIG",
+      "NET_DDRB_DQS5N": "PROTO_SIG",
+      "NET_DDRB_DQS5P": "PROTO_SIG",
+      "NET_DDRB_DQS6N": "PROTO_SIG",
+      "NET_DDRB_DQS6P": "PROTO_SIG",
+      "NET_DDRB_DQS7N": "PROTO_SIG",
+      "NET_DDRB_DQS7P": "PROTO_SIG",
+      "NET_DDRB_ODT": "PROTO_SIG",
+      "NET_DDRB_PARITY": "PROTO_SIG",
+      "NET_DDRB_RESETN": "PROTO_SIG",
+      "NET_DMI0_RXN": "PROTO_SIG",
+      "NET_DMI0_RXP": "PROTO_SIG",
+      "NET_DMI0_TXN": "PROTO_SIG",
+      "NET_DMI0_TXP": "PROTO_SIG",
+      "NET_ENABLE": "PROTO_SIG",
+      "NET_PCIE1_RXN": "PROTO_SIG",
+      "NET_PCIE1_RXP": "PROTO_SIG",
+      "NET_PCIE1_TXN": "PROTO_SIG",
+      "NET_PCIE1_TXP": "PROTO_SIG",
+      "NET_PCIECLKN": "PROTO_SIG",
+      "NET_PCIECLKP": "PROTO_SIG",
+      "NET_PEG0_RXN": "PROTO_SIG",
+      "NET_PEG0_RXP": "PROTO_SIG",
+      "NET_PEG0_TXN": "PROTO_SIG",
+      "NET_PEG0_TXP": "PROTO_SIG",
+      "NET_PEG10_RXN": "PROTO_SIG",
+      "NET_PEG10_RXP": "PROTO_SIG",
+      "NET_PEG10_TXN": "PROTO_SIG",
+      "NET_PEG10_TXP": "PROTO_SIG",
+      "NET_PEG11_RXN": "PROTO_SIG",
+      "NET_PEG11_RXP": "PROTO_SIG",
+      "NET_PEG11_TXN": "PROTO_SIG",
+      "NET_PEG11_TXP": "PROTO_SIG",
+      "NET_PEG12_RXN": "PROTO_SIG",
+      "NET_PEG12_RXP": "PROTO_SIG",
+      "NET_PEG12_TXN": "PROTO_SIG",
+      "NET_PEG12_TXP": "PROTO_SIG",
+      "NET_PEG13_RXN": "PROTO_SIG",
+      "NET_PEG13_RXP": "PROTO_SIG",
+      "NET_PEG13_TXN": "PROTO_SIG",
+      "NET_PEG13_TXP": "PROTO_SIG",
+      "NET_PEG14_RXN": "PROTO_SIG",
+      "NET_PEG14_RXP": "PROTO_SIG",
+      "NET_PEG14_TXN": "PROTO_SIG",
+      "NET_PEG14_TXP": "PROTO_SIG",
+      "NET_PEG15_RXN": "PROTO_SIG",
+      "NET_PEG15_RXP": "PROTO_SIG",
+      "NET_PEG15_TXN": "PROTO_SIG",
+      "NET_PEG15_TXP": "PROTO_SIG",
+      "NET_PEG1_RXN": "PROTO_SIG",
+      "NET_PEG1_RXP": "PROTO_SIG",
+      "NET_PEG1_TXN": "PROTO_SIG",
+      "NET_PEG1_TXP": "PROTO_SIG",
+      "NET_PEG2_RXN": "PROTO_SIG",
+      "NET_PEG2_RXP": "PROTO_SIG",
+      "NET_PEG2_TXN": "PROTO_SIG",
+      "NET_PEG2_TXP": "PROTO_SIG",
+      "NET_PEG3_RXN": "PROTO_SIG",
+      "NET_PEG3_RXP": "PROTO_SIG",
+      "NET_PEG3_TXN": "PROTO_SIG",
+      "NET_PEG3_TXP": "PROTO_SIG",
+      "NET_PEG4_RXN": "PROTO_SIG",
+      "NET_PEG4_RXP": "PROTO_SIG",
+      "NET_PEG4_TXN": "PROTO_SIG",
+      "NET_PEG4_TXP": "PROTO_SIG",
+      "NET_PEG5_RXN": "PROTO_SIG",
+      "NET_PEG5_RXP": "PROTO_SIG",
+      "NET_PEG5_TXN": "PROTO_SIG",
+      "NET_PEG5_TXP": "PROTO_SIG",
+      "NET_PEG6_RXN": "PROTO_SIG",
+      "NET_PEG6_RXP": "PROTO_SIG",
+      "NET_PEG6_TXN": "PROTO_SIG",
+      "NET_PEG6_TXP": "PROTO_SIG",
+      "NET_PEG7_RXN": "PROTO_SIG",
+      "NET_PEG7_RXP": "PROTO_SIG",
+      "NET_PEG7_TXN": "PROTO_SIG",
+      "NET_PEG7_TXP": "PROTO_SIG",
+      "NET_PEG8_RXN": "PROTO_SIG",
+      "NET_PEG8_RXP": "PROTO_SIG",
+      "NET_PEG8_TXN": "PROTO_SIG",
+      "NET_PEG8_TXP": "PROTO_SIG",
+      "NET_PEG9_RXN": "PROTO_SIG",
+      "NET_PEG9_RXP": "PROTO_SIG",
+      "NET_PEG9_TXN": "PROTO_SIG",
+      "NET_PEG9_TXP": "PROTO_SIG",
+      "NET_PGOOD": "PROTO_SIG",
+      "NET_SATA0A_RXN": "PROTO_SIG",
+      "NET_SATA0A_RXP": "PROTO_SIG",
+      "NET_SATA0A_TXN": "PROTO_SIG",
+      "NET_SATA0A_TXP": "PROTO_SIG",
+      "NET_SATA2_RXN": "PROTO_SIG",
+      "NET_SATA2_RXP": "PROTO_SIG",
+      "NET_SATA2_TXN": "PROTO_SIG",
+      "NET_SATA2_TXP": "PROTO_SIG",
+      "NET_SATA3_RXN": "PROTO_SIG",
+      "NET_SATA3_RXP": "PROTO_SIG",
+      "NET_SATA3_TXN": "PROTO_SIG",
+      "NET_SATA3_TXP": "PROTO_SIG",
+      "NET_SATA4_RXN": "PROTO_SIG",
+      "NET_SATA4_RXP": "PROTO_SIG",
+      "NET_SATA4_TXN": "PROTO_SIG",
+      "NET_SATA4_TXP": "PROTO_SIG",
+      "NET_SVIDCLK": "PROTO_SIG",
+      "NET_SVIDDATA": "PROTO_SIG",
+      "NET_USB2N_1": "PROTO_SIG",
+      "SCK": "PROTO_SIG",
+      "USB2P_1": "PROTO_SIG",
+      "USB_PWR": "PROTO_PWR",
+      "VCCGT": "PROTO_PWR",
+      "VCCIO": "PROTO_PWR",
+      "VCCSA": "PROTO_PWR",
+      "VCORE": "PROTO_PWR",
+      "VDDQ": "PROTO_PWR"
+    },
+    "netclass_patterns": [
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ1"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ2"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ3"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ4"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ5"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ6"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ7"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ8"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ9"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ10"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ11"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ12"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ13"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ14"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ15"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ16"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ17"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ18"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ19"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ20"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ21"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ22"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ23"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ24"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ25"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ26"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ27"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ28"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ29"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ30"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ31"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ32"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ33"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ34"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ35"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ36"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ37"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ38"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ39"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ40"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ41"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ42"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ43"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ44"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ45"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ46"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ47"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ48"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ49"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ50"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ51"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ52"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ53"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ54"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ55"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ56"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ57"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ58"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ59"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ60"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ61"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ62"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQ63"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS0P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS0N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS1P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS1N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS2P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS2N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS3P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS3N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS4P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS4N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS5P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS5N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS6P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS6N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS7P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_DQS7N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A1"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A2"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A3"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A4"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A5"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A6"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A7"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A8"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A9"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A10"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A11"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A12"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A13"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A14"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A15"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_A16"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_BA0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_BA1"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_BG0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_ACTN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_CKP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_CKN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_CKE"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_CSN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_ODT"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_RESETN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_ALERTN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRA_PARITY"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ1"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ2"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ3"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ4"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ5"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ6"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ7"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ8"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ9"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ10"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ11"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ12"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ13"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ14"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ15"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ16"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ17"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ18"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ19"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ20"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ21"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ22"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ23"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ24"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ25"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ26"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ27"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ28"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ29"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ30"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ31"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ32"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ33"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ34"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ35"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ36"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ37"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ38"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ39"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ40"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ41"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ42"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ43"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ44"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ45"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ46"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ47"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ48"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ49"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ50"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ51"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ52"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ53"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ54"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ55"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ56"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ57"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ58"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ59"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ60"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ61"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ62"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQ63"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS0P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS0N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS1P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS1N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS2P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS2N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS3P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS3N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS4P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS4N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS5P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS5N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS6P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS6N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS7P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_DQS7N"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A1"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A2"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A3"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A4"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A5"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A6"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A7"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A8"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A9"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A10"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A11"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A12"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A13"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A14"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A15"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_A16"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_BA0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_BA1"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_BG0"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_ACTN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_CKP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_CKN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_CKE"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_CSN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_ODT"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_RESETN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_ALERTN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DDRB_PARITY"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG0_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG0_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG0_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG0_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG1_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG1_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG1_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG1_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG2_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG2_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG2_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG2_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG3_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG3_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG3_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG3_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG4_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG4_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG4_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG4_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG5_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG5_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG5_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG5_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG6_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG6_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG6_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG6_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG7_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG7_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG7_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG7_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG8_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG8_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG8_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG8_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG9_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG9_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG9_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG9_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG10_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG10_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG10_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG10_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG11_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG11_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG11_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG11_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG12_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG12_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG12_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG12_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG13_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG13_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG13_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG13_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG14_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG14_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG14_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG14_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG15_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG15_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG15_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PEG15_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_CPUCLKP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_CPUCLKN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_CLKOUT_CPUPCIBCLK_P"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PCIECLKP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PCIECLKN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/CPU_RESETN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DMI0_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DMI0_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PCIE1_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PCIE1_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DMI0_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_DMI0_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PCIE1_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PCIE1_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA0A_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA0A_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA0A_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA0A_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA2_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA2_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA2_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA2_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA3_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA3_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA3_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA3_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA4_TXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA4_RXP"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA4_TXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SATA4_RXN"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/CS"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/SCK"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/MOSI"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/MISO"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/MOSI_U2"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/MOSI_U2_"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SVIDCLK"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_SVIDDATA"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_PGOOD"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_ENABLE"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_CPU_FAN_PWM"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_CPU_FAN_TACH"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/USB2P_1"
+      },
+      {
+        "netclass": "PROTO_SIG",
+        "pattern": "/*/NET_USB2N_1"
+      },
+      {
+        "netclass": "PROTO_PWR",
+        "pattern": "/*/DIMM_1V2"
+      }
+    ]
+  },
+  "schematic": {
+    "annotate_start_num": 0,
+    "drawing": {},
+    "variants": []
+  },
+  "sheets": [
+    [
+      "dd6cf5bb-360f-5c84-a379-94d400989fbb",
+      ""
+    ]
+  ]
+}
