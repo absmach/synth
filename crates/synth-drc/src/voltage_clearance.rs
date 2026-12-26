@@ -176,6 +176,9 @@ struct Item {
     edges: Vec<(Point, Point)>,
     radius_nm: f64,
     bbox: (Point, Point),
+    /// For a pad's copper, which footprint it belongs to. Two pads of one
+    /// part are spaced by its package, not by the layout, and are not paired.
+    part: Option<usize>,
 }
 
 fn bbox_of(edges: &[(Point, Point)], radius_nm: f64) -> (Point, Point) {
@@ -216,6 +219,7 @@ fn item(
         edges,
         radius_nm,
         bbox,
+        part: None,
     }
 }
 
@@ -270,19 +274,22 @@ fn collect(pcb: &PcbBoard) -> Vec<Item> {
         }
         // A via's barrel is a hole through every layer it spans.
     }
-    for fp in &pcb.footprints {
+    for (part, fp) in pcb.footprints.iter().enumerate() {
         for pad in &fp.pads {
             let net = name(pad.net, pad.net_name.as_ref());
             let outline = pad.outline_points_nm(PAD_OUTLINE_STEP_NM);
             for layer in layers.iter().filter(|l| pad.copper_on(l)) {
-                items.push(item(
-                    net.clone(),
-                    layer,
-                    Kind::Copper,
-                    format!("pad {}", pad.id()),
-                    closed(&outline),
-                    0.0,
-                ));
+                items.push(Item {
+                    part: Some(part),
+                    ..item(
+                        net.clone(),
+                        layer,
+                        Kind::Copper,
+                        format!("pad {}", pad.id()),
+                        closed(&outline),
+                        0.0,
+                    )
+                });
             }
             // A plated hole with a net is measured by its pad's copper. One
             // with no net (an NPTH, a mounting hole) is chassis, and its wall
@@ -495,6 +502,9 @@ pub fn check_voltage_clearance(
             if i == j || b.layer != a.layer || b.net == a.net {
                 continue;
             }
+            if a.part.is_some() && a.part == b.part {
+                continue;
+            }
             // An unknown net is measured as 0 V: the conservative difference
             // against a known rail.
             let vb = voltage_of(b).unwrap_or(CHASSIS);
@@ -646,6 +656,12 @@ fn unfilled_zones(pcb: &PcbBoard, net_ids: &BTreeMap<&str, synth_ir::NetId>) -> 
 /// is lower than the net's own netclass clearance: a custom rule replaces the
 /// netclass value, so a smaller one would loosen it. Only spacings past the
 /// flat floors get a rule, so a board with no such net exports as before.
+/// What a clearance rule leaves out: two pads of one part. Their spacing is
+/// the package's, set and rated by its maker, and no layout can change it; the
+/// table sizes the copper a layout draws. `E-SYNTH-DRC-025` leaves the same
+/// pairs out.
+const WITHIN_A_PART: &str = " && !(A.Type == 'Pad' && B.Type == 'Pad' && A.Parent == B.Parent)";
+
 #[must_use]
 pub fn kicad_rules(board: &Board, profile: &ManufacturerProfile) -> String {
     use std::fmt::Write as _;
@@ -677,7 +693,7 @@ pub fn kicad_rules(board: &Board, profile: &ManufacturerProfile) -> String {
             if chassis > profile.min_copper_clearance_nm {
                 let _ = writeln!(
                     out,
-                    "(rule \"voltage {label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}'{others_unknown}\"))"
+                    "(rule \"voltage {label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}'{others_unknown}{WITHIN_A_PART}\"))"
                 );
             }
             if chassis > profile.min_drill_to_copper_nm {
@@ -702,7 +718,7 @@ pub fn kicad_rules(board: &Board, profile: &ManufacturerProfile) -> String {
                 if pair > profile.min_copper_clearance_nm {
                     let _ = writeln!(
                         out,
-                        "(rule \"voltage {label} to {other_label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}' && B.NetName == '{b}'\"))"
+                        "(rule \"voltage {label} to {other_label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}' && B.NetName == '{b}'{WITHIN_A_PART}\"))"
                     );
                 }
                 if pair > profile.min_drill_to_copper_nm {
@@ -833,6 +849,41 @@ electrical_type = "ground_reference"
             &pcb(gap_mm, extra),
             &ManufacturerProfile::jlc_standard(),
         )
+    }
+
+    /// Two pads of one part sit where its package puts them, and no layout
+    /// can move them apart: they are not measured against each other. The
+    /// same two pads on two parts are the layout's spacing, and are.
+    #[test]
+    fn pads_of_one_part_are_not_measured_against_each_other() {
+        let pad = |number: &str, x: f64, net: &str| {
+            format!("(pad \"{number}\" smd rect (at {x} 0) (size 1 1) (layers \"F.Cu\") {net})")
+        };
+        let part = |refdes: &str, x: f64, pads: &str| {
+            format!(
+                "(footprint \"P:Q\" (layer \"F.Cu\") (at {x} 20) (property \"Reference\" \"{refdes}\" (at 0 -1) (layer \"F.SilkS\")) {pads})"
+            )
+        };
+        let vin = pad("1", 0.0, "(net 1 \"VIN\")");
+        let one = part("U1", 20.0, &format!("{vin} {}", pad("2", 1.15, "")));
+        let found = run("", 5.0, &one);
+        assert!(found.is_empty(), "{found:?}");
+        let two = format!(
+            "{} {}",
+            part("U1", 20.0, &vin),
+            part("U2", 21.15, &pad("1", 0.0, ""))
+        );
+        let found = run("", 5.0, &two);
+        assert_eq!(found.len(), 1, "{found:?}");
+        // The rule KiCad checks leaves out the same pairs.
+        let rules = kicad_rules(&board(""), &ManufacturerProfile::jlc_standard());
+        let clearance = rules.matches("(constraint clearance").count();
+        assert!(clearance > 0, "{rules}");
+        assert_eq!(
+            rules.matches("A.Parent == B.Parent").count(),
+            clearance,
+            "{rules}"
+        );
     }
 
     #[test]
