@@ -1572,7 +1572,18 @@ fn with_closed_courtyards(body: &str) -> String {
             all.clone().max().unwrap_or(0) - all.min().unwrap_or(0)
         };
         let mut loose = loose_of(&strokes);
-        if loose.is_empty() || loose.len() % 2 == 1 || span(|p| p.0) == 0 || span(|p| p.1) == 0 {
+        // Strokes that all lie on one line, or a single stroke, bound no
+        // area: a mark left on the layer, not an outline. KiCad reports it as
+        // a courtyard that is not closed; without it the part has none.
+        let flat = span(|p| p.0) == 0 || span(|p| p.1) == 0 || strokes.len() < 2;
+        if flat && !loose.is_empty() {
+            for stroke in strokes.iter().rev() {
+                let from = body[..stroke.0].trim_end().len();
+                body.replace_range(from..stroke.1, "");
+            }
+            continue;
+        }
+        if loose.is_empty() || loose.len() % 2 == 1 {
             continue;
         }
         // Lines from loose end to loose end: without them, is it closed?
@@ -4434,6 +4445,15 @@ mod tests {
         }
     }
 
+    /// One line on the courtyard layer bounds nothing: it is taken out.
+    #[test]
+    fn a_lone_line_on_the_courtyard_layer_is_no_courtyard() {
+        let body = "(footprint \"J\"\n  (fp_line (start 15.74 6.32) (end 15.74 -3.78) (layer \"B.CrtYd\") (width 0.05))\n  (fp_line (start 0 0) (end 1 0) (layer \"B.SilkS\") (width 0.1))\n)";
+        let cleared = super::with_closed_courtyards(body);
+        assert!(!cleared.contains("CrtYd"), "{cleared}");
+        assert!(cleared.contains("B.SilkS"), "{cleared}");
+    }
+
     /// Corners a few microns apart, and a stub between them, are one corner.
     #[test]
     fn courtyard_corners_that_miss_by_microns_are_welded() {
@@ -4521,11 +4541,11 @@ mod tests {
         assert_eq!(boxed.matches("\"F.CrtYd\"").count(), 4, "{boxed}");
         assert!(!boxed.contains("(start 0 -8.4) (end 16 -2.6)"), "{boxed}");
         assert!(!boxed.contains("(start 16 -8.4) (end 0 -2.6)"), "{boxed}");
-        // Closed already, it is left as it is; so is a lone line, which no
-        // side can make into an area.
+        // Closed already, it is left as it is. A lone line, which no side
+        // can make into an area, is taken out.
         assert_eq!(super::with_closed_courtyards(&closed), closed.trim_end());
         let single = line((0.0, 0.0), (5.0, 0.0), "F.CrtYd");
-        assert_eq!(super::with_closed_courtyards(&single), single.trim_end());
+        assert_eq!(super::with_closed_courtyards(&single), "");
     }
 
     #[test]
