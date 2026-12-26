@@ -371,15 +371,30 @@ fn check_led_series(
         {
             continue;
         }
+        // What drives the LED may itself set the current: a constant-current
+        // driver, a converter's inductor. Of a part imported from a board,
+        // with nobody having said what it is, that cannot be told, and a
+        // finding that cannot be told is not an error.
+        let unknown = unknown_driver(board, led);
         out.push(Violation {
             template_id: template.id.clone(),
-            severity: template.severity,
+            severity: match (&unknown, template.severity) {
+                (Some(_), Severity::Error | Severity::Fatal) => Severity::Warning,
+                (_, severity) => severity,
+            },
             span: led.source_span,
             refdes: led.refdes.clone(),
-            detail: "LED has no series current-limiting resistor on either \
+            detail: match unknown {
+                Some(driver) => format!(
+                    "LED has no series current-limiting resistor on either \
+                     terminal, and whether `{driver}` limits its current cannot \
+                     be told: `{driver}` is an imported part nobody has reviewed"
+                ),
+                None => "LED has no series current-limiting resistor on either \
                      terminal: once forward-biased it overcurrents the driving \
                      pin or rail"
-                .to_string(),
+                    .to_string(),
+            },
             // Fixing requires splitting an existing connect (rewiring),
             // which pure insertion cannot express — diagnostic only.
             suggested_fix: None,
@@ -423,6 +438,34 @@ fn led_is_limited(board: &Board, led: &Component) -> bool {
         }
     }
     false
+}
+
+/// Kinds of part that can set an LED's current themselves.
+const CURRENT_SETTING_KINDS: &[&str] = &[
+    "ic",
+    "transistor",
+    "mosfet",
+    "inductor",
+    "transformer",
+    "module",
+];
+
+/// The part on one of the LED's terminals that may set its current, when it
+/// is an imported part with no reviewer: its refdes.
+fn unknown_driver(board: &Board, led: &Component) -> Option<String> {
+    let part = led.part.as_ref()?;
+    (0..part.pins.len()).find_map(|idx| {
+        let (_, net) = board.nets_containing(led.id, PinId(idx as u32)).next()?;
+        net.endpoints.iter().find_map(|endpoint| {
+            let other = board.component(endpoint.component)?;
+            let imported = other.part.as_ref()?.provenance.as_ref().is_some_and(|p| {
+                matches!(p.source, synth_registry::ProvenanceSource::Imported)
+                    && p.reviewed_by.as_deref().unwrap_or("").trim().is_empty()
+            });
+            (imported && CURRENT_SETTING_KINDS.contains(&other.kind.as_str()))
+                .then(|| other.refdes.clone())
+        })
+    })
 }
 
 /// Component kinds through which a net leaves the board.
@@ -1392,6 +1435,41 @@ mod tests {
             v.iter().all(|x| x.template_id != "led_current_limit"),
             "current-limited LED must not violate: {v:?}"
         );
+    }
+
+    /// An LED on a part imported from a board, with no reviewer: what that
+    /// part does is not known, so the missing resistor is a warning that
+    /// names it. The same LED on a part somebody reviewed is an error.
+    #[test]
+    fn an_led_on_an_unreviewed_imported_part_is_a_warning() {
+        let driven_by = |part: Part| {
+            board(
+                vec![comp(0, "D1", "led", led_part()), comp(1, "T1", "ic", part)],
+                vec![
+                    net(1, "gnd", vec![(0, 0), (1, 1)]),
+                    net(2, "drive", vec![(0, 1), (1, 2)]),
+                ],
+            )
+        };
+        let imported = Part {
+            provenance: Some(synth_registry::Provenance {
+                source: synth_registry::ProvenanceSource::Imported,
+                ..Default::default()
+            }),
+            ..mcu_part()
+        };
+        let led = |b: &Board| -> Vec<Violation> {
+            check_board(b, &kg())
+                .into_iter()
+                .filter(|x| x.template_id == "led_current_limit")
+                .collect()
+        };
+        let unknown = led(&driven_by(imported));
+        assert_eq!(unknown.len(), 1, "{unknown:?}");
+        assert_eq!(unknown[0].severity, Severity::Warning);
+        assert!(unknown[0].detail.contains("`T1`"), "{}", unknown[0].detail);
+        let known = led(&driven_by(mcu_part()));
+        assert_eq!(known[0].severity, Severity::Error);
     }
 
     /// An LED board that plugs into its driver: every LED net reaches the
