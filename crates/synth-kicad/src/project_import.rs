@@ -1357,7 +1357,7 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     };
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
     let body = strip_pad_nets(&body)?;
-    let body = with_closed_courtyards(&body);
+    let body = with_closed_courtyards(&with_welded_courtyards(&body));
     Some(format!(
         "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
         escape(name),
@@ -1429,6 +1429,77 @@ type Stroke = (usize, usize, (i32, i32), (i32, i32));
 /// for a layer with none, with an odd number of them, or with lines that
 /// span no area; and arcs written the old way, by centre and angle, are not
 /// followed.
+/// Corners of a courtyard that miss each other by less than this are one
+/// corner, in millimetres.
+const COURTYARD_WELD_MM: f64 = 0.02;
+
+/// A footprint with the near-misses of its courtyard welded: two line ends a
+/// few microns apart become one point, and a line shorter than that is taken
+/// out. Drawn that way the outline looks closed and is not: KiCad reports it
+/// as self-intersecting, because the stray ends cross the side they miss.
+fn with_welded_courtyards(body: &str) -> String {
+    let mut body = body.to_string();
+    for layer in ["F.CrtYd", "B.CrtYd"] {
+        let marks = [format!("(layer \"{layer}\")"), format!("(layer {layer})")];
+        // Each courtyard line: where its text is, and its two ends as written.
+        let mut lines: Vec<(usize, usize, [(f64, f64); 2])> = Vec::new();
+        let mut pos = 0;
+        while let Some(found) = body[pos..].find("(fp_line") {
+            let start = pos + found;
+            let Some(end) = list_end(&body, start) else {
+                break;
+            };
+            pos = end;
+            let drawing = &body[start..end];
+            if !marks.iter().any(|mark| drawing.contains(mark.as_str())) {
+                continue;
+            }
+            let point = |key: &str| -> Option<(f64, f64)> {
+                let rest = &drawing[drawing.find(key)? + key.len()..];
+                let mut numbers = rest
+                    .split(')')
+                    .next()?
+                    .split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok());
+                Some((numbers.next()?, numbers.next()?))
+            };
+            if let (Some(a), Some(b)) = (point("(start "), point("(end ")) {
+                lines.push((start, end, [a, b]));
+            }
+        }
+        // The corner each end belongs to: the first end written within reach.
+        let mut corners: Vec<(f64, f64)> = Vec::new();
+        let mut corner_of = |p: (f64, f64)| -> (f64, f64) {
+            let near = |c: &&(f64, f64)| (c.0 - p.0).hypot(c.1 - p.1) <= COURTYARD_WELD_MM;
+            if let Some(corner) = corners.iter().find(near) {
+                return *corner;
+            }
+            corners.push(p);
+            p
+        };
+        let welded: Vec<[(f64, f64); 2]> = lines
+            .iter()
+            .map(|(_, _, ends)| [corner_of(ends[0]), corner_of(ends[1])])
+            .collect();
+        for ((start, end, ends), to) in lines.iter().zip(&welded).rev() {
+            if to[0] == to[1] {
+                let from = body[..*start].trim_end().len();
+                body.replace_range(from..*end, "");
+            } else if ends != to {
+                let mut drawing = body[*start..*end].to_string();
+                for (key, point) in [("(start ", to[0]), ("(end ", to[1])] {
+                    if let Some(at) = drawing.find(key) {
+                        let close = at + drawing[at..].find(')').unwrap_or(0);
+                        drawing.replace_range(at..close, &format!("{key}{} {}", point.0, point.1));
+                    }
+                }
+                body.replace_range(*start..*end, &drawing);
+            }
+        }
+    }
+    body
+}
+
 fn with_closed_courtyards(body: &str) -> String {
     let mut body = body.trim_end().to_string();
     for layer in ["F.CrtYd", "B.CrtYd"] {
@@ -4353,6 +4424,42 @@ mod tests {
         ] {
             assert!(repaired.contains(corner), "{corner} in {repaired}");
         }
+    }
+
+    /// Corners a few microns apart, and a stub between them, are one corner.
+    #[test]
+    fn courtyard_corners_that_miss_by_microns_are_welded() {
+        let line = |a: (f64, f64), b: (f64, f64)| {
+            format!(
+                "  (fp_line (start {} {}) (end {} {}) (layer \"F.CrtYd\") (width 0.05))\n",
+                a.0, a.1, b.0, b.1
+            )
+        };
+        let body = String::from("(footprint \"J\"\n")
+            + &line((-3.3, 4.3), (3.3, 4.3))
+            + &line((3.3, -1.74), (3.3, -1.75))
+            + &line((-3.3, -1.75), (-3.3, 4.3))
+            + &line((-3.3, -1.75), (3.3, -1.74244))
+            + &line((3.3, -1.75), (3.3, 4.3))
+            + ")";
+        let welded = super::with_welded_courtyards(&body);
+        assert_eq!(welded.matches("F.CrtYd").count(), 4, "{welded}");
+        assert!(!welded.contains("-1.74244"), "{welded}");
+        assert!(
+            welded.contains("(start -3.3 -1.75) (end 3.3 -1.74)"),
+            "{welded}"
+        );
+        assert!(
+            welded.contains("(start 3.3 -1.74) (end 3.3 4.3)"),
+            "{welded}"
+        );
+        // An outline drawn true is left as written.
+        let exact = String::from("(footprint \"K\"\n")
+            + &line((0.0, 0.0), (1.0, 0.0))
+            + &line((1.0, 0.0), (0.0, 1.0))
+            + &line((0.0, 1.0), (0.0, 0.0))
+            + ")";
+        assert_eq!(super::with_welded_courtyards(&exact), exact);
     }
 
     #[test]
