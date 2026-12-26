@@ -367,7 +367,8 @@ fn check_led_series(
         let Some(part) = led.part.as_ref() else {
             continue;
         };
-        if part.pins.is_empty() || led_is_limited(board, led) {
+        if part.pins.is_empty() || led_is_limited(board, led) || led_is_driven_off_board(board, led)
+        {
             continue;
         }
         out.push(Violation {
@@ -422,6 +423,40 @@ fn led_is_limited(board: &Board, led: &Component) -> bool {
         }
     }
     false
+}
+
+/// Component kinds through which a net leaves the board.
+const BOARD_EDGE_KINDS: &[&str] = &["connector", "jack", "header", "terminal_block", "terminal"];
+
+/// Whether an LED is driven from off the board: each of its terminals is on a
+/// net that reaches a connector and carries nothing but LEDs and connectors.
+/// An indicator or matrix board of this kind has its driver, and the
+/// resistors that limit the current, on the board it plugs into; this board
+/// has no part that could push current through the LED.
+fn led_is_driven_off_board(board: &Board, led: &Component) -> bool {
+    let Some(part) = led.part.as_ref() else {
+        return false;
+    };
+    let kind_of = |id| board.component(id).map(|c| c.kind.as_str());
+    let mut terminals = 0;
+    for idx in 0..part.pins.len() {
+        let Some((_, net)) = board.nets_containing(led.id, PinId(idx as u32)).next() else {
+            continue;
+        };
+        terminals += 1;
+        let mut leaves = false;
+        for endpoint in &net.endpoints {
+            match kind_of(endpoint.component) {
+                Some("led") => {}
+                Some(kind) if BOARD_EDGE_KINDS.contains(&kind) => leaves = true,
+                _ => return false,
+            }
+        }
+        if !leaves {
+            return false;
+        }
+    }
+    terminals >= 2
 }
 
 fn check_flyback(
@@ -1357,6 +1392,33 @@ mod tests {
             v.iter().all(|x| x.template_id != "led_current_limit"),
             "current-limited LED must not violate: {v:?}"
         );
+    }
+
+    /// An LED board that plugs into its driver: every LED net reaches the
+    /// connector and nothing else, so the current limit is on the other board.
+    /// With an MCU on one of those nets the driver is here, and so is the fault.
+    #[test]
+    fn leds_driven_only_through_a_connector_need_no_resistor_here() {
+        let leds = |extra: Vec<Component>, a: Vec<(u32, u32)>| {
+            let mut components = vec![
+                comp(0, "D1", "led", led_part()),
+                comp(1, "D2", "led", led_part()),
+                comp(2, "J1", "connector", r_part()),
+            ];
+            components.extend(extra);
+            let mut net_a = vec![(0, 0), (1, 1), (2, 0)];
+            net_a.extend(a);
+            board(
+                components,
+                vec![
+                    net(1, "a", net_a),
+                    net(2, "b", vec![(0, 1), (1, 0), (2, 1)]),
+                ],
+            )
+        };
+        assert!(led_violations(&leds(vec![], vec![])).is_empty());
+        let driven_here = leds(vec![comp(3, "U1", "mcu", mcu_part())], vec![(3, 2)]);
+        assert_eq!(led_violations(&driven_here).len(), 2);
     }
 
     /// Three LEDs end to end between `top` and `bottom`, with whatever else
