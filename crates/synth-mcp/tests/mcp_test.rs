@@ -1607,7 +1607,9 @@ fn test_mcp_route_reports_a_process_the_profile_does_not_offer() {
 /// payload is unchanged.
 #[test]
 fn test_mcp_route_is_quiet_when_the_profile_offers_the_process() {
-    let source = VIA_IN_PAD_ON_A_STANDARD_TIER.replace("jlcpcb", "jlc-filled-via");
+    let source = VIA_IN_PAD_ON_A_STANDARD_TIER
+        .replace("layers 2", "layers 4")
+        .replace("jlcpcb", "jlc-filled-via");
     let req = json!({
         "jsonrpc": "2.0",
         "id": 71,
