@@ -116,7 +116,7 @@ side = "top"
 [[part]]
 ref = "J12"
 x_mm = 38
-y_mm = 220
+y_mm = 216
 rotation_deg = 0
 side = "top"
 
@@ -129,28 +129,28 @@ side = "top"
 
 [[part]]
 ref = "H1"
-x_mm = 6.35
-y_mm = 6.35
+x_mm = 34.29
+y_mm = 10.16
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "H2"
-x_mm = 160.02
-y_mm = 6.35
+x_mm = 80.01
+y_mm = 10.16
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "H3"
-x_mm = 6.35
-y_mm = 160.02
+x_mm = 237.49
+y_mm = 33.02
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "H4"
-x_mm = 160.02
-y_mm = 160.02
+x_mm = 237.49
+y_mm = 237.49
 rotation_deg = 0
 side = "top"

@@ -47,8 +47,14 @@ what was checked, on which commit, and what remains unverified.
 
 ## Complex-board qualification (#702)
 
-Status: **not ready to close** as of 2026-12-18, Synth revision
-`d0815646d5ddabe2c7932c00112a651fc31e3fc3`.
+Status: the desktop-board routing and independent KiCad checks are now complete
+on the saved MicroATX prototype (2026-12-26). See the Intel platform's
+[`prototype/release/README.md`](../qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/README.md)
+for the board, fab files, and reports. All 336 nets are connected; KiCad ERC
+has zero violations and DRC has zero errors/unconnected items. The Synth audit
+still has 27 differential-pair skew errors and SI warnings, and the CPU/PCH
+contact maps are conceptual. Treat this as a completed routed workflow
+prototype, not a vendor-qualified desktop motherboard or high-speed signoff.
 
 ### Desktop motherboard prompt
 

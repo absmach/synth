@@ -82,8 +82,8 @@ def main() -> int:
             "--ordering", "mps", "--track-width", "0.10", "--clearance", "0.10",
             "--via-size", "0.46", "--via-drill", "0.20", "--stats",
             "--json-out", str(stats), "--escalation", "fab", "--fab-tier", "advanced",
-            "--fab-overrides", str(FAB_OVERRIDES), "--strict-sizes",
-            "--same-net-pad-clearance", "0", "--write-fill",
+            "--fab-overrides", str(FAB_OVERRIDES),
+            "--same-net-pad-clearance", "0.10", "--no-bga-zones", "--write-fill",
         ]
         result = subprocess.run(command, check=False)
         if result.returncode != 0 or not output.is_file():

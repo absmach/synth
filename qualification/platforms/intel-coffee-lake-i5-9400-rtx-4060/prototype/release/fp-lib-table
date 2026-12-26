@@ -1,0 +1,5 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "DesktopProto")(type "KiCad")(uri "/home/sammyk/Documents/synth-eu/synth/qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/user-registry/prototype/parts/footprints/DesktopProto.pretty")(options "")(descr "Synth Tier-2 user footprint library")
+  )
+)

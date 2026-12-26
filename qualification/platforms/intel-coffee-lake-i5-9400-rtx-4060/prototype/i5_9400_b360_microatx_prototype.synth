@@ -4,7 +4,7 @@
 board "i5_9400_b360_microatx_prototype" {
   layers 8
   outline 244mm x 244mm reason "desktop MicroATX prototype floorplan"
-  manufacturer "jlc-advanced"
+  manufacturer "jlc-hdi"
   // Eight-layer FR-4 HDI stack: outer signals, two references, and four inner signal/power layers.
   // LGA/PCH escape uses filled-and-capped 0.40/0.10mm blind microvias from F.Cu to In1.Cu.
   requires via_in_pad
@@ -25,10 +25,10 @@ board "i5_9400_b360_microatx_prototype" {
     insulator 0.10mm er 4.1 material "prepreg"
     copper 0.035mm
   }
-  minimum { trace_width 0.10mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm }
-  netclass "PROTO_SIG" { trace_width 0.10mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm edge_rate medium }
-  netclass "PROTO_PWR" { trace_width 0.60mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm edge_rate slow }
-  netclass "PROTO_GND" { trace_width 0.60mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm edge_rate slow plane }
+  minimum { trace_width 0.10mm clearance 0.10mm via_diameter 0.30mm via_drill 0.10mm }
+  netclass "PROTO_SIG" { trace_width 0.10mm clearance 0.10mm via_diameter 0.30mm via_drill 0.10mm edge_rate medium }
+  netclass "PROTO_PWR" { trace_width 0.60mm clearance 0.10mm via_diameter 0.30mm via_drill 0.10mm edge_rate slow }
+  netclass "PROTO_GND" { trace_width 0.60mm clearance 0.10mm via_diameter 0.30mm via_drill 0.10mm edge_rate slow plane }
   component U1: processor "intel_i5_9400_lga1151_prototype" value "Intel Core i5-9400 (prototype)" { placement_hint { region: centre priority: hard } }
   component U2: ic "intel_b360_pch_prototype" value "Intel B360 PCH (prototype)" { placement_hint { region: bottom_right priority: hard } }
   component J1: connector "ddr4_udimm_288_prototype" value "DDR4 UDIMM A" { placement_hint { region: top_right priority: hard } }
