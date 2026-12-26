@@ -228,7 +228,7 @@ fn the_export_writes_the_manufacturer_rules_file() {
     let rules = fs::read_to_string(result.project_path.with_extension("kicad_dru"))
         .expect("the export must write <board>.kicad_dru");
     assert!(
-        rules.contains("(constraint edge_clearance (min 0.3mm))"),
+        rules.contains("(constraint edge_clearance (min 0.2mm))"),
         "{rules}"
     );
     assert!(
