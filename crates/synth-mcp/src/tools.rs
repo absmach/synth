@@ -14746,6 +14746,44 @@ mod gate_outcome_tests {
         assert_eq!(refusal_of(&err)["field"], "hints");
     }
 
+    /// A placement file that decides every part and the board's edge is the
+    /// placement: the tool reports that board, not one it placed afresh.
+    #[test]
+    fn place_with_hints_keeps_a_placement_that_is_fixed() {
+        use std::fmt::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let mut sidecar = String::from("schema_version = 2\n");
+        for (refdes, x, y) in [
+            ("J1", 110.0, 105.0),
+            ("D1", 130.0, 105.0),
+            ("R1", 120.0, 105.0),
+        ] {
+            write!(
+                sidecar,
+                "\n[components.{refdes}]\npriority = \"hard\"\nrotation = 0\nx = {x:?}\ny = {y:?}\n"
+            )
+            .unwrap();
+        }
+        // A 47 x 11 mm board no placer would choose for three small parts.
+        for (x, y) in [
+            (100.0, 100.0),
+            (147.0, 100.0),
+            (147.0, 111.0),
+            (100.0, 111.0),
+        ] {
+            write!(sidecar, "\n[[outline]]\nx = {x:?}\ny = {y:?}\n").unwrap();
+        }
+        let layout = dir.path().join("led.placement.layout.toml");
+        std::fs::write(&layout, sidecar).unwrap();
+        let placed = call_tool(
+            "synth_place_with_hints",
+            &json!({ "source": LED, "layout_file_path": layout.to_str().unwrap() }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(placed["board_size_mm"], json!([47.0, 11.0]), "{placed}");
+    }
+
     #[test]
     fn export_refusal_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
