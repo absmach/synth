@@ -1767,13 +1767,18 @@ fn all_pad_rects(board: &Board, placement: &Placement) -> Vec<(synth_geometry::P
 }
 
 /// Pairs of components laid one over the other as alternatives: a board
-/// that takes the part in either of two packages, with one fitted. Their pads
-/// lie on each other, each on the same net as the pad it covers, so the
-/// overlap joins nothing that is not already joined. Their courtyards overlap
-/// by design, and the export tells KiCad so (see `overlaid_alternative_rules`).
+/// that takes the part in either of two packages, with one fitted. Their
+/// courtyards overlap by design, and the export tells KiCad so (see
+/// `overlaid_alternative_rules`). Two layouts are such a pair:
 ///
-/// Two components that only crowd each other have no pad on a pad, and two
-/// whose overlapping pads carry different nets are a short: neither is a pair.
+/// - pad on pad: their pads lie on each other, each on the same net as the
+///   pad it covers, so the overlap joins nothing that is not already joined;
+/// - nested: one sits within the other's pads (a narrow package inside a wide
+///   one) and the two are wired pin for pin to the same three or more nets.
+///   Fitted together they would only be in parallel, so one is fitted.
+///
+/// Two components that only crowd each other are neither, and two whose
+/// overlapping pads carry different nets are a short.
 pub(crate) fn overlaid_alternatives(board: &Board, placement: &Placement) -> Vec<(String, String)> {
     struct Laid<'a> {
         refdes: &'a str,
@@ -1839,7 +1844,30 @@ pub(crate) fn overlaid_alternatives(board: &Board, placement: &Placement) -> Vec
                     shorted |= net_a.is_none() || net_a != net_b;
                 }
             }
-            if covered > 0 && !shorted {
+            let nets_of = |laid: &Laid<'_>| -> Option<std::collections::BTreeSet<u32>> {
+                laid.pads.iter().map(|(_, _, net)| *net).collect()
+            };
+            let reach = |laid: &Laid<'_>| {
+                laid.pads.iter().fold(
+                    (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
+                    |(x0, y0, x1, y1), (at, half, _)| {
+                        (
+                            x0.min(at.x_nm - half.0),
+                            y0.min(at.y_nm - half.1),
+                            x1.max(at.x_nm + half.0),
+                            y1.max(at.y_nm + half.1),
+                        )
+                    },
+                )
+            };
+            let (ra, rb) = (reach(a), reach(b));
+            let within = ra.0 < rb.2 && rb.0 < ra.2 && ra.1 < rb.3 && rb.1 < ra.3;
+            let nested = covered == 0
+                && within
+                && nets_of(a)
+                    .zip(nets_of(b))
+                    .is_some_and(|(na, nb)| na.len() >= 3 && na == nb);
+            if (covered > 0 && !shorted) || nested {
                 pairs.push((a.refdes.to_string(), b.refdes.to_string()));
             }
         }

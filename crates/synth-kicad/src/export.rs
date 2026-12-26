@@ -2923,6 +2923,25 @@ fn library_layout(sheets: &[synth_layout::sheets::SheetLayout]) -> synth_layout:
 mod tests {
     use super::*;
 
+    /// One rule a pair, naming both orders: KiCad may hand the two footprints
+    /// to the rule either way round.
+    #[test]
+    fn overlaid_alternatives_get_one_courtyard_rule_a_pair() {
+        let rules = overlaid_alternative_rules(&[("U1".to_string(), "U1_2".to_string())]);
+        assert_eq!(rules.matches("(rule ").count(), 1, "{rules}");
+        assert!(
+            rules.contains("A.Reference == 'U1' && B.Reference == 'U1_2'"),
+            "{rules}"
+        );
+        assert!(
+            rules.contains("A.Reference == 'U1_2' && B.Reference == 'U1'"),
+            "{rules}"
+        );
+        assert!(rules.contains("(constraint courtyard_clearance"), "{rules}");
+        assert!(rules.contains("(severity ignore)"), "{rules}");
+        assert!(overlaid_alternative_rules(&[]).is_empty());
+    }
+
     #[test]
     fn sanitize_filename_strips_specials() {
         assert_eq!(sanitize_filename("hello world"), "hello_world");
