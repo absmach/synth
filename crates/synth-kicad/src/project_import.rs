@@ -1075,6 +1075,9 @@ fn kind_from_footprint(footprint: &str) -> &'static str {
     let lower = footprint.to_ascii_lowercase();
     if lower.contains("mountinghole") || lower.contains("mounting_hole") {
         "mounting_hole"
+    } else if lower.contains("fiducial") {
+        // A mark for the assembly camera: copper, and nothing to connect.
+        "fiducial"
     } else if lower.contains("pinheader") || lower.contains("connector") || lower.contains("usb") {
         "connector"
     } else if lower.contains("capacitor") {
@@ -2451,6 +2454,11 @@ mod tests {
             "mechanical"
         );
         assert_eq!(infer_kind("R9", "logos:Resistor_art", 0), "mechanical");
+        // A fiducial has copper and nothing to connect: it is no IC.
+        assert_eq!(
+            infer_kind("Noname_3", "OLIMEX_Other-FP:Fiducial1x3_transp", 1),
+            "fiducial"
+        );
         assert_eq!(
             infer_kind("H2", "MountingHole:MountingHole_3.2mm_M3", 0),
             "mounting_hole"
