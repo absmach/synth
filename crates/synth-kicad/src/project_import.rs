@@ -1370,6 +1370,7 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
     let body = bare_holes_unplated(&body);
     let body = strip_pad_nets(&body)?;
+    let body = without_stacked_pads(&body);
     let body = with_closed_courtyards(&with_welded_courtyards(&body));
     Some(format!(
         "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
@@ -1414,6 +1415,109 @@ fn leave_boundary_to_the_board(board: &mut PcbBoard) {
         }
     }
     board.edge_cuts.retain(|edge| !kept.contains(edge));
+}
+
+/// `body` without the through-hole pads that lie wholly under another pad of
+/// the same number at the same centre.
+///
+/// Some footprints draw one pin as several pads on one spot: the same pad
+/// twice over, or a small pad under a larger one with a larger hole. The
+/// board drills one hole there and the larger pad is the copper. KiCad
+/// measures each pad against every hole on the spot, and reports the covered
+/// pad as having no ring at all. Taking it out changes no copper.
+fn without_stacked_pads(body: &str) -> String {
+    struct Stacked {
+        start: usize,
+        end: usize,
+        key: String,
+        shape: String,
+        size: (f64, f64),
+        drill: (f64, f64),
+        every_layer: bool,
+    }
+    let numbers = |pad: &str, key: &str| -> Vec<f64> {
+        pad.find(key).map_or_else(Vec::new, |at| {
+            pad[at + key.len()..]
+                .split(')')
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .filter_map(|word| word.parse().ok())
+                .collect()
+        })
+    };
+    let mut pads: Vec<Stacked> = Vec::new();
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(pad ") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        pos = end;
+        let pad = &body[start..end];
+        let mut head = pad[5..].split_whitespace();
+        let (Some(number), Some("thru_hole"), Some(shape)) =
+            (head.next(), head.next(), head.next())
+        else {
+            continue;
+        };
+        let (at, size, drill) = (
+            numbers(pad, "(at "),
+            numbers(pad, "(size "),
+            numbers(pad, "(drill "),
+        );
+        let (Some(x), Some(y), Some(w), Some(d)) =
+            (at.first(), at.get(1), size.first(), drill.first())
+        else {
+            continue;
+        };
+        pads.push(Stacked {
+            start,
+            end,
+            key: format!("{number} {x} {y}"),
+            shape: shape.to_string(),
+            size: (*w, size.get(1).copied().unwrap_or(*w)),
+            drill: (*d, drill.get(1).copied().unwrap_or(*d)),
+            every_layer: pad.contains("\"*.Cu\""),
+        });
+    }
+    // Whether `over` hides `under`: copper on every layer, a hole at least as
+    // large, and copper that reaches at least as far whichever way either is
+    // turned (or the very same shape, no smaller).
+    let hides = |over: &Stacked, under: &Stacked| {
+        let reach = (under.size.0 / 2.0).hypot(under.size.1 / 2.0);
+        let reach = if under.shape == "circle" {
+            under.size.0 / 2.0
+        } else {
+            reach
+        };
+        let same =
+            over.shape == under.shape && over.size.0 >= under.size.0 && over.size.1 >= under.size.1;
+        over.every_layer
+            && over.drill.0 >= under.drill.0
+            && over.drill.1 >= under.drill.1
+            && (same || over.size.0.min(over.size.1) / 2.0 >= reach)
+    };
+    let mut dropped: Vec<usize> = Vec::new();
+    for (i, under) in pads.iter().enumerate() {
+        let hidden = pads.iter().enumerate().any(|(j, over)| {
+            i != j
+                && !dropped.contains(&j)
+                && over.key == under.key
+                && hides(over, under)
+                // Of two that hide each other, the first written stays.
+                && !(hides(under, over) && i < j)
+        });
+        if hidden {
+            dropped.push(i);
+        }
+    }
+    let mut out = body.to_string();
+    for &i in dropped.iter().rev() {
+        let from = out[..pads[i].start].trim_end().len();
+        out.replace_range(from..pads[i].end, "");
+    }
+    out
 }
 
 /// Whether a pad is on a net: `(net 0 "")` and `(net "")` name none.
@@ -4618,6 +4722,36 @@ mod tests {
         ] {
             assert_eq!(super::bare_holes_unplated(&kept), kept);
         }
+    }
+
+    /// One pin drawn as several pads on one spot keeps the pad that is the
+    /// copper: the same pad four times over is one pad, and a small pad under
+    /// a larger one with a larger hole is gone.
+    #[test]
+    fn pads_stacked_on_one_spot_leave_the_one_that_is_the_copper() {
+        let pad = |number: &str, shape: &str, at: &str, size: f64, drill: f64| {
+            format!(
+                "  (pad \"{number}\" thru_hole {shape} (at {at}) (size {size} {size}) (drill {drill}) (layers \"*.Cu\" \"*.Mask\"))\n"
+            )
+        };
+        let same = pad("1", "rect", "-13.97 -3.175 270", 1.7272, 1.016);
+        let body = format!("(footprint \"J\"\n{same}{same}{same}{same})");
+        let kept = super::without_stacked_pads(&body);
+        assert_eq!(kept.matches("(pad ").count(), 1, "{kept}");
+        let small = pad("1", "rect", "0 0 90", 1.578, 1.29794);
+        let large = pad("1", "circle", "0 0 90", 2.79, 1.778);
+        let kept = super::without_stacked_pads(&format!("(footprint \"JP\"\n{small}{large})"));
+        assert_eq!(kept.matches("(pad ").count(), 1, "{kept}");
+        assert!(kept.contains("(size 2.79 2.79)"), "{kept}");
+        // Another pin, another spot, or a pad that sticks out: all stay.
+        let apart = format!(
+            "(footprint \"K\"\n{}{}{}{})",
+            pad("1", "circle", "0 0", 2.0, 1.0),
+            pad("2", "circle", "0 0", 1.5, 0.8),
+            pad("1", "circle", "2.54 0", 1.5, 0.8),
+            pad("1", "rect", "0 0", 1.9, 0.8),
+        );
+        assert_eq!(super::without_stacked_pads(&apart), apart);
     }
 
     #[test]
