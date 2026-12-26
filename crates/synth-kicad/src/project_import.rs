@@ -1512,7 +1512,32 @@ fn with_closed_courtyards(body: &str) -> String {
                     .any(|other| cuts((s.2, s.3), (other.2, other.3)))
         });
         let closed = |left: &[Stroke]| left.len() >= 3 && loose_of(left).is_empty();
-        let extra = if !across.is_empty() && closed(&rest) {
+        // Lines that end in the open, taken off one after another: a sketch
+        // drawn on the courtyard layer beside the outline (a keep-out box
+        // left open, a cross). If a closed outline is what remains, they
+        // were never part of it.
+        let (dangling, outline) = {
+            let mut outline = strokes.clone();
+            let mut dangling: Vec<Stroke> = Vec::new();
+            loop {
+                let ends: Vec<(i32, i32)> = outline.iter().flat_map(|s| [s.2, s.3]).collect();
+                let alone = |p: &(i32, i32)| ends.iter().filter(|e| *e == p).count() == 1;
+                let (off, on): (Vec<Stroke>, Vec<Stroke>) = outline
+                    .iter()
+                    .copied()
+                    .partition(|s| alone(&s.2) || alone(&s.3));
+                if off.is_empty() {
+                    break;
+                }
+                dangling.extend(off);
+                outline = on;
+            }
+            dangling.sort_unstable();
+            (dangling, outline)
+        };
+        let extra = if !dangling.is_empty() && closed(&outline) {
+            dangling
+        } else if !across.is_empty() && closed(&rest) {
             across
         } else if !cutting.is_empty() && closed(&kept) {
             cutting
@@ -4293,6 +4318,41 @@ mod tests {
             &format!("{small} {large}"),
             &format!("{large} {small}")
         ));
+    }
+
+    /// A closed courtyard with a sketch drawn beside it on the same layer
+    /// (an antenna keep-out left open, with a cross through it) keeps its
+    /// outline and loses the sketch: nothing is joined.
+    #[test]
+    fn a_sketch_on_the_courtyard_layer_leaves_a_closed_outline() {
+        let line = |a: (f64, f64), b: (f64, f64)| {
+            format!(
+                "  (fp_line (start {} {}) (end {} {}) (layer \"F.CrtYd\") (width 0.05))\n",
+                a.0, a.1, b.0, b.1
+            )
+        };
+        let mut body = String::from("(footprint \"M\"\n");
+        let outline = [(-2.0, -8.0), (16.0, -8.0), (16.0, 16.0), (-2.0, 16.0)];
+        for i in 0..4 {
+            body.push_str(&line(outline[i], outline[(i + 1) % 4]));
+        }
+        // The sketch: three sides of a box and both of its diagonals.
+        body.push_str(&line((-1.0, -7.5), (15.0, -7.5)));
+        body.push_str(&line((-1.0, -7.5), (-1.0, -1.0)));
+        body.push_str(&line((15.0, -7.5), (15.0, -1.0)));
+        body.push_str(&line((-1.01, -7.6), (15.01, -2.6)));
+        body.push_str(&line((15.01, -7.6), (-1.01, -2.6)));
+        body.push(')');
+        let repaired = super::with_closed_courtyards(&body);
+        assert_eq!(repaired.matches("F.CrtYd").count(), 4, "{repaired}");
+        for corner in [
+            "(start -2 -8)",
+            "(start 16 -8)",
+            "(start 16 16)",
+            "(start -2 16)",
+        ] {
+            assert!(repaired.contains(corner), "{corner} in {repaired}");
+        }
     }
 
     #[test]
