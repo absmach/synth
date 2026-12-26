@@ -1438,11 +1438,12 @@ const COURTYARD_WELD_MM: f64 = 0.02;
 /// out. Drawn that way the outline looks closed and is not: KiCad reports it
 /// as self-intersecting, because the stray ends cross the side they miss.
 fn with_welded_courtyards(body: &str) -> String {
+    type Ends = [(f64, f64); 2];
     let mut body = body.to_string();
     for layer in ["F.CrtYd", "B.CrtYd"] {
         let marks = [format!("(layer \"{layer}\")"), format!("(layer {layer})")];
         // Each courtyard line: where its text is, and its two ends as written.
-        let mut lines: Vec<(usize, usize, [(f64, f64); 2])> = Vec::new();
+        let mut lines: Vec<(usize, usize, Ends)> = Vec::new();
         let mut pos = 0;
         while let Some(found) = body[pos..].find("(fp_line") {
             let start = pos + found;
@@ -1477,7 +1478,7 @@ fn with_welded_courtyards(body: &str) -> String {
             corners.push(p);
             p
         };
-        let welded: Vec<[(f64, f64); 2]> = lines
+        let welded: Vec<Ends> = lines
             .iter()
             .map(|(_, _, ends)| [corner_of(ends[0]), corner_of(ends[1])])
             .collect();
