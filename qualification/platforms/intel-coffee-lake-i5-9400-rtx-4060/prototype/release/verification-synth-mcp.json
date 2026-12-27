@@ -1,0 +1,32 @@
+{
+  "synth_mcp": {
+    "name": "synth-mcp",
+    "version": "0.1.8"
+  },
+  "design_file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/i5_9400_b360_microatx_prototype.synth",
+  "design_hash": "8603f5f04175c9391eac3b5c6688375f611c55c7738f6e6850ec1626aaf7e9cf",
+  "validation": {
+    "status": "ok",
+    "error_count": 0,
+    "warning_count": 168,
+    "diagnostics_by_code": {
+      "E-SYNTH-CONNECT-007": 3,
+      "E-SYNTH-IMPEDANCE-001": 38,
+      "E-SYNTH-NAME-004": 1,
+      "E-SYNTH-NAME-008": 4,
+      "E-SYNTH-SCHEM-003": 8,
+      "E-SYNTH-SCHEM-007": 1,
+      "E-SYNTH-SCHEM-009": 10,
+      "W-SYNTH-ANOMALY-001": 1,
+      "W-SYNTH-IMPEDANCE-001": 50,
+      "W-SYNTH-PART-UNVERIFIED": 42,
+      "W-SYNTH-POWER-020": 1,
+      "W-SYNTH-SUPPLY-002": 9
+    }
+  },
+  "knowledge_check": {
+    "violation_count": 0,
+    "violations": []
+  },
+  "scope_note": "Source and registry validation only; does not establish electrical operation, package-map correctness, or routed-board connectivity."
+}

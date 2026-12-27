@@ -1,8 +1,8 @@
 {
   "pass": true,
-  "synth_net_count": 432,
-  "synth_connected_pin_endpoints": 1130,
-  "pcb_connected_pads": 1130,
+  "synth_net_count": 434,
+  "synth_connected_pin_endpoints": 1138,
+  "pcb_connected_pads": 1138,
   "missing_in_pcb": [],
   "extra_in_pcb": []
 }

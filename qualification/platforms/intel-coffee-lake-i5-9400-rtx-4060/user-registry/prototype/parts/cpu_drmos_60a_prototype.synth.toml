@@ -27,7 +27,7 @@ required = false
 [[pins]]
 name = "GND"
 number = "2"
-electrical_type = "power_input"
+electrical_type = "ground_reference"
 required = false
 
 [[pins]]
@@ -51,5 +51,5 @@ required = false
 [[pins]]
 name = "SW"
 number = "6"
-electrical_type = "power_output"
+electrical_type = "output"
 required = false

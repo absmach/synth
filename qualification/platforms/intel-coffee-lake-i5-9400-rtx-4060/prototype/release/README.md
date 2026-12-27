@@ -1,49 +1,53 @@
-# i5-9400 / B360 desktop motherboard prototype
+# i5-9400 / B360 MicroATX routing prototype
 
-This is one 244 mm × 244 mm MicroATX board generated from the Synth design in
-the parent directory. The routed release uses a 12-copper-layer HDI stack,
-0.10 mm routing clearance, 0.20/0.10 mm laser microvias, and 0.46/0.20 mm
-mechanical vias. The component set includes one i5-9400 CPU, B360 PCH, two
-DDR4 UDIMM sockets, one PCIe x16 GPU slot, M.2 NVMe, four SATA ports, ATX/EPS
-power, rear USB/HDMI/Ethernet/audio, firmware, VRM support, passives, and
-MicroATX mounting geometry.
+The single canonical PCB is 244 × 244 mm and has 12 copper layers. It is
+generated from the parent Synth source and has one i5-9400 CPU footprint,
+one B360 PCH footprint, two DDR4 UDIMM sockets, one PCIe x16 GPU slot, M.2
+NVMe, four SATA ports, ATX/EPS inputs, rear USB/HDMI/Ethernet/audio and
+MicroATX mounting locations. The rear connectors face outward from one edge.
+
+## Current evidence
+
+- `final-independent-connectivity.log`: 430/430 routed nets connected,
+  confirmed against KiCad's zone refill.
+- `verification-netlist-parity.json`: 1,138/1,138 connected Synth endpoints
+  match the PCB, with no missing or extra endpoints.
+- `verification-kicad-drc.json`: KiCad 10.0.9 reports 0 violations and 0
+  unconnected items after zone refill. Five DRC check families are explicitly
+  ignored by the saved project configuration.
+- `verification-kicad-erc.json`: KiCad 10.0.9 reports 0 violations. Four ERC
+  check families are explicitly ignored by the saved project configuration.
+- `verification-synth-mcp.json`: Synth MCP 0.1.8 validates the current source
+  with 0 errors and 168 warnings; its support-circuit knowledge check reports
+  0 missing circuits. The warnings still include unverified parts and
+  impedance checks and are not a functional signoff.
+- Current KiCad 3D views are `../images/latest-board-3d-top.png`,
+  `../images/latest-board-3d-bottom.png` and
+  `../images/latest-board-3d-angled.png`. All 12 copper-layer PNG renders are
+  in `../images/current-layers/`; the direct F.Cu/B.Cu views are also copied
+  to `latest-board-top-layer.png` and `latest-board-bottom-layer.png`.
 
 ## Files
 
-- The `.kicad_pcb`, `.kicad_pro`, `.kicad_sch`, and library tables are the
-  editable release design.
-- `../i5_9400_b360_microatx_prototype.synth` is the Synth source; the matching
-  placement sidecar is `../placement.toml`.
-- `fabrication/gerbers/` contains all 12 copper layers plus mask, paste,
-  silkscreen, and outline files. `fabrication/drill/` contains plated,
-  non-plated, and HDI blind-via drill files and the drill report.
-- `verification-*.json` records KiCad DRC/ERC, Synth CLI diagnostics, and
-  Synth-IR-to-PCB netlist parity. `verification-connectivity-independent.txt`
-  records the independent copper/refill connectivity check.
-- `../images/latest-board-3d-*.png` shows the final board from both sides and
-  at an angle; `../images/current-layers/` contains top and bottom copper views.
+- `i5_9400_b360_microatx_prototype.kicad_pcb` and `.kicad_pro` are the
+  canonical editable board and project settings.
+- `i5_9400_b360_microatx_prototype.kicad_sch` is the schematic artifact.
+- `../i5_9400_b360_microatx_prototype.synth` is the authoritative Synth
+  source; placement is in `../placement.toml`.
+- `fabrication-latest.zip` is the Gerber and drill bundle regenerated from
+  this canonical PCB on 2026-12-27. It includes all 12 copper layers, mask,
+  paste, silkscreen, outline, plated and non-plated drills, and the
+  front-to-In1 blind-via drill file.
 
-## Verification
+## Limits
 
-- KRT route plus independent KiCad-refill connectivity check: 432/432 nets
-  connected; 1,130/1,130 Synth-connected pads match the routed PCB netlist.
-- Independent KiCad ERC: zero violations.
-- Independent KiCad DRC: zero errors and zero unconnected items. The 111
-  remaining warnings are 73 dangling-via notices, 31 local footprint-library
-  notices, three silkscreen-edge notices, two co-located-hole notices, and two
-  dangling-track notices.
-- Synth CLI validation completes with 159 warnings and one informational
-  diagnostic. These include prototype-package, support-circuit, and impedance
-  advisories; they are retained in `verification-synth-cli.json`.
-- The final PCB is the single authoritative release board; no routing proof is
-  taken from another motherboard.
+This is a routed topology prototype, not a functionally qualified or
+manufacturing-ready motherboard. CPU, PCH, socket and memory package/pin maps
+are not fully verified against the exact parts. The DIMM 1.2 V rail has no
+regulator source; DDR4 VPP/VTT/reference support and ATX standby/startup/reset
+control are incomplete. Synth still reports high-speed skew advisories. DRC
+and ERC passing do not prove boot, memory timing, signal integrity, power
+integrity or thermal performance. Do not connect this board to a PSU.
 
-## Prototype limits
-
-The CPU, chipset, memory, and PCIe contact maps/package definitions are
-prototype concepts; the CPU contact mapping is explicitly synthetic. This is
-a complete routed topology prototype, not an electrically qualified or
-manufacturing-ready commercial motherboard. Where usable 3D models are not
-available, the render shows the board footprint without a model. Any
-hypothetical fabrication flow must use filled-and-capped IPC-4761 Type VII
-via-in-pad processing for the dense HDI pads.
+Use only the canonical board for routing evidence; no other motherboard's
+copper is used.

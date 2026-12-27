@@ -628,15 +628,5 @@
 		(uuid "25b73744-cd34-4c60-a308-8c9e1b4181dd")
 	)
 	(embedded_fonts no)
-	(model "${KICAD10_3DMODEL_DIR}/Connector_USB.3dshapes/USB3_A_Molex_48406-0001_Horizontal_Stacked.step"
-		(offset
-			(xyz 0 0 0)
-		)
-		(scale
-			(xyz 1 1 1)
-		)
-		(rotate
-			(xyz 0 0 0)
-		)
-	)
+
 )

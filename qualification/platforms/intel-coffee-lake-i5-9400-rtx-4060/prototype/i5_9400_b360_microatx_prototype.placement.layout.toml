@@ -168,10 +168,10 @@ dx = 0.0
 dy = 0.0
 layer = "top"
 priority = "hard"
-rotation = 0
+rotation = 90
 source = "imported"
-x = 38
-y = 216
+x = 180
+y = 220
 
 [components.J13]
 dx = 0.0
@@ -780,7 +780,7 @@ layer = "top"
 priority = "hard"
 rotation = 90
 source = "imported"
-x = 14
+x = 8
 y = 108
 
 [components.J18]
@@ -790,7 +790,7 @@ layer = "top"
 priority = "hard"
 rotation = 90
 source = "imported"
-x = 14
+x = 8
 y = 127
 
 [components.J19]
@@ -800,7 +800,7 @@ layer = "top"
 priority = "hard"
 rotation = 90
 source = "imported"
-x = 14
+x = 8
 y = 146
 
 [components.J16]

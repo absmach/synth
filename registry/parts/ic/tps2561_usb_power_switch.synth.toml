@@ -86,5 +86,5 @@ required = false
 [[pins]]
 name = "PAD"
 number = "11"
-electrical_type = "power_input"
+electrical_type = "ground_reference"
 required = true

@@ -1,0 +1,11 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb
+ENV KNOBS: none
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb...
+Found 7002 segments, 1905 vias, 1882 pads, 12 zones
+Checking 430 routed nets
+  KiCad refill cross-check: ran, 0 KiCad link(s), agrees with copper grading
+
+============================================================
+ALL NETS FULLY CONNECTED!
+============================================================
+EXIT=0

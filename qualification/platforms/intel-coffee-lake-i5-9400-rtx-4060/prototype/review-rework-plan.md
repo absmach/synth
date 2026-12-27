@@ -1,5 +1,23 @@
 # MicroATX review rework plan
 
+## Current pass status (2026-12-27)
+
+The canonical release board is now routed and independently rechecked: all
+430 routed nets connect, Synth-to-PCB endpoint parity passes (1,138/1,138),
+KiCad DRC reports 0 violations/0 unconnected items, and KiCad ERC reports 0
+violations. A current Synth MCP pass reports 0 source errors and 0 missing
+support-circuit findings after correcting registry pin semantics; 168 other
+warnings remain. The earlier pass-58 progress text is obsolete. Current
+evidence is in `review-rework-evidence.md` and `release/`.
+
+Still open before this can be called a plausible motherboard: DDR4 VDD/VPP/
+VTT/reference power support; ATX standby, PS_ON#/PWR_OK and power-button/reset
+sequencing; verified CPU/PCH/DDR package and pin maps; high-speed skew; and a
+fresh fabrication bundle after the latest PCB edits. The next circuit pass
+must start from the current canonical board and add only the missing circuits,
+then route those nets incrementally. Do not replace it with a fresh unrouted
+board.
+
 This rework is driven by the two supplied review captures. The listed defects
 are audit leads; each one must be verified against the checked-in source,
 KiCad pin assignments, footprints, and a cited standard or component document

@@ -275,21 +275,11 @@
       "GND": 0.2,
       "+12V": 0.6
     },
-    "records_rev": 8,
+    "records_rev": 9,
     "repo_rules": {
       "min_via_drill": 0.1
     },
     "route_laps": [
-      {
-        "attackers": {},
-        "gained": [
-          "net_227",
-          "net_240",
-          "net_241"
-        ],
-        "lost": [],
-        "verdict": "accept"
-      },
       {
         "attackers": {},
         "gained": [
@@ -324,6 +314,14 @@
         ],
         "verdict": "accept",
         "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "GND"
+        ],
+        "verdict": "accept",
+        "attackers": {}
       }
     ],
     "via_ring_hole_clearance": {
@@ -348,7 +346,7 @@
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
         "line_style": 0,
-        "microvia_diameter": 0.3,
+        "microvia_diameter": 0.2,
         "microvia_drill": 0.1,
         "name": "Default",
         "pcb_color": "rgba(0, 0, 0, 0.000)",

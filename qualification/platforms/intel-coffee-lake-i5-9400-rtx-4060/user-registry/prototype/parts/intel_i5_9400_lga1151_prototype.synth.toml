@@ -1767,7 +1767,7 @@ required = false
 [[pins]]
 name = "CPU_GND"
 number = "292"
-electrical_type = "power_input"
+electrical_type = "ground_reference"
 required = false
 
 [[pins]]

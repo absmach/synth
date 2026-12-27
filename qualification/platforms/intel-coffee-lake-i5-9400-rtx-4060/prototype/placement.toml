@@ -31,7 +31,7 @@ side = "top"
 
 [[part]]
 ref = "J3"
-x_mm = 120
+x_mm = 60
 y_mm = 220
 rotation_deg = 0
 side = "top"
@@ -115,9 +115,9 @@ side = "top"
 
 [[part]]
 ref = "J12"
-x_mm = 38
-y_mm = 216
-rotation_deg = 0
+x_mm = 180
+y_mm = 220
+rotation_deg = 90
 side = "top"
 
 [[part]]
@@ -548,21 +548,21 @@ side = "top"
 
 [[part]]
 ref = "J17"
-x_mm = 4.0
+x_mm = 8
 y_mm = 108
 rotation_deg = 90
 side = "top"
 
 [[part]]
 ref = "J18"
-x_mm = 4.0
+x_mm = 8
 y_mm = 127
 rotation_deg = 90
 side = "top"
 
 [[part]]
 ref = "J19"
-x_mm = 4.0
+x_mm = 8
 y_mm = 146
 rotation_deg = 90
 side = "top"

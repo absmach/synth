@@ -76,7 +76,7 @@
 		(uuid "81471346-76f0-4fca-bf63-fc911db38764")
 	)
 	(fp_line
-		(start -2.36 19.98)
+		(start -2.36 19.6)
 		(end -2.36 7.58)
 		(stroke
 			(width 0.12)
@@ -96,8 +96,8 @@
 		(uuid "5a1bf191-db46-4dd4-ad98-da5efbfc4ae1")
 	)
 	(fp_line
-		(start 13.79 19.98)
-		(end -2.36 19.98)
+		(start 13.79 19.6)
+		(end -2.36 19.6)
 		(stroke
 			(width 0.12)
 			(type solid)
@@ -106,7 +106,7 @@
 		(uuid "c942dde3-2220-43b9-94b3-3e3c3aa1dfb4")
 	)
 	(fp_line
-		(start 13.79 19.98)
+		(start 13.79 19.6)
 		(end 13.79 7.58)
 		(stroke
 			(width 0.12)
@@ -939,15 +939,5 @@
 		(uuid "9140eb5e-4080-4cbe-80f3-bc779e8aff65")
 	)
 	(embedded_fonts no)
-	(model "${KICAD10_3DMODEL_DIR}/Connector_RJ.3dshapes/RJ45_UDE_RB1-125B8G1A.step"
-		(offset
-			(xyz 0 0 0)
-		)
-		(scale
-			(xyz 1 1 1)
-		)
-		(rotate
-			(xyz 0 0 0)
-		)
-	)
+
 )

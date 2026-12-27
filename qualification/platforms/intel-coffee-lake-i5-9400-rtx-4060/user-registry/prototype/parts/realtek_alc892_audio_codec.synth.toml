@@ -59,7 +59,7 @@ required = false
 [[pins]]
 name = "DVSS"
 number = "7"
-electrical_type = "power_input"
+electrical_type = "ground_reference"
 required = false
 
 [[pins]]
@@ -173,7 +173,7 @@ required = false
 [[pins]]
 name = "AVSS1"
 number = "26"
-electrical_type = "power_input"
+electrical_type = "ground_reference"
 required = false
 
 [[pins]]
@@ -269,7 +269,7 @@ required = false
 [[pins]]
 name = "AVSS2"
 number = "42"
-electrical_type = "power_input"
+electrical_type = "ground_reference"
 required = false
 
 [[pins]]

@@ -616,7 +616,7 @@
 		(roundrect_rratio 0.25)
 	)
 	(embedded_fonts no)
-	(model "${KIPRJMOD}/3dmodels/Package_QFP.3dshapes/LQFP-48_7x7mm_P0.5mm.step"
+	(model "${KIPRJMOD}/../3dmodels/Package_QFP.3dshapes/LQFP-48_7x7mm_P0.5mm.step"
 		(offset
 			(xyz 0 0 0)
 		)
