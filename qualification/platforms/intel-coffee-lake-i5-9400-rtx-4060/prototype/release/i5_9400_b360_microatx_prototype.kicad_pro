@@ -272,7 +272,7 @@
       "min_via_annular_width": 0.05,
       "min_via_diameter": 0.2
     },
-    "records_rev": 14,
+    "records_rev": 16,
     "repo_rules": {
       "min_via_drill": 0.1
     },
@@ -282,14 +282,6 @@
       "hole_clearance": 0.25
     },
     "route_laps": [
-      {
-        "lost": [],
-        "gained": [
-          "VCCSA"
-        ],
-        "verdict": "accept",
-        "attackers": {}
-      },
       {
         "lost": [],
         "gained": [
@@ -345,6 +337,29 @@
         ],
         "verdict": "accept",
         "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "AUDIO_LDO2",
+          "VRM_PHASE1_SW",
+          "VRM_PHASE4_BOOT",
+          "VRM_PHASE4_SW",
+          "net_308",
+          "net_309",
+          "net_310",
+          "net_312",
+          "net_330",
+          "net_344",
+          "net_345",
+          "net_346",
+          "net_347",
+          "net_348",
+          "net_349",
+          "net_385"
+        ],
+        "verdict": "accept",
+        "attackers": {}
       }
     ],
     "power_widths": {
@@ -353,7 +368,11 @@
       "VCCGT": 0.8,
       "VCCSA": 0.6,
       "VCCIO": 0.6,
-      "VDDQ": 0.8
+      "VDDQ": 0.8,
+      "VRM_PHASE4_BOOT": 0.2,
+      "VRM_PHASE4_SW": 0.4,
+      "VRM_PHASE1_SW": 0.4,
+      "AUDIO_LDO2": 0.2
     }
   },
   "libraries": {
