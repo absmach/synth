@@ -67,6 +67,14 @@ motherboard. The source itself still shows these omissions:
   correctly wired DDR4 UDIMM interface. Correcting the package map will change
   physical pad endpoints and requires an isolated candidate plus focused
   memory-net rerouting before promotion.
+- An isolated contact-map candidate now maps the source's 112 logical UDIMM
+  signal pins to the Micron x64 Rev. C Table 4 contacts, including DQ, DQS,
+  address, command and clock pins. Synth validation reports 0 errors and 168
+  warnings for that candidate. It is **not routed or promoted**: only one VDD
+  contact and one VSS contact are currently mapped, and VPP, VTT, VDDSPD,
+  multi-contact VDD/VSS, DM/DBI and SPD control still need their own net and
+  circuit work. The candidate and validation result are under
+  `release/ddr4-pinmap-candidate/`.
 - +5VSB, PS_ON_N and PWR_OK each terminate at the ATX connector. There is no
   standby/Super-I/O power-control path, power-button circuit or reset
   sequencing block. U3.ENABLE is no-connect.
