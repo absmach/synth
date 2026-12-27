@@ -1,0 +1,1228 @@
+version = 1
+outline_mm = [[0, 0], [244, 0], [244, 244], [0, 244]]
+
+[[part]]
+ref = "U1"
+x_mm = 120
+y_mm = 112
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U2"
+x_mm = 120
+y_mm = 165
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J1"
+x_mm = 171
+y_mm = 120
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J2"
+x_mm = 189
+y_mm = 120
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J3"
+x_mm = 60
+y_mm = 220
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J4"
+x_mm = 156
+y_mm = 138
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J5"
+x_mm = 227
+y_mm = 75
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J6"
+x_mm = 227
+y_mm = 90
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J7"
+x_mm = 227
+y_mm = 105
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J8"
+x_mm = 227
+y_mm = 120
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J9"
+x_mm = 229
+y_mm = 178
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J10"
+x_mm = 75
+y_mm = 60
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U3"
+x_mm = 88
+y_mm = 112
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U4"
+x_mm = 145
+y_mm = 140
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U5"
+x_mm = 151
+y_mm = 182
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J11"
+x_mm = 55
+y_mm = 224
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J12"
+x_mm = 180
+y_mm = 220
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J13"
+x_mm = 13.26
+y_mm = 56.5
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J14"
+x_mm = 4.75
+y_mm = 30
+rotation_deg = 270
+side = "top"
+
+[[part]]
+ref = "J15"
+x_mm = 20.03
+y_mm = 75.5
+rotation_deg = 270
+side = "top"
+
+[[part]]
+ref = "U6"
+x_mm = 42
+y_mm = 102
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U7"
+x_mm = 54
+y_mm = 102
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U8"
+x_mm = 42
+y_mm = 112
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U9"
+x_mm = 27
+y_mm = 42
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H1"
+x_mm = 34.29
+y_mm = 10.16
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C13"
+x_mm = 18
+y_mm = 34
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C14"
+x_mm = 37
+y_mm = 96
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C15"
+x_mm = 47
+y_mm = 96
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C16"
+x_mm = 37
+y_mm = 108
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C17"
+x_mm = 47
+y_mm = 108
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C18"
+x_mm = 42
+y_mm = 96
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C19"
+x_mm = 52
+y_mm = 97
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C20"
+x_mm = 20
+y_mm = 44
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C21"
+x_mm = 34
+y_mm = 44
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R3"
+x_mm = 23.91
+y_mm = 35.93
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R4"
+x_mm = 26.91
+y_mm = 35.93
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R5"
+x_mm = 31
+y_mm = 95
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R6"
+x_mm = 20
+y_mm = 77.2
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R7"
+x_mm = 18.5
+y_mm = 90
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R8"
+x_mm = 31
+y_mm = 40
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R9"
+x_mm = 34
+y_mm = 40
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L1"
+x_mm = 45.4
+y_mm = 84.2
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D1"
+x_mm = 18
+y_mm = 48
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D2"
+x_mm = 18
+y_mm = 54
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D3"
+x_mm = 18
+y_mm = 60
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D4"
+x_mm = 18
+y_mm = 66
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D5"
+x_mm = 10
+y_mm = 20
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D6"
+x_mm = 14
+y_mm = 20
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D7"
+x_mm = 18
+y_mm = 20
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D8"
+x_mm = 22
+y_mm = 20
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D9"
+x_mm = 10
+y_mm = 26
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D10"
+x_mm = 14
+y_mm = 26
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D11"
+x_mm = 18
+y_mm = 26
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D12"
+x_mm = 22
+y_mm = 26
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H2"
+x_mm = 80.01
+y_mm = 10.16
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H3"
+x_mm = 237.49
+y_mm = 33.02
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H4"
+x_mm = 237.49
+y_mm = 237.49
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C1"
+x_mm = 96
+y_mm = 100
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C2"
+x_mm = 96
+y_mm = 103
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C3"
+x_mm = 96
+y_mm = 106
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C4"
+x_mm = 97
+y_mm = 109
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C5"
+x_mm = 97
+y_mm = 112
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C6"
+x_mm = 140
+y_mm = 156
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C7"
+x_mm = 145
+y_mm = 162
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C8"
+x_mm = 136
+y_mm = 140
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C9"
+x_mm = 155
+y_mm = 188
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C10"
+x_mm = 17
+y_mm = 50
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C11"
+x_mm = 174
+y_mm = 17
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C12"
+x_mm = 108
+y_mm = 55
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R1"
+x_mm = 160
+y_mm = 183
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R2"
+x_mm = 140.2
+y_mm = 168
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U10"
+x_mm = 42
+y_mm = 58
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C22"
+x_mm = 17
+y_mm = 63
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C23"
+x_mm = 33
+y_mm = 48
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R10"
+x_mm = 38
+y_mm = 63
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "F1"
+x_mm = 30.09
+y_mm = 58.07
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "F2"
+x_mm = 33
+y_mm = 66.5
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J17"
+x_mm = 8
+y_mm = 108
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J18"
+x_mm = 8
+y_mm = 127
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J19"
+x_mm = 8
+y_mm = 146
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J16"
+x_mm = 14
+y_mm = 168
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U11"
+x_mm = 26
+y_mm = 128
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U12"
+x_mm = 42
+y_mm = 175
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U13"
+x_mm = 64
+y_mm = 92
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U14"
+x_mm = 76
+y_mm = 92
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U15"
+x_mm = 88
+y_mm = 92
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U16"
+x_mm = 64
+y_mm = 104
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U17"
+x_mm = 76
+y_mm = 104
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U18"
+x_mm = 88
+y_mm = 104
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L2"
+x_mm = 54
+y_mm = 108
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L3"
+x_mm = 64
+y_mm = 108
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L4"
+x_mm = 74
+y_mm = 108
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L5"
+x_mm = 54
+y_mm = 119
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L6"
+x_mm = 64
+y_mm = 119
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L7"
+x_mm = 74
+y_mm = 119
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C33"
+x_mm = 66
+y_mm = 123
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C34"
+x_mm = 70
+y_mm = 123
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C35"
+x_mm = 74
+y_mm = 123
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C36"
+x_mm = 78
+y_mm = 123
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C37"
+x_mm = 82
+y_mm = 123
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C38"
+x_mm = 86
+y_mm = 123
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C39"
+x_mm = 67
+y_mm = 92
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C40"
+x_mm = 80.1
+y_mm = 84.5
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C41"
+x_mm = 89
+y_mm = 92
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C42"
+x_mm = 64
+y_mm = 110
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C43"
+x_mm = 75.9
+y_mm = 100.5
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C44"
+x_mm = 86.9
+y_mm = 103.5
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C45"
+x_mm = 78
+y_mm = 134
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C46"
+x_mm = 90
+y_mm = 134
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C24"
+x_mm = 26
+y_mm = 122
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C25"
+x_mm = 29
+y_mm = 122
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C26"
+x_mm = 32
+y_mm = 122
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C27"
+x_mm = 35
+y_mm = 122
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C28"
+x_mm = 48
+y_mm = 175
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C29"
+x_mm = 33
+y_mm = 168
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C30"
+x_mm = 33
+y_mm = 186
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C31"
+x_mm = 32
+y_mm = 132
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C32"
+x_mm = 35
+y_mm = 132
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D13"
+x_mm = 22
+y_mm = 163
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D14"
+x_mm = 26
+y_mm = 163
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D15"
+x_mm = 30
+y_mm = 163
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D16"
+x_mm = 34
+y_mm = 163
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D17"
+x_mm = 40
+y_mm = 168
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D18"
+x_mm = 44
+y_mm = 168
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D19"
+x_mm = 48
+y_mm = 168
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D20"
+x_mm = 52
+y_mm = 168
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D21"
+x_mm = 40
+y_mm = 186
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D22"
+x_mm = 44
+y_mm = 186
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D23"
+x_mm = 48
+y_mm = 186
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "D24"
+x_mm = 52
+y_mm = 186
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "F3"
+x_mm = 49
+y_mm = 170
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "F4"
+x_mm = 49
+y_mm = 180
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U19"
+x_mm = 145
+y_mm = 64
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C47"
+x_mm = 150
+y_mm = 64
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C48"
+x_mm = 138
+y_mm = 58
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C49"
+x_mm = 144
+y_mm = 58
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C50"
+x_mm = 150
+y_mm = 58
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C51"
+x_mm = 138
+y_mm = 64
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R12"
+x_mm = 139
+y_mm = 68
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R13"
+x_mm = 143
+y_mm = 68
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R14"
+x_mm = 148
+y_mm = 68
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U20"
+x_mm = 132
+y_mm = 82
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L8"
+x_mm = 145
+y_mm = 82
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U21"
+x_mm = 160
+y_mm = 82
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L9"
+x_mm = 174
+y_mm = 82
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C52"
+x_mm = 126
+y_mm = 78
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C53"
+x_mm = 126
+y_mm = 82
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C54"
+x_mm = 132
+y_mm = 76
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C55"
+x_mm = 138
+y_mm = 76
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C56"
+x_mm = 144
+y_mm = 76
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C57"
+x_mm = 151
+y_mm = 76
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C58"
+x_mm = 157
+y_mm = 76
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C59"
+x_mm = 144
+y_mm = 88
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C60"
+x_mm = 150
+y_mm = 88
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C61"
+x_mm = 132
+y_mm = 88
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C62"
+x_mm = 160
+y_mm = 70
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C63"
+x_mm = 170
+y_mm = 88
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C64"
+x_mm = 176
+y_mm = 88
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C65"
+x_mm = 166
+y_mm = 76
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C66"
+x_mm = 181
+y_mm = 64
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C67"
+x_mm = 186
+y_mm = 64
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C68"
+x_mm = 191
+y_mm = 64
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C69"
+x_mm = 196
+y_mm = 64
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R15"
+x_mm = 148
+y_mm = 92
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R16"
+x_mm = 152
+y_mm = 92
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R17"
+x_mm = 160
+y_mm = 94
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R18"
+x_mm = 164
+y_mm = 94
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R19"
+x_mm = 145
+y_mm = 86
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R20"
+x_mm = 170
+y_mm = 94
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H5"
+x_mm = 237
+y_mm = 122.16
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H6"
+x_mm = 4.35
+y_mm = 239.65
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H7"
+x_mm = 238.5
+y_mm = 226.66
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H8"
+x_mm = 6
+y_mm = 187.16
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H9"
+x_mm = 6
+y_mm = 199.16
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R11"
+x_mm = 57.23
+y_mm = 175.48
+rotation_deg = 0
+side = "top"
+

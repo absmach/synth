@@ -3,12 +3,12 @@ kind = "connector"
 version = 1
 lifecycle = "active"
 description = "288-contact DDR4 UDIMM reference map aligned to Micron MTA16ATF1G64AZ-2G1A1 Rev C Table 4, including x64 signal, supply, reference and NC contacts; controller wiring and module qualification remain in progress."
-kicad_footprint = "DesktopProto:DDR4_UDIMM_288_Concept"
-mpn = "PROTOTYPE"
+kicad_footprint = "DesktopProto:DDR4_UDIMM_288_TE_1-2199188-1"
+mpn = "1-2199188-1"
 
 [footprint_dimensions]
-width_mm = 132
-height_mm = 9.0
+width_mm = 142
+height_mm = 17.0
 edge_mount = false
 courtyard_margin_mm = 0.5
 

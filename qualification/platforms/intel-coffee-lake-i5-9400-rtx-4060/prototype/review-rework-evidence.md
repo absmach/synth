@@ -159,3 +159,20 @@ or physical DRC and has not replaced the routed release PCB.
   canonical PCB. The diagnostics show that route order alone cannot solve the
   current dense DIMM-to-CPU escape; placement/escape geometry must change
   before the candidate is routed again.
+
+## TE DDR4 socket checkpoint, 2026-12-27
+
+Added a footprint-only package for orderable TE 1-2199188-1, using the
+manufacturer's recommended 0.85 mm contact pitch, 2.2 mm row spacing, 0.66 mm
+finished holes and split contact field. It has 288 plated contacts and two
+non-plated retention holes. The exact STEP download was not available, so the
+footprint intentionally has no 3D model. J1/J2 are placed vertically to the
+right of the CPU in the sidecar.
+
+Synth validates the source with 0 errors (176 warnings) and generated a
+175-part unrouted checkpoint at
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_socket_layout_candidate.kicad_pcb`.
+This is a mechanical/layout checkpoint only. The changed through-hole contact
+positions invalidate the old DIMM escape copper; the checkpoint has zero
+tracks and must not replace the canonical routed PCB or be presented as a
+finished board. No router was started in this pass.

@@ -28,20 +28,20 @@ dx = 0.0
 dy = 0.0
 layer = "top"
 priority = "hard"
-rotation = 0
+rotation = 90
 source = "imported"
-x = 105
-y = 32
+x = 171
+y = 120
 
 [components.J2]
 dx = 0.0
 dy = 0.0
 layer = "top"
 priority = "hard"
-rotation = 0
+rotation = 90
 source = "imported"
-x = 105
-y = 47
+x = 189
+y = 120
 
 [components.J3]
 dx = 0.0
