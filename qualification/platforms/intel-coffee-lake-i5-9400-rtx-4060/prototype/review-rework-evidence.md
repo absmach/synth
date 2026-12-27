@@ -300,3 +300,22 @@ cleaner candidate than the all-connected experiment: that experiment had 0
 unconnected items but 1,467 DRC violations, including 199 track crossings and
 199 shorts. The legacy 138-part PCB remains the only clean DRC board (0 DRC
 violations); the 175-part candidate still needs more routing and geometry work.
+
+
+## Latest bounded HDI routing attempt
+
+A KRT `quick 1` pass at 0.075 mm track/clearance on the 12-layer candidate
+reduced KiCad's open count from 305 to **302**. The independent DRC report
+for `resume_batch_058_hdi_escape.kicad_pcb` has **199 violations**, down from
+203 on the previous best checkpoint. KRT routed four single-ended nets in
+that pass; it did not close the board. Checkpoint, log and DRC report are
+saved next to the route candidate.
+
+A follow-up tested HDI microvia escapes for the CPU socket and B360 chipset.
+KRT placed 494 F.Cu-to-In1.Cu microvia escapes (7 declined) at the project's
+0.20/0.10 mm microvia floor, but KiCad then reported 302 unconnected items
+and 546 violations because the escapes were not yet joined into complete
+nets. That file is diagnostic only. Later scoped CPU attempts found the
+remaining pads blocked by static existing copper; one 0.05 mm grid trial
+failed due KRT's memory allocation, and one-net probes did not route. No
+route from those attempts supersedes the 302-open checkpoint.
