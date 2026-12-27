@@ -67,6 +67,7 @@ pub mod result;
 pub mod search_budget;
 pub mod setup;
 mod tau;
+mod tau_resume;
 pub mod tools;
 pub mod trouting;
 pub mod validate;

@@ -575,18 +575,35 @@ fn without_plane_copper(text: &str) -> (String, usize) {
     (out, gone)
 }
 
+/// Names the board an earlier route of this design left, routed or part
+/// routed. Its copper is put back for every net the change since did not
+/// touch, and only the rest is routed.
+pub const ROUTE_FROM_ENV: &str = "SYNTH_TAU_ROUTE_FROM";
+
+/// The copper of the earlier board named by [`ROUTE_FROM_ENV`] put back on
+/// the bare board, when there is such a board and anything of it still holds.
+fn carried_over(bare: &str) -> Option<(String, crate::tau_resume::Carried)> {
+    let path = std::env::var_os(ROUTE_FROM_ENV).filter(|path| !path.is_empty())?;
+    let previous = fs::read_to_string(path).ok()?;
+    crate::tau_resume::with_previous_copper(bare, &previous)
+}
+
 /// Write the board Tau starts from, with its project and rules beside it,
-/// where Tau reads them. Returns its path and how many plane vias and stubs
-/// were left out.
+/// where Tau reads them. Returns its path, how many plane vias and stubs
+/// were left out, and what was carried over from an earlier route.
 fn write_input(
     request: &RouteRequest,
     source: &str,
     work: &Path,
-) -> Result<(PathBuf, usize), RouterFailure> {
+) -> Result<(PathBuf, usize, crate::tau_resume::Carried), RouterFailure> {
     let baseline = request.baseline_path();
     let dir = work.join("input");
     fs::create_dir_all(&dir).map_err(io)?;
     let (bare, removed) = without_plane_copper(source);
+    let (bare, carried) = match carried_over(&bare) {
+        Some((with, carried)) => (with, carried),
+        None => (bare, crate::tau_resume::Carried::default()),
+    };
     let input = dir.join(baseline.file_name().expect("baseline filename"));
     fs::write(&input, bare).map_err(io)?;
     for path in [
@@ -598,7 +615,7 @@ fn write_input(
             fs::copy(&path, input.with_file_name(beside)).map_err(io)?;
         }
     }
-    Ok((input, removed))
+    Ok((input, removed, carried))
 }
 
 /// Which nets stay open and what is in their way, for whoever decides the
@@ -831,25 +848,32 @@ fn spawn(
     })
 }
 
-/// Keep a diagnostic copy when stopping a search leaves a board behind.
+/// Keep the board a route that did not finish left behind: one stopped
+/// early, and one Tau ended itself with connections still open. The copper
+/// it did lay is an hour's work on a large board, and the next route can
+/// start from it (see [`ROUTE_FROM_ENV`]).
 fn retain_partial(
     request: &RouteRequest,
     routed: &Path,
     followed: &Follow,
     mut failure: RouterFailure,
 ) -> RouterFailure {
-    if let Some(why) = &followed.ended {
-        let partial = request.partial_candidate_path();
-        if routed.is_file() && fs::copy(routed, &partial).is_ok() {
-            failure.detail = format!(
-                "{} (search ended early: {why}; partial board saved to {})",
-                failure.detail,
-                partial.display()
-            );
-        } else {
-            failure.detail = format!("{} (search ended early: {why})", failure.detail);
-        }
-    }
+    let partial = request.partial_candidate_path();
+    let saved = routed.is_file() && fs::copy(routed, &partial).is_ok();
+    failure.detail = match (&followed.ended, saved) {
+        (Some(why), true) => format!(
+            "{} (search ended early: {why}; partial board saved to {})",
+            failure.detail,
+            partial.display()
+        ),
+        (Some(why), false) => format!("{} (search ended early: {why})", failure.detail),
+        (None, true) => format!(
+            "{} (partial board saved to {})",
+            failure.detail,
+            partial.display()
+        ),
+        (None, false) => failure.detail,
+    };
     failure
 }
 
@@ -894,7 +918,7 @@ fn board(
     crate::write_artifact(&plan_path, &decisions).map_err(io)?;
     let name = baseline.file_name().expect("baseline filename");
     let routed = work.join(name);
-    let (input, removed) = write_input(request, &source, &work)?;
+    let (input, removed, carried) = write_input(request, &source, &work)?;
     let search = (request.limits.wall_clock.as_secs() / 3).clamp(1, SEARCH_SECS);
     let args = vec![
         "autoroute".to_string(),
@@ -952,6 +976,7 @@ fn board(
                     follow.ended.unwrap_or_else(|| "by Tau".into()),
                 ),
                 ("plane_copper_removed".into(), removed.to_string()),
+                ("carried_over".into(), carried.to_string()),
                 ("plan".into(), decisions.to_string()),
             ]),
             input_hash: request.input_hash.clone(),
