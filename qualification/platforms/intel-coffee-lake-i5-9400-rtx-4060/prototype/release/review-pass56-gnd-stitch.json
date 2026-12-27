@@ -1,0 +1,21 @@
+{
+  "checkpoint": "pass56",
+  "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
+  "targeted_nets": [
+    "GND"
+  ],
+  "routed_nets": [
+    "GND"
+  ],
+  "failed_nets": [],
+  "multipoint_pads_connected": 154,
+  "multipoint_pads_total": 154,
+  "krt_total_new_vias": 17,
+  "krt_summary": "GND pass 1/1; all 154 multipoint pads joined; 0 failed",
+  "independent_connectivity": {
+    "unrouted_signal_nets": 20,
+    "issues": 20,
+    "gnd_disconnected_components": 0
+  },
+  "note": "KRT wrote the route board and recorded a successful net summary; the process stopped during final plane-finalize logging. The resulting board was independently checked; all 20 remaining issues are open signal nets and GND has no disconnected component."
+}

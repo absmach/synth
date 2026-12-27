@@ -1,13 +1,13 @@
 {
-  "checkpoint": "pass55",
+  "checkpoint": "pass56",
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "targeted_nets": 16,
-  "routed_nets": 16,
+  "targeted_nets": 1,
+  "routed_nets": 1,
   "failed_nets": [],
-  "multipoint_pads_connected": 18,
-  "multipoint_pads_total": 18,
-  "improvement": "accepted; 0 lost, 16 gained",
-  "ground_pour_note": "independent pass-55 check confirms 19 disconnected GND components; dedicated stitching/re-pour pass required",
+  "multipoint_pads_connected": 154,
+  "multipoint_pads_total": 154,
+  "improvement": "independent check: 20 signal nets remain open; GND fully connected",
+  "ground_pour_note": "GND now has no disconnected components in the independent connectivity check",
   "geometry": {
     "copper_layers": 12,
     "signal_track_mm": 0.1,
@@ -20,9 +20,9 @@
     "fab_tier": "advanced"
   },
   "independent_connectivity": {
-    "unrouted_nets": 20,
-    "issues": 21,
-    "gnd_disconnected_components": 19
+    "unrouted_signal_nets": 20,
+    "issues": 20,
+    "gnd_disconnected_components": 0
   },
   "router_disconnected_pads_after": 82
 }

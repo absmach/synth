@@ -1,0 +1,150 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/route.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass56-gnd-stitch.kicad_pcb --nets GND --power-nets GND --power-nets-widths 0.2 --ordering mps --track-width 0.2 --via-size 0.25 --via-drill 0.1 --clearance 0.1 --same-net-pad-clearance -1 --layers F.Cu In1.Cu In2.Cu In3.Cu In4.Cu In5.Cu In6.Cu In7.Cu In8.Cu In9.Cu In10.Cu B.Cu --fab-tier advanced --fab-overrides qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass15-krt-overrides.txt --strict-sizes --keep-input-copper --write-fill --stats --max-ripup 0 --json-out qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass56-gnd-stitch.json
+ENV KNOBS: none
+--clearance 0.1: the Default net class routes at it this run; other classes are honoured (pass --clearance-ceiling to cap every class).
+--hole-to-hole-clearance not given; using 0.2mm [board constraint].
+--board-edge-clearance not given; using 0.2mm [board constraint].
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb to expand net patterns...
+Routing 1 nets: ['GND']
+Netclass clearances for 430 net(s), honored in full (no --clearance-ceiling) (mm: [0.09]); cross-class max(A,B) respected.
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb...
+Using 12 routing layers: ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'In5.Cu', 'In6.Cu', 'In7.Cu', 'In8.Cu', 'In9.Cu', 'In10.Cu', 'B.Cu']
+  Layer costs: F.Cu=1.0x, In1.Cu=1.0x, In2.Cu=1.0x, In3.Cu=1.0x, In4.Cu=1.0x, In5.Cu=1.0x, In6.Cu=1.0x, In7.Cu=1.0x, In8.Cu=1.0x, In9.Cu=1.0x, In10.Cu=1.0x, B.Cu=1.0x
+Auto-detected 2 BGA exclusion zone(s):
+  U1: (101.5, 93.5) to (138.5, 130.5), edge_tol=1.01mm
+  U2: (104.6, 149.6) to (136.1, 179.8), edge_tol=0.72mm
+
+Power net width assignments (1 nets):
+  0.2mm: GND
+  .kicad_dru rule 'manufacturer copper to board edge': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'manufacturer copper to hole': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to +3V3 hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V edge inner': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'voltage +12V to +3V3 hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  RULE GUARD: 1 rule(s) KiCad grades that the router does not model (1 can add DRC errors):
+    .kicad_pro board setup: min_via_drill: not read
+  .kicad_dru: rule 'voltage +12V clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+
+Analyzing layer swaps for 1 multi-point net(s) spanning layers...
+
+Using MPS ordering strategy...
+MPS: 1 nets with 0 crossing conflicts detected
+MPS Round 1: 1 units: GND
+Direct-first ordering (#472): 1 bare-ball net(s) moved to the front: GND
+
+Routing 1 single-ended net(s)...
+============================================================
+Building base obstacle map...
+325 unprotected pre-existing net(s) registered as main-pass rip candidates (<=30 seg/<=6 via, custody-backed; KICAD_RIP_PREEXISTING=0 disables)
+  [setup] rules, nets and layer setup: 12.7s (run clock 16s)
+  obstacles: built in 1.1s
+Base obstacle map built in 1.16s
+  [setup] base obstacle map: 1.1s (run clock 17s)
+Found 430 unrouted nets in PCB for stub proximity
+Pre-computing net obstacle cache...
+Net obstacle cache built in 2.11s (430 nets)
+  [setup] net obstacle cache: 2.2s (run clock 19s)
+Plane fragility: exact-fill geometry (42 filled island(s) from KiCad refill)
+Plane fragility field: 18635046 cells near the edges of 12 pour(s) (KICAD_PLANE_FRAGILITY_COST=2.0mm-equiv, DYNAMIC #466 (=0 via KICAD_PLANE_FRAGILITY_DYNAMIC reverts))
+  [setup] plane fragility field: 20.7s (run clock 41s)
+History congestion (#590) armed: +0.1mm-equiv per contest, cap 0.5, escalate 0.0, rip weight 1.0 (radius +0.25mm), frontier weight 0.25
+Setup done in 37.6s (run clock 41s); routing starts
+
+[1/1] Routing GND (id=294)
+  Detected multi-point net with 154 pads (Phase 1: main route only)
+  Existing copper joins 154 terminals into 19 group(s)
+  POUR-LAUNCH v3: +4467 region-laddered target(s) across 19 component(s) (phase 1)
+  Multi-point net Phase 1: routing longest MST edge (pads 120 and 134, length=30.38mm)
+  Phase 1 routed in 11 iterations, 3 segments
+  SUCCESS: 3 segments, 1 vias, 11 iterations, length=0.44mm (stubs=0.00mm) (5.68s)
+
+Sync pcb_data: 6761 -> 6758 (kept stubs) -> 6761 (after adding 3)
+
+============================================================
+Multi-point Phase 3: Routing 17 tap connections
+============================================================
+
+GND (net 294):
+  POUR-LAUNCH v3: +4338 region-laddered target(s) across 18 component(s) (phase 3)
+  Multi-point net Phase 3: routing 17 remaining MST edges (longest first)
+    [1/17] Routing MST edge: pad 108 -> pad 109 (length=12.00mm) target=(61.75, 92.00)
+      Routed in 24578 iterations (0.03s)
+    [2/17] Routing MST edge: pad 101 -> pad 107 (length=9.76mm) target=(58.05, 175.48)
+      Routed in 5711 iterations (0.01s)
+    [3/17] Routing MST edge: pad 136 -> pad 140 (length=8.97mm) target=(145.00, 140.75)
+      Routed in 772 iterations (0.00s)
+    [4/17] Routing MST edge: pad 32 -> pad 30 (length=8.28mm) target=(18.77, 34.00)
+      Routed in 314 iterations (0.00s)
+    [5/17] Routing MST edge: pad 35 -> pad 47 (length=7.58mm) target=(25.60, 41.25)
+      Routed in 9620 iterations (0.01s)
+    [6/17] Routing MST edge: pad 47 -> pad 60 (length=11.92mm) target=(34.77, 44.00)
+      Routed in 7921 iterations (0.01s)
+    [7/17] Routing MST edge: pad 95 -> pad 83 (length=6.77mm) target=(42.00, 102.00)
+      Routed in 16031 iterations (0.02s)
+    [8/17] Routing MST edge: pad 77 -> pad 67 (length=6.38mm) target=(38.83, 63.00)
+      Routed in 3093 iterations (0.00s)
+    [9/17] Routing MST edge: pad 111 -> pad 110 (length=6.00mm) target=(65.97, 124.50)
+      Routed in 81374 iterations (0.08s)
+      barrel-in-fill: weld complete at via (28.70,160.20); trimmed 3 tail node(s)
+    [10/17] Routing MST edge: pad 124 -> pad 129 (length=12.03mm) target=(96.78, 103.00)
+      Routed in 539 iterations (0.00s)
+      barrel-in-fill: weld complete at via (96.20,103.10); trimmed 2 tail node(s)
+    [11/17] Routing MST edge: pad 124 -> pad 123 (length=12.00mm) target=(85.75, 92.00)
+      Routed in 56426 iterations (0.05s)
+      barrel-in-fill: weld complete at via (86.20,92.30); trimmed 4 tail node(s)
+    [12/17] Routing MST edge: pad 60 -> pad 56 (length=5.00mm) target=(33.77, 48.00)
+      Routed in 30047 iterations (0.04s)
+      barrel-in-fill: weld complete at via (33.50,47.80); trimmed 3 tail node(s)
+    [13/17] Routing MST edge: pad 105 -> pad 102 (length=4.00mm) target=(49.05, 186.00)
+      Routed in 28986 iterations (0.03s)
+      barrel-in-fill: weld complete at via (41.90,186.10); trimmed 53 tail node(s)
+    [14/17] Routing MST edge: pad 129 -> pad 128 (length=3.00mm) target=(96.78, 100.00)
+      Routed in 19035 iterations (0.01s)
+      barrel-in-fill: weld complete at via (97.80,98.00); trimmed 20 tail node(s)
+    [15/17] Routing MST edge: pad 129 -> pad 130 (length=3.00mm) target=(96.78, 106.00)
+      Routed in 1220 iterations (0.00s)
+      barrel-in-fill: weld complete at via (96.60,106.10); trimmed 2 tail node(s)
+    [16/17] Routing MST edge: pad 131 -> pad 132 (length=3.00mm) target=(97.78, 112.00)
+      Routed in 1443 iterations (0.00s)
+    [17/17] Routing MST edge: pad 7 -> pad 8 (length=1.50mm) target=(9.75, 34.25)
+      Routed in 199 iterations (0.00s)
+  Phase 3 routing complete: 17 edges, 40 total segments, 17 total vias
+  Added 37 tap segments, 16 tap vias
+  Net total time: 8.27s, 287320 iterations
+Closed 4 stub gap(s) to same-net copper
+Octolinear smoothing: collapsed 3 staircase span(s) on 1 net(s), -0.17 mm of copper (#536)
+Bridged 3 same-net soft joint(s) with a tiny connector
+
+============================================================
+Routing complete
+============================================================
+  Single-ended:  1/1 routed
+  Multi-point:   154/154 pads connected (1 nets)
+  Total vias:    17
+  Search time:   5.68s (net search only, not the whole run)
+  Iterations:    11
+  Fragility refresh (#466): 3 windows, 2.83s total
+  .kicad_dru rule 'manufacturer copper to board edge' (edge_clearance min 0.2 mm): this step's 44 track(s), 17 via(s) it binds keep it (closest 8.48 mm)
+
+Power trace ampacity (bottleneck segment, IPC-2152):
+  GND: 0.41A max (0.200mm on In5.Cu (0.43 oz copper, 10°C rise), IPC-2221: 0.20A)
+JSON_SUMMARY: {"routed_single": ["GND"], "failed_single": [], "open_single": [], "failed_multipoint": [], "multipoint_nets": 1, "multipoint_pads_connected": 154, "multipoint_pads_total": 154, "multipoint_edges_routed": 18, "multipoint_edges_failed": 0, "ripup_success_pairs": [], "rerouted_pairs": [], "single_ended_target_swaps": [], "layer_swaps": 0, "successful": 1, "failed": 0, "total_time": 5.68, "total_iterations": 11, "total_vias": 17, "cleanup_disconnected": [], "min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 0, "nets": [], "narrowed": [], "min_delivered": {}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced", "unsupported_rules": [], "edge_rules": [{"rule": "manufacturer copper to board edge", "min": 0.2, "tracks": 44, "vias": 17, "closer": 0, "closest": 8.48}], "scoped_clearance": {"rules": ["voltage +12V clearance outer", "voltage +12V to +3V3 clearance outer", "voltage +12V to GND clearance outer", "voltage +12V clearance inner", "voltage +12V to +3V3 clearance inner", "voltage +12V to GND clearance inner"], "held_up": []}}, "plane_fragility": {"source": "kicad_refill", "islands": 42, "refill_status": "ok", "why": "the KiCad refill succeeded", "machine_dependent": false}, "oracle_check": "disabled", "pad_pairs_connected": 153, "pad_pairs_total": 153, "power_trace_ampacity": [{"net": "GND", "bottleneck_width_mm": 0.2, "bottleneck_layer": "In5.Cu", "copper_oz": 0.43428571428571433, "max_current_a": 0.2, "max_current_ipc2152_a": 0.41, "temp_rise_c": 10.0, "trace_length_mm": 7.1}], "rule_area_keepouts": [], "scope": "run", "env_knobs": {}}
+
+Writing output to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass56-gnd-stitch.kicad_pcb...
+Successfully wrote qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass56-gnd-stitch.kicad_pcb
+
+Plane finalize (#562): all zone nets complete (fill-aware) -- skipping engine/cleanup legs, oracle verifies
