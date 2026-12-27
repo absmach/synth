@@ -840,7 +840,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 68
+x = 64
 y = 92
 
 [components.U14]
@@ -860,7 +860,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 84
+x = 88
 y = 92
 
 [components.U16]
@@ -870,8 +870,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 68
-y = 99
+x = 64
+y = 104
 
 [components.U17]
 dx = 0.0
@@ -881,7 +881,7 @@ priority = "hard"
 rotation = 0
 source = "imported"
 x = 76
-y = 99
+y = 104
 
 [components.U18]
 dx = 0.0
@@ -890,8 +890,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 84
-y = 99
+x = 88
+y = 104
 
 [components.L2]
 dx = 0.0
@@ -1020,8 +1020,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 67.9
-y = 93.5
+x = 67
+y = 92
 
 [components.C40]
 dx = 0.0
@@ -1050,8 +1050,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 73
-y = 99
+x = 64
+y = 110
 
 [components.C43]
 dx = 0.0
@@ -1150,7 +1150,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 21
+x = 33
 y = 168
 
 [components.C30]
@@ -1160,7 +1160,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 21
+x = 33
 y = 186
 
 [components.C31]
@@ -1230,7 +1230,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 22
+x = 40
 y = 168
 
 [components.D18]
@@ -1240,7 +1240,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 26
+x = 44
 y = 168
 
 [components.D19]
@@ -1250,7 +1250,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 30
+x = 48
 y = 168
 
 [components.D20]
@@ -1260,7 +1260,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 34
+x = 52
 y = 168
 
 [components.D21]
@@ -1270,7 +1270,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 22
+x = 40
 y = 186
 
 [components.D22]
@@ -1280,7 +1280,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 26
+x = 44
 y = 186
 
 [components.D23]
@@ -1290,7 +1290,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 30
+x = 48
 y = 186
 
 [components.D24]
@@ -1300,7 +1300,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 34
+x = 52
 y = 186
 
 [components.F3]

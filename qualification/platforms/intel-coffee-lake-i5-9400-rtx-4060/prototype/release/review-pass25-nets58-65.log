@@ -1,0 +1,275 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/route.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass25-nets58-65.kicad_pcb --nets net_58 net_59 net_60 net_61 net_62 net_63 net_64 net_65 --ordering mps --track-width 0.1 --via-size 0.25 --via-drill 0.1 --clearance 0.1 --same-net-pad-clearance -1 --layers F.Cu In1.Cu In2.Cu In3.Cu In4.Cu In5.Cu In6.Cu In7.Cu In8.Cu In9.Cu In10.Cu B.Cu --fab-tier advanced --fab-overrides qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass15-krt-overrides.txt --strict-sizes --keep-input-copper --write-fill --stats --max-ripup 0 --json-out qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass25-nets58-65.json
+ENV KNOBS: none
+--clearance 0.1: the Default net class routes at it this run; other classes are honoured (pass --clearance-ceiling to cap every class).
+--hole-to-hole-clearance not given; using 0.2mm [board constraint].
+--board-edge-clearance not given; using 0.2mm [board constraint].
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb to expand net patterns...
+Routing 8 nets: ['net_58', 'net_59', 'net_60', 'net_61', 'net_62']...
+Netclass clearances for 430 net(s), honored in full (no --clearance-ceiling) (mm: [0.09]); cross-class max(A,B) respected.
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb...
+Using 12 routing layers: ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'In5.Cu', 'In6.Cu', 'In7.Cu', 'In8.Cu', 'In9.Cu', 'In10.Cu', 'B.Cu']
+  Layer costs: F.Cu=1.0x, In1.Cu=1.0x, In2.Cu=1.0x, In3.Cu=1.0x, In4.Cu=1.0x, In5.Cu=1.0x, In6.Cu=1.0x, In7.Cu=1.0x, In8.Cu=1.0x, In9.Cu=1.0x, In10.Cu=1.0x, B.Cu=1.0x
+  U1: zone DISABLED -- bare ball(s) of selected net(s) inside it (net_59, net_60, net_61, net_63, net_64, net_65) (#472)
+Auto-detected 1 BGA exclusion zone(s):
+  U2: (104.6, 149.6) to (136.1, 179.8), edge_tol=0.72mm
+  .kicad_dru rule 'manufacturer copper to board edge': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'manufacturer copper to hole': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to +3V3 hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V edge inner': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'voltage +12V to +3V3 hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  RULE GUARD: 1 rule(s) KiCad grades that the router does not model (1 can add DRC errors):
+    .kicad_pro board setup: min_via_drill: not read
+  .kicad_dru: rule 'voltage +12V clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+
+Using MPS ordering strategy...
+MPS: Using segment intersection method (no nets on BGA chips)
+MPS: 8 nets with 9 crossing conflicts detected
+MPS Round 1: 5 units: net_58, net_59, net_60, net_61, net_62
+MPS Round 2: 3 units: net_63, net_64, net_65
+Direct-first ordering (#472): 8 bare-ball net(s) moved to the front: net_58, net_59, net_60, net_61, net_62, net_63, net_64, net_65
+
+Routing 8 single-ended net(s)...
+============================================================
+Building base obstacle map...
+126 unprotected pre-existing net(s) registered as main-pass rip candidates (<=30 seg/<=6 via, custody-backed; KICAD_RIP_PREEXISTING=0 disables)
+  [setup] rules, nets and layer setup: 2.4s (run clock 5s)
+Pour guard (#1260): GND pour on B.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on F.Cu is outside this run's nets, and no routed net has a pad inside 1 of its island(s) (49.8 mm^2) -- blocked, so no track cuts them (KICAD_POUR_GUARD=0 reverts)
+Pour guard (#1260): GND pour on F.Cu: islands left crossable -- 2 hold a routed net's terminal; 1 are below the minimum island area on one anchor
+Pour guard (#1260): GND pour on In1.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In10.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In2.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In3.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In4.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In5.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In6.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In7.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In8.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In9.Cu: islands left crossable -- 1 hold a routed net's terminal
+  [setup] pour guard (KiCad zone refill + island scan): 11.7s (run clock 16s)
+Copper-to-hole 0.25mm for NPTH holes (from the floor the board ORIGINALLY declared, which a later step's writeback relaxed in the project, above the 0.2mm fab floor); plated holes and vias: copper clearance
+Base obstacle map built in 12.35s
+Found 430 unrouted nets in PCB for stub proximity
+Pre-computing net obstacle cache...
+Net obstacle cache built in 0.95s (430 nets)
+Plane fragility: exact-fill geometry (15 filled island(s) from KiCad refill)
+Plane fragility field: 10536983 cells near the edges of 12 pour(s) (KICAD_PLANE_FRAGILITY_COST=2.0mm-equiv, DYNAMIC #466 (=0 via KICAD_PLANE_FRAGILITY_DYNAMIC reverts))
+  [setup] plane fragility field: 5.1s (run clock 23s)
+History congestion (#590) armed: +0.1mm-equiv per contest, cap 0.5, escalate 0.0, rip weight 1.0 (radius +0.25mm), frontier weight 0.25
+Setup done in 21.2s (run clock 23s); routing starts
+
+[1/8] Routing net_58 (id=129)
+  A* Search Statistics:
+    Cells expanded:  95,648 (popped from open set)
+    Cells pushed:    591,119 (added to open set)
+    Cells revisited: 129,528 (path improvements)
+    Duplicate skips: 80,498 (already in closed)
+    Path length:     800 grid steps
+    Path cost:       1,569,520
+    Via count:       7
+    Initial h:       1,871,215
+    Final g:         1,569,520
+    Open set size:   414,973 (at termination)
+    Closed set size: 95,647 (unique visited)
+    Heuristic ratio: 1.192 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 119.6x path length (very poor)
+    Revisit ratio:   1.354 (path improvements / expanded)
+    Skip ratio:      0.457 (duplicates / total pops)
+  SUCCESS: 38 segments, 7 vias, 186146 iterations, length=91.98mm (stubs=0.00mm) (0.92s)
+
+[2/8] Routing net_59 (id=130)
+  A* Search Statistics:
+    Cells expanded:  142,897 (popped from open set)
+    Cells pushed:    991,040 (added to open set)
+    Cells revisited: 302,377 (path improvements)
+    Duplicate skips: 142,519 (already in closed)
+    Path length:     832 grid steps
+    Path cost:       1,900,661
+    Via count:       8
+    Initial h:       1,896,925
+    Final g:         1,900,661
+    Open set size:   705,624 (at termination)
+    Closed set size: 142,896 (unique visited)
+    Heuristic ratio: 0.998 (h/g, perfect heuristic)
+    Expansion ratio: 171.8x path length (very poor)
+    Revisit ratio:   2.116 (path improvements / expanded)
+    Skip ratio:      0.499 (duplicates / total pops)
+  SUCCESS: 53 segments, 8 vias, 295416 iterations, length=95.55mm (stubs=0.00mm) (0.97s)
+
+[3/8] Routing net_60 (id=131)
+  A* Search Statistics:
+    Cells expanded:  235,431 (popped from open set)
+    Cells pushed:    668,785 (added to open set)
+    Cells revisited: 207,684 (path improvements)
+    Duplicate skips: 132,468 (already in closed)
+    Path length:     890 grid steps
+    Path cost:       2,028,890
+    Via count:       4
+    Initial h:       2,124,500
+    Final g:         2,028,890
+    Open set size:   300,886 (at termination)
+    Closed set size: 235,430 (unique visited)
+    Heuristic ratio: 1.047 (h/g, weighted A* (h_weight ~1.0))
+    Expansion ratio: 264.5x path length (very poor)
+    Revisit ratio:   0.882 (path improvements / expanded)
+    Skip ratio:      0.360 (duplicates / total pops)
+  SUCCESS: 55 segments, 4 vias, 377899 iterations, length=114.91mm (stubs=0.00mm) (1.09s)
+
+[4/8] Routing net_61 (id=132)
+  A* Search Statistics:
+    Cells expanded:  167,549 (popped from open set)
+    Cells pushed:    1,414,688 (added to open set)
+    Cells revisited: 211,689 (path improvements)
+    Duplicate skips: 166,432 (already in closed)
+    Path length:     874 grid steps
+    Path cost:       1,854,518
+    Via count:       4
+    Initial h:       2,149,258
+    Final g:         1,854,518
+    Open set size:   1,080,707 (at termination)
+    Closed set size: 167,548 (unique visited)
+    Heuristic ratio: 1.159 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 191.7x path length (very poor)
+    Revisit ratio:   1.263 (path improvements / expanded)
+    Skip ratio:      0.498 (duplicates / total pops)
+  SUCCESS: 22 segments, 4 vias, 543981 iterations, length=111.74mm (stubs=0.00mm) (1.27s)
+
+[5/8] Routing net_62 (id=133)
+  A* Search Statistics:
+    Cells expanded:  95,134 (popped from open set)
+    Cells pushed:    771,788 (added to open set)
+    Cells revisited: 87,704 (path improvements)
+    Duplicate skips: 69,039 (already in closed)
+    Path length:     858 grid steps
+    Path cost:       1,852,009
+    Via count:       4
+    Initial h:       2,168,302
+    Final g:         1,852,009
+    Open set size:   607,615 (at termination)
+    Closed set size: 95,133 (unique visited)
+    Heuristic ratio: 1.171 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 110.9x path length (very poor)
+    Revisit ratio:   0.922 (path improvements / expanded)
+    Skip ratio:      0.421 (duplicates / total pops)
+  SUCCESS: 25 segments, 4 vias, 174173 iterations, length=109.72mm (stubs=0.00mm) (0.78s)
+
+[6/8] Routing net_63 (id=134)
+  A* Search Statistics:
+    Cells expanded:  136,163 (popped from open set)
+    Cells pushed:    741,175 (added to open set)
+    Cells revisited: 214,242 (path improvements)
+    Duplicate skips: 122,620 (already in closed)
+    Path length:     836 grid steps
+    Path cost:       1,739,381
+    Via count:       7
+    Initial h:       1,856,684
+    Final g:         1,739,381
+    Open set size:   482,392 (at termination)
+    Closed set size: 136,162 (unique visited)
+    Heuristic ratio: 1.067 (h/g, weighted A* (h_weight ~1.1))
+    Expansion ratio: 162.9x path length (very poor)
+    Revisit ratio:   1.573 (path improvements / expanded)
+    Skip ratio:      0.474 (duplicates / total pops)
+  SUCCESS: 36 segments, 7 vias, 268783 iterations, length=91.38mm (stubs=0.00mm) (0.89s)
+
+[7/8] Routing net_64 (id=135)
+  A* Search Statistics:
+    Cells expanded:  106,360 (popped from open set)
+    Cells pushed:    478,161 (added to open set)
+    Cells revisited: 110,493 (path improvements)
+    Duplicate skips: 75,183 (already in closed)
+    Path length:     837 grid steps
+    Path cost:       1,850,388
+    Via count:       7
+    Initial h:       1,884,298
+    Final g:         1,850,388
+    Open set size:   296,618 (at termination)
+    Closed set size: 106,359 (unique visited)
+    Heuristic ratio: 1.018 (h/g, weighted A* (h_weight ~1.0))
+    Expansion ratio: 127.1x path length (very poor)
+    Revisit ratio:   1.039 (path improvements / expanded)
+    Skip ratio:      0.414 (duplicates / total pops)
+  SUCCESS: 56 segments, 7 vias, 191543 iterations, length=93.20mm (stubs=0.00mm) (0.75s)
+
+[8/8] Routing net_65 (id=136)
+  A* Search Statistics:
+    Cells expanded:  416,477 (popped from open set)
+    Cells pushed:    1,136,852 (added to open set)
+    Cells revisited: 459,971 (path improvements)
+    Duplicate skips: 322,214 (already in closed)
+    Path length:     831 grid steps
+    Path cost:       2,222,203
+    Via count:       5
+    Initial h:       2,109,969
+    Final g:         2,222,203
+    Open set size:   398,161 (at termination)
+    Closed set size: 416,476 (unique visited)
+    Heuristic ratio: 0.949 (h/g, admissible (underestimate))
+    Expansion ratio: 501.2x path length (very poor)
+    Revisit ratio:   1.104 (path improvements / expanded)
+    Skip ratio:      0.436 (duplicates / total pops)
+  SUCCESS: 37 segments, 5 vias, 748691 iterations, length=103.67mm (stubs=0.00mm) (1.78s)
+
+Sync pcb_data: 2017 -> 1695 (kept stubs) -> 2017 (after adding 322)
+Octolinear smoothing: collapsed 41 staircase span(s) on 8 net(s), -36.17 mm of copper (#536)
+Merged 2 collinear joint(s) on 2 net(s): -2 redundant segment(s) (#811)
+
+============================================================
+Routing complete
+============================================================
+  Single-ended:  8/8 routed
+  Total vias:    46
+  Search time:   8.44s (net search only, not the whole run)
+  Iterations:    2,786,632
+  Fragility refresh (#466): 9 windows, 3.35s total
+  .kicad_dru rule 'manufacturer copper to board edge' (edge_clearance min 0.2 mm): this step's 144 track(s), 46 via(s) it binds keep it (closest 29.175 mm)
+JSON_SUMMARY: {"routed_single": ["net_58", "net_59", "net_60", "net_61", "net_62", "net_63", "net_64", "net_65"], "failed_single": [], "open_single": [], "failed_multipoint": [], "multipoint_nets": 0, "multipoint_pads_connected": 0, "multipoint_pads_total": 0, "multipoint_edges_routed": 0, "multipoint_edges_failed": 0, "ripup_success_pairs": [], "rerouted_pairs": [], "single_ended_target_swaps": [], "layer_swaps": 0, "successful": 8, "failed": 0, "total_time": 8.44, "total_iterations": 2786632, "total_vias": 46, "cleanup_disconnected": [], "min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 0, "nets": [], "narrowed": [], "min_delivered": {}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced", "unsupported_rules": [], "edge_rules": [{"rule": "manufacturer copper to board edge", "min": 0.2, "tracks": 144, "vias": 46, "closer": 0, "closest": 29.175}], "scoped_clearance": {"rules": ["voltage +12V clearance outer", "voltage +12V to +3V3 clearance outer", "voltage +12V to GND clearance outer", "voltage +12V clearance inner", "voltage +12V to +3V3 clearance inner", "voltage +12V to GND clearance inner"], "held_up": []}}, "plane_fragility": {"source": "kicad_refill", "islands": 15, "refill_status": "ok", "why": "the KiCad refill succeeded (memo hit)", "machine_dependent": false}, "pour_guard": {"source": "kicad_refill", "why": "", "pours": [{"net": "GND", "layer": "B.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "F.Cu", "blocked_islands": 1, "blocked_mm2": 49.8, "crossable_islands": 2, "minor_islands": 1}, {"net": "GND", "layer": "In1.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In10.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In2.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In3.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In4.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In5.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In6.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In7.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In8.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In9.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}]}, "oracle_check": "disabled", "pad_pairs_connected": 8, "pad_pairs_total": 8, "rule_area_keepouts": [], "scope": "run", "env_knobs": {}}
+
+Writing output to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass25-nets58-65.kicad_pcb...
+Successfully wrote qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass25-nets58-65.kicad_pcb
+  Plane finalize: zone net(s) GND are OUTSIDE this route's --nets scope -- excluded from the finalize BY PLAN. Since #562 a pour alone connects nothing: unless a later route step covers these nets, their pads ship disconnected.
+  Strict collapse (#1063, end of run): removed 28 redundant segment(s) on 8 net(s)
+
+  FAB NOTE (route): 125 via(s) in a pad or paste opening [J1.10 F.Paste (pad), J1.11 F.Paste (pad), J1.12 F.Paste (pad), J1.13 F.Paste (pad), J1.14 F.Paste (pad), J1.16 F.Paste (pad), J1.19 F.Paste (pad), J1.2 F.Paste (pad), +117 more] -- 5 stamped (capping yes) (filling yes), 120 already filled+capped. via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel.
+VIA_IN_PAD_JSON: {"count": 125, "sites": ["J1.10 F.Paste (pad)", "J1.11 F.Paste (pad)", "J1.12 F.Paste (pad)", "J1.13 F.Paste (pad)", "J1.14 F.Paste (pad)", "J1.16 F.Paste (pad)", "J1.19 F.Paste (pad)", "J1.2 F.Paste (pad)", "J1.20 F.Paste (pad)", "J1.23 F.Paste (pad)", "J1.25 F.Paste (pad)", "J1.27 F.Paste (pad)", "J1.28 F.Paste (pad)", "J1.29 F.Paste (pad)", "J1.31 F.Paste (pad)", "J1.32 F.Paste (pad)", "J1.34 F.Paste (pad)", "J1.35 F.Paste (pad)", "J1.36 F.Paste (pad)", "J1.4 F.Paste (pad)", "J1.40 F.Paste (pad)", "J1.42 F.Paste (pad)", "J1.43 F.Paste (pad)", "J1.44 F.Paste (pad)", "J1.45 F.Paste (pad)", "J1.46 F.Paste (pad)", "J1.47 F.Paste (pad)", "J1.49 F.Paste (pad)", "J1.50 F.Paste (pad)", "J1.51 F.Paste (pad)", "J1.52 F.Paste (pad)", "J1.53 F.Paste (pad)", "J1.55 F.Paste (pad)", "J1.58 F.Paste (pad)", "J1.9 F.Paste (pad)", "J3.10 F.Paste (pad)", "J3.15 F.Paste (pad)", "J3.2 F.Paste (pad)", "J3.23 F.Paste (pad)", "J3.25 F.Paste (pad)", "J3.26 F.Paste (pad)", "J3.27 F.Paste (pad)", "J3.32 F.Paste (pad)", "J3.34 F.Paste (pad)", "J3.36 F.Paste (pad)", "J3.40 F.Paste (pad)", "J3.41 F.Paste (pad)", "J3.42 F.Paste (pad)", "J3.43 F.Paste (pad)", "J3.44 F.Paste (pad)", "J3.45 F.Paste (pad)", "J3.46 F.Paste (pad)", "J3.48 F.Paste (pad)", "J3.49 F.Paste (pad)", "J3.50 F.Paste (pad)", "J3.55 F.Paste (pad)", "J3.56 F.Paste (pad)", "J3.57 F.Paste (pad)", "J3.62 F.Paste (pad)", "J3.63 F.Paste (pad)", "J3.8 F.Paste (pad)", "J3.9 F.Paste (pad)", "L6.1 F.Paste (pad)", "U1.101 F.Paste (pad)", "U1.102 F.Paste (pad)", "U1.107 F.Paste (pad)", "U1.111 F.Paste (pad)", "U1.112 F.Paste (pad)", "U1.115 F.Paste (pad)", "U1.116 F.Paste (pad)", "U1.117 F.Paste (pad)", "U1.120 F.Paste (pad)", "U1.126 F.Paste (pad)", "U1.127 F.Paste (pad)", "U1.128 F.Paste (pad)", "U1.130 F.Paste (pad)", "U1.131 F.Paste (pad)", "U1.132 F.Paste (pad)", "U1.14 F.Paste (pad)", "U1.15 F.Paste (pad)", "U1.18 F.Paste (pad)", "U1.19 F.Paste (pad)", "U1.20 F.Paste (pad)", "U1.23 F.Paste (pad)", "U1.24 F.Paste (pad)", "U1.25 F.Paste (pad)", "U1.27 F.Paste (pad)", "U1.28 F.Paste (pad)", "U1.30 F.Paste (pad)", "U1.32 F.Paste (pad)", "U1.33 F.Paste (pad)", "U1.36 F.Paste (pad)", "U1.38 F.Paste (pad)", "U1.39 F.Paste (pad)", "U1.4 F.Paste (pad)", "U1.40 F.Paste (pad)", "U1.41 F.Paste (pad)", "U1.43 F.Paste (pad)", "U1.44 F.Paste (pad)", "U1.5 F.Paste (pad)", "U1.50 F.Paste (pad)", "U1.51 F.Paste (pad)", "U1.54 F.Paste (pad)", "U1.55 F.Paste (pad)", "U1.56 F.Paste (pad)", "U1.58 F.Paste (pad)", "U1.59 F.Paste (pad)", "U1.6 F.Paste (pad)", "U1.60 F.Paste (pad)", "U1.61 F.Paste (pad)", "U1.63 F.Paste (pad)", "U1.64 F.Paste (pad)", "U1.65 F.Paste (pad)", "U1.71 F.Paste (pad)", "U1.74 F.Paste (pad)", "U1.85 F.Paste (pad)", "U1.86 F.Paste (pad)", "U1.87 F.Paste (pad)", "U1.93 F.Paste (pad)", "U1.97 F.Paste (pad)", "U10.7 F.Paste (pad)", "U10.8 F.Paste (pad)", "U10.9 F.Paste (pad)", "U2.C33 F.Paste (pad)", "U2.J35 F.Paste (pad)"], "stamped": 5, "restored": 0, "protected": 120, "unstampable": 0, "site_created": 0, "unprotected": [], "note": "via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel"}
+JSON_SHIPPED_RULES: {"min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 0, "nets": [], "narrowed": [], "min_delivered": {}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced"}, "step_rules": {"edge_rules": [{"rule": "manufacturer copper to board edge", "min": 0.2, "tracks": 116, "vias": 46, "closer": 0, "closest": 29.175}]}}
+JSON_REGRADE: {"board": "file", "graded_nets": 8, "seconds": 8.55, "routed_single": ["net_58", "net_59", "net_60", "net_61", "net_62", "net_63", "net_64", "net_65"], "failed_single": [], "open_single": [], "failed_multipoint": [], "multipoint_pads_total": 0, "multipoint_pads_connected": 0, "successful": 8, "failed": 0, "unowned_broken": [], "recovered": [], "pad_pairs": {}, "broken_by_run": [], "pour_fill": {"graded_on": "kicad_refill", "islands": {"GND on B.Cu": 1, "GND on F.Cu": 4, "GND on In1.Cu": 1, "GND on In10.Cu": 1, "GND on In2.Cu": 1, "GND on In3.Cu": 1, "GND on In4.Cu": 1, "GND on In5.Cu": 1, "GND on In6.Cu": 1, "GND on In7.Cu": 1, "GND on In8.Cu": 1, "GND on In9.Cu": 1}, "poured_nothing": []}}
+
+============================================================
+Run complete -- whole run, re-graded on the written board (8 net(s), 8.6s)
+============================================================
+  Single-ended:  8/8 routed
+  Keep-out rule areas: no forbidden copper inside an area on the shipped board
+JSON_SHIPPED_AUDIT: {"rule_area_keepouts": []}
+  route summary written to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass25-nets58-65.json
+JSON_IMPROVEMENT_GATE: {"lost": [], "gained": ["net_58", "net_59", "net_60", "net_61", "net_62", "net_63", "net_64", "net_65"], "lost_zone": [], "gained_zone": [], "worsened": [], "fragmented": [], "disconnected_pads_before": 437, "disconnected_pads_after": 429, "joins_needed_before": 437, "joins_needed_after": 429, "joins_compared": 430, "nets_compared": 430, "verdict": "accept"}
+JSON_SUMMARY_MIN: {"escalations": 0, "failed": 0, "failed_single": [], "finalize_excluded_nets": ["GND"], "main_loop_time_s": 8.44, "min_clearance_used": 0.1, "multipoint_deficit": 0, "open_single": [], "pad_pairs_open": {"count": 0, "nets": []}, "regraded_nets": 8, "routed": 8, "scope": "merged", "terminal_restores_broken": [], "vias": 46}
+  Copper-to-hole floor this step's copper holds: 0.182843 mm -- it held 0.25 mm and its own copper sits 0.182843 mm from a foreign hole (#1369)
+  DRC settings already consistent (qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass25-nets58-65.kicad_pro)
+  FAB FLOOR RELAXED -- the output project declares a smaller minimum than the board originally did:
+    via diameter: 0.2 mm, unchanged by this step but still below the board's ORIGINAL 0.46mm; 486 of 495 object(s) on this board are below the ORIGINAL 0.46mm
+    via annular ring: 0.05 mm, unchanged by this step but still below the board's ORIGINAL 0.1mm; 486 of 495 object(s) on this board are below the ORIGINAL 0.1mm
+    hole diameter: 0.1 mm, unchanged by this step but still below the board's ORIGINAL 0.2mm
+    copper-to-hole clearance: 0.09 mm, unchanged by this step but still below the board's ORIGINAL 0.25mm; the router holds it at NPTH walls only -- plated holes and vias sit at copper clearance, which re-routing does not change
+    Every checker (check_drc, board_score, KiCad's own DRC) grades against the NEW value, so this copper will read clean. Confirm your fab supports it; if the original number was a real process limit, re-route at that floor rather than shipping this project.
+  Copper-to-hole floor stays 0.09 mm, below the 0.182843 mm this step's copper holds: a routing step never raises a floor, so the lower value an earlier step wrote stands
+  Route-step trade recorded for the next step's gate: lost 0, gained 8 (accept)
+  --write-fill: wrote 15 filled_polygon block(s); the deliverable no longer reads phantom plane opens until refilled
+  --strict-sizes: Design rules [--escalation fab, --fab-tier advanced]: 1 via(s) below the copper-to-hole ring (hole clearance 0.25 mm, held only to 0.1828 mm at the clearance). Details: JSON_SUMMARY design_rules.
+Wall time: 93.6s (whole run)
+EXIT=3

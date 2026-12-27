@@ -3,7 +3,7 @@ kind = "ic"
 version = 1
 lifecycle = "active"
 description = "Realtek ALC892 7.1-channel HD Audio codec; 48-pin LQFP pin functions from datasheet."
-kicad_footprint = "DesktopProto:ALC892_LQFP48_Prototype"
+kicad_footprint = "Package_QFP:LQFP-48_7x7mm_P0.5mm"
 mpn = "ALC892-GR"
 
 [footprint_dimensions]

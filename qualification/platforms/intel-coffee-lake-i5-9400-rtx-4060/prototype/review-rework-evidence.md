@@ -26,3 +26,21 @@
 - [Same Sky SJ1-3525N footprint](https://www.sameskydevices.com/product/resource/pcbfootprint/sj1-3525n)
 - [Same Sky SJ1-3525N 3D model](https://www.sameskydevices.com/product/resource/3dmodel/sj1-3525n)
 - [KiCad Packages3D repository and CC BY-SA license](https://gitlab.com/kicad/libraries/kicad-packages3D)
+
+## Incremental routing checkpoint (2026-12-27)
+
+The repository release PCB is the latest accepted KRT checkpoint, pass 32. Routing resumed from the revised Synth-generated board with only ten old-copper nets retained after exact pad/net/placement parity checks; all new copper was routed on this motherboard. Passes 19–23 and 25–32 have added 223 connected signal nets in accepted runs without losing previously connected signal nets. Routing runs use 12 copper layers, 0.10 mm track/clearance, 0.25/0.10 mm via/drill, advanced HDI process floors, and `--max-ripup 0`; each accepted output is promoted to `release/i5_9400_b360_microatx_prototype.kicad_pcb`.
+
+Independent connectivity on pass 32 still finds 196 open nets (197 total issues) and KiCad DRC finds 347 unconnected items. It reports 74 violations: 10 clearance, 10 solder-mask bridge, 8 PTH-inside-courtyard, 6 invalid-outline, 2 starved-thermal and 1 courtyard-overlap errors, plus warnings. Several accepted batches cut GND-pour islands (3 to 9 open GND pads); that needs ground stitching/re-pour repair. `net_240` remains a known CPU escape blocker. This is not a fully routed or fabrication-ready board. CPU/PCH maps remain synthetic and the startup controller, DDR4 voltage rails, exact MicroATX hole coordinates, and safe power sequencing still need work.
+
+The latest connectivity and DRC reports, route JSON/logs for passes 25–32, and HDI overrides are saved in `release/`. Use the current PCB as the next routing input; do not start from the old pass-99 checkpoint. Continue in small no-rip batches, then repair the reported ground zones and DRC geometry before producing final exports and images.
+
+### Public CAD references checked
+
+The USB2 stacked receptacle and USB3 stacked receptacle footprints in the local registry are the KiCad project footprints for the exact CUI UJ2-ADH-TH and Molex 48406-0001 parts. Their upstream entries also name matching 3D STEP models in KiCad Packages3D. The current machine's installed model bundle lacks those two matching STEP files, so no guessed connector solids were added. The RJ45 footprint matches the UDE RB1-125B8G1A part and its datasheet mating direction; its exact STEP model was not found in the installed bundle. The CUI audio jack uses the vendor's SJ1-3525N model already stored under `prototype/3dmodels/Connector_Audio.3dshapes/`. The local LQFP-48 codec footprint/model is from KiCad Packages3D. KiCad's library license and upstream files are documented at the source links below.
+
+- [KiCad USB2 stacked CUI footprint](https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/master/Connector_USB.pretty/USB_A_CUI_UJ2-ADH-TH_Horizontal_Stacked.kicad_mod)
+- [KiCad USB3 stacked Molex footprint](https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/master/Connector_USB.pretty/USB3_A_Molex_48406-0001_Horizontal_Stacked.kicad_mod)
+- [KiCad Packages3D repository](https://gitlab.com/kicad/libraries/kicad-packages3D)
+- [Molex 48406-0001 public model listing](https://e-nexty.dxp.nexty-ele.com/product_files/download?lc_code=ja&maker_code=MOLEX&product_file_id=5918015&product_id=6299814&product_part_number=484060001&search_log_id=7117861)
+- [Molex mechanical drawing](https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/484/48406/484060001_sd.pdf)

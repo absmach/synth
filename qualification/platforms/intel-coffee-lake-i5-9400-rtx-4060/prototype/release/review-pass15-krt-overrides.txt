@@ -1,0 +1,7 @@
+# Advanced HDI design floor: 0.20/0.10 mm laser microvias where needed.
+via_diameter = 0.2500
+via_drill = 0.1000
+track_width = 0.1000
+clearance = 0.1000
+annular = 0.0750
+board_edge = 0.2000
