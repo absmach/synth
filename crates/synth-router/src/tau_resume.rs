@@ -62,12 +62,16 @@ fn pads_by_net(board: &PcbBoard) -> BTreeMap<String, BTreeSet<PadKey>> {
             if name.is_empty() {
                 continue;
             }
+            // KiCad writes a pad's layers in its own order when it saves a
+            // board: the same layers in another order are the same pad.
+            let mut layers = pad.layers.clone();
+            layers.sort();
             nets.entry(name).or_default().insert((
                 pad.footprint.clone(),
                 pad.number.clone(),
                 pad.at.x_nm,
                 pad.at.y_nm,
-                pad.layers.join(","),
+                layers.join(","),
             ));
         }
     }
@@ -318,6 +322,23 @@ mod tests {
     }
 
     /// R2 moved: both nets end on it, so both are routed again.
+    /// KiCad saves a pad's layers in its own order. A board it saved is
+    /// still the same board, and all of its copper comes back.
+    #[test]
+    fn a_board_kicad_saved_with_pad_layers_in_another_order_is_the_same_board() {
+        let ours = board(20.0, "").replace(
+            r#"(layers "F.Cu")"#,
+            r#"(layers "F.Cu" "F.Paste" "F.Mask")"#,
+        );
+        let saved = board(20.0, ROUTED).replace(
+            r#"(layers "F.Cu")"#,
+            r#"(layers "F.Cu" "F.Mask" "F.Paste")"#,
+        );
+        assert_ne!(ours, board(20.0, ""), "the fixture has pads to rewrite");
+        let (_, carried) = with_previous_copper(&ours, &saved).expect("carried");
+        assert_eq!((carried.nets, carried.items, carried.reopened), (2, 3, 0));
+    }
+
     #[test]
     fn a_net_whose_pad_moved_is_routed_again() {
         assert_eq!(
