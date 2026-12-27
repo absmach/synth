@@ -1,0 +1,1028 @@
+{
+ "routed_single": [
+  "net_337",
+  "HDMI_DDC_LOW_SDA",
+  "net_356",
+  "+3V3",
+  "net_353",
+  "net_354",
+  "net_358",
+  "VRM_PHASE3_BOOT",
+  "+12V",
+  "net_383",
+  "VRM_PHASE2_SW",
+  "+5V",
+  "VRM_PHASE3_SW"
+ ],
+ "failed_single": [
+  "HDMI_DDC_LOW_SCL",
+  "net_355",
+  "net_357"
+ ],
+ "open_single": [],
+ "failed_multipoint": [],
+ "multipoint_nets": 0,
+ "multipoint_pads_connected": 102,
+ "multipoint_pads_total": 102,
+ "multipoint_edges_routed": 0,
+ "multipoint_edges_failed": 0,
+ "ripup_success_pairs": [],
+ "rerouted_pairs": [],
+ "single_ended_target_swaps": [],
+ "layer_swaps": 0,
+ "successful": 13,
+ "failed": 3,
+ "total_time": 16.34,
+ "total_iterations": 4864435,
+ "total_vias": 124,
+ "cleanup_disconnected": [],
+ "min_clearance_used": 0.1,
+ "design_rules": {
+  "escalation_policy": "fab",
+  "fab_tier": "advanced",
+  "board_floors": {
+   "clearance": 0.09,
+   "track_width": 0.09,
+   "via_diameter": 0.2,
+   "via_drill": 0.1,
+   "hole_to_hole": 0.2,
+   "annular": 0.05,
+   "board_edge": 0.2
+  },
+  "count": 3,
+  "nets": [
+   314,
+   317,
+   318
+  ],
+  "narrowed": [
+   {
+    "net": 314,
+    "net_name": "+3V3",
+    "kind": "track_width",
+    "requested": 0.6,
+    "delivered": 0.25,
+    "site": "power copper shipped under width",
+    "count": 1,
+    "length_mm": 19.77
+   },
+   {
+    "net": 317,
+    "net_name": "+12V",
+    "kind": "track_width",
+    "requested": 1.0,
+    "delivered": 0.1,
+    "site": "power copper shipped under width",
+    "count": 1,
+    "length_mm": 4.92
+   },
+   {
+    "net": 318,
+    "net_name": "+5V",
+    "kind": "track_width",
+    "requested": 0.8,
+    "delivered": 0.2,
+    "site": "power copper shipped under width",
+    "count": 1,
+    "length_mm": 6.44
+   }
+  ],
+  "min_delivered": {
+   "track_width": 0.1
+  },
+  "fab_tier_escalations": 0,
+  "fab_tier_contexts": [],
+  "fab_tier_target": "advanced",
+  "edge_rules": [
+   {
+    "rule": "manufacturer copper to board edge",
+    "min": 0.2,
+    "tracks": 734,
+    "vias": 106,
+    "closer": 0,
+    "closest": 5.3
+   },
+   {
+    "rule": "voltage +12V edge inner",
+    "min": 0.2,
+    "tracks": 89,
+    "vias": 18,
+    "closer": 0,
+    "closest": 15.2
+   }
+  ],
+  "unsupported_rules": [],
+  "scoped_clearance": {
+   "rules": [
+    "voltage +12V clearance outer",
+    "voltage +12V to +3V3 clearance outer",
+    "voltage +12V to GND clearance outer",
+    "voltage +12V clearance inner",
+    "voltage +12V to +3V3 clearance inner",
+    "voltage +12V to GND clearance inner"
+   ],
+   "held_up": []
+  }
+ },
+ "plane_fragility": {
+  "source": "kicad_refill",
+  "islands": 34,
+  "refill_status": "ok",
+  "why": "the KiCad refill succeeded",
+  "machine_dependent": false
+ },
+ "rescue": {
+  "attempted": 3,
+  "recovered": [],
+  "improved": [],
+  "unchanged": [
+   "HDMI_DDC_LOW_SCL",
+   "net_355",
+   "net_357"
+  ],
+  "pads_reconnected": 0,
+  "widths": {},
+  "time": 5.88
+ },
+ "terminal_escalations": {
+  "HDMI_DDC_LOW_SCL": "unrecovered",
+  "net_355": "unrecovered",
+  "net_357": "unrecovered"
+ },
+ "oracle_check": "disabled",
+ "blockers": [
+  {
+   "net": "HDMI_DDC_LOW_SCL",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_164",
+     "preexisting": true
+    },
+    {
+     "net": "net_177",
+     "preexisting": true
+    },
+    {
+     "net": "net_243",
+     "preexisting": true
+    },
+    {
+     "net": "net_30",
+     "preexisting": true
+    },
+    {
+     "net": "net_117",
+     "preexisting": true
+    },
+    {
+     "net": "net_49",
+     "preexisting": true
+    },
+    {
+     "net": "HDMI_DDC_HIGH_SDA",
+     "preexisting": true
+    },
+    {
+     "net": "net_54",
+     "preexisting": true
+    },
+    {
+     "net": "net_233",
+     "preexisting": true
+    },
+    {
+     "net": "net_254",
+     "preexisting": true
+    },
+    {
+     "net": "net_276",
+     "preexisting": true
+    },
+    {
+     "net": "net_118",
+     "preexisting": true
+    },
+    {
+     "net": "net_59",
+     "preexisting": true
+    },
+    {
+     "net": "net_113",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_355",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_30",
+     "preexisting": true
+    },
+    {
+     "net": "net_243",
+     "preexisting": true
+    },
+    {
+     "net": "net_49",
+     "preexisting": true
+    },
+    {
+     "net": "net_50",
+     "preexisting": true
+    },
+    {
+     "net": "net_352",
+     "preexisting": true
+    },
+    {
+     "net": "net_224",
+     "preexisting": true
+    },
+    {
+     "net": "net_357",
+     "preexisting": true
+    },
+    {
+     "net": "HDMI_DDC_HIGH_SCL",
+     "preexisting": true
+    },
+    {
+     "net": "net_354",
+     "preexisting": true
+    },
+    {
+     "net": "net_358",
+     "preexisting": true
+    },
+    {
+     "net": "net_68",
+     "preexisting": true
+    },
+    {
+     "net": "net_36",
+     "preexisting": true
+    },
+    {
+     "net": "net_45",
+     "preexisting": true
+    },
+    {
+     "net": "net_254",
+     "preexisting": true
+    },
+    {
+     "net": "net_275",
+     "preexisting": true
+    },
+    {
+     "net": "net_118",
+     "preexisting": true
+    },
+    {
+     "net": "net_63",
+     "preexisting": true
+    },
+    {
+     "net": "net_164",
+     "preexisting": true
+    },
+    {
+     "net": "net_21",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_357",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_50",
+     "preexisting": true
+    },
+    {
+     "net": "net_30",
+     "preexisting": true
+    },
+    {
+     "net": "net_21",
+     "preexisting": true
+    },
+    {
+     "net": "net_45",
+     "preexisting": true
+    },
+    {
+     "net": "net_243",
+     "preexisting": true
+    },
+    {
+     "net": "net_49",
+     "preexisting": true
+    },
+    {
+     "net": "net_354",
+     "preexisting": true
+    },
+    {
+     "net": "net_355",
+     "preexisting": true
+    },
+    {
+     "net": "net_224",
+     "preexisting": true
+    },
+    {
+     "net": "net_352",
+     "preexisting": true
+    },
+    {
+     "net": "net_233",
+     "preexisting": true
+    },
+    {
+     "net": "net_254",
+     "preexisting": true
+    },
+    {
+     "net": "net_117",
+     "preexisting": true
+    },
+    {
+     "net": "net_118",
+     "preexisting": true
+    },
+    {
+     "net": "net_164",
+     "preexisting": true
+    },
+    {
+     "net": "net_113",
+     "preexisting": true
+    }
+   ]
+  }
+ ],
+ "boxed_in": [
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 5270,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 3,
+   "pads": 3,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "HDMI_DDC_LOW_SCL"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 5227,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 3,
+   "pads": 3,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_355"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 5226,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 3,
+   "pads": 3,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_357"
+  }
+ ],
+ "fanout_dropped": [
+  {
+   "verdict": "fanout_dropped",
+   "pad": "U1.313",
+   "component": "U1",
+   "plane_like": false,
+   "pads": [
+    "U1.313"
+   ],
+   "net": "HDMI_DDC_LOW_SCL"
+  },
+  {
+   "verdict": "fanout_dropped",
+   "pad": "U1.310",
+   "component": "U1",
+   "plane_like": false,
+   "pads": [
+    "U1.310"
+   ],
+   "net": "net_355"
+  },
+  {
+   "verdict": "fanout_dropped",
+   "pad": "U1.312",
+   "component": "U1",
+   "plane_like": false,
+   "pads": [
+    "U1.312"
+   ],
+   "net": "net_357"
+  }
+ ],
+ "pad_pairs_connected": 98,
+ "pad_pairs_total": 101,
+ "pad_pairs_open": [
+  {
+   "net": "HDMI_DDC_LOW_SCL",
+   "pairs_connected": 1,
+   "pairs_total": 2,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_355",
+   "pairs_connected": 1,
+   "pairs_total": 2,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_357",
+   "pairs_connected": 1,
+   "pairs_total": 2,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  }
+ ],
+ "power_trace_ampacity": [
+  {
+   "net": "+12V",
+   "bottleneck_width_mm": 0.1,
+   "bottleneck_layer": "F.Cu",
+   "copper_oz": 1.0000000000000002,
+   "max_current_a": 0.45,
+   "max_current_ipc2152_a": 0.45,
+   "temp_rise_c": 10.0,
+   "trace_length_mm": 437.5
+  },
+  {
+   "net": "+3V3",
+   "bottleneck_width_mm": 0.1,
+   "bottleneck_layer": "F.Cu",
+   "copper_oz": 1.0000000000000002,
+   "max_current_a": 0.45,
+   "max_current_ipc2152_a": 0.45,
+   "temp_rise_c": 10.0,
+   "trace_length_mm": 668.1
+  },
+  {
+   "net": "+5V",
+   "bottleneck_width_mm": 0.28,
+   "bottleneck_layer": "In4.Cu",
+   "copper_oz": 0.43428571428571433,
+   "max_current_a": 0.26,
+   "max_current_ipc2152_a": 0.52,
+   "temp_rise_c": 10.0,
+   "trace_length_mm": 535.8
+  },
+  {
+   "net": "VRM_PHASE2_SW",
+   "bottleneck_width_mm": 0.4,
+   "bottleneck_layer": "In2.Cu",
+   "copper_oz": 0.43428571428571433,
+   "max_current_a": 0.34,
+   "max_current_ipc2152_a": 0.67,
+   "temp_rise_c": 10.0,
+   "trace_length_mm": 35.9
+  },
+  {
+   "net": "VRM_PHASE3_BOOT",
+   "bottleneck_width_mm": 0.2,
+   "bottleneck_layer": "In4.Cu",
+   "copper_oz": 0.43428571428571433,
+   "max_current_a": 0.2,
+   "max_current_ipc2152_a": 0.41,
+   "temp_rise_c": 10.0,
+   "trace_length_mm": 7.0
+  },
+  {
+   "net": "VRM_PHASE3_SW",
+   "bottleneck_width_mm": 0.1,
+   "bottleneck_layer": "F.Cu",
+   "copper_oz": 1.0000000000000002,
+   "max_current_a": 0.45,
+   "max_current_ipc2152_a": 0.45,
+   "temp_rise_c": 10.0,
+   "trace_length_mm": 41.0
+  }
+ ],
+ "scope": "merged",
+ "board_scoped_keys": [
+  "power_trace_ampacity",
+  "min_clearance_used"
+ ],
+ "env_knobs": {},
+ "finalize_excluded_nets": [
+  "GND"
+ ],
+ "power_widths": {
+  "+3V3": {
+   "requested_mm": 0.6,
+   "length_mm": 662.3,
+   "under_mm": 19.77,
+   "under_share": 0.0299,
+   "min_mm": 0.25,
+   "by_width_mm": {
+    "0.25": 9.07,
+    "0.28": 3.05,
+    "0.3": 5.62,
+    "0.35": 1.95,
+    "0.36": 0.02,
+    "0.42": 0.02,
+    "0.48": 0.02,
+    "0.54": 0.02,
+    "0.6": 642.52
+   },
+   "in_run_scope": true
+  },
+  "VRM_PHASE2_SW": {
+   "requested_mm": 0.4,
+   "length_mm": 35.79,
+   "under_mm": 0,
+   "under_share": 0.0,
+   "min_mm": 0.4,
+   "by_width_mm": {
+    "0.4": 35.79
+   },
+   "in_run_scope": true
+  },
+  "+12V": {
+   "requested_mm": 1.0,
+   "length_mm": 437.45,
+   "under_mm": 4.92,
+   "under_share": 0.0112,
+   "min_mm": 0.1,
+   "by_width_mm": {
+    "0.1": 0.28,
+    "0.75": 4.63,
+    "1": 432.54
+   },
+   "in_run_scope": true
+  },
+  "+5V": {
+   "requested_mm": 0.8,
+   "length_mm": 527.16,
+   "under_mm": 6.44,
+   "under_share": 0.0122,
+   "min_mm": 0.2,
+   "by_width_mm": {
+    "0.2": 1.7,
+    "0.28": 2.47,
+    "0.3": 1.74,
+    "0.32": 0.14,
+    "0.44": 0.13,
+    "0.56": 0.14,
+    "0.68": 0.12,
+    "0.8": 520.72
+   },
+   "in_run_scope": true
+  },
+  "VRM_PHASE3_BOOT": {
+   "requested_mm": 0.2,
+   "length_mm": 6.43,
+   "under_mm": 0,
+   "under_share": 0.0,
+   "min_mm": 0.2,
+   "by_width_mm": {
+    "0.2": 6.43
+   },
+   "in_run_scope": true
+  },
+  "VRM_PHASE3_SW": {
+   "requested_mm": 0.4,
+   "length_mm": 39.39,
+   "under_mm": 0,
+   "under_share": 0.0,
+   "min_mm": 0.4,
+   "by_width_mm": {
+    "0.4": 39.39
+   },
+   "in_run_scope": true
+  }
+ },
+ "power_widths_measured_on": "written board",
+ "power_widths_run_scope": [
+  "+12V",
+  "+3V3",
+  "+5V",
+  "VRM_PHASE2_SW",
+  "VRM_PHASE3_BOOT",
+  "VRM_PHASE3_SW"
+ ],
+ "regrade": {
+  "board": "file",
+  "graded_nets": 16,
+  "seconds": 15.65,
+  "unowned_broken": [],
+  "recovered": [],
+  "broken_by_run": [],
+  "pour_fill": {
+   "graded_on": "kicad_refill",
+   "islands": {
+    "GND on B.Cu": 1,
+    "GND on F.Cu": 20,
+    "GND on In1.Cu": 4,
+    "GND on In10.Cu": 1,
+    "GND on In2.Cu": 1,
+    "GND on In3.Cu": 1,
+    "GND on In4.Cu": 1,
+    "GND on In5.Cu": 1,
+    "GND on In6.Cu": 1,
+    "GND on In7.Cu": 1,
+    "GND on In8.Cu": 1,
+    "GND on In9.Cu": 1
+   },
+   "poured_nothing": []
+  }
+ },
+ "via_in_pad": {
+  "count": 300,
+  "sites": [
+   "C1.1 F.Paste (pad)",
+   "C13.1 F.Paste (pad)",
+   "C15.1 F.Paste (pad)",
+   "C20.1 F.Paste (pad)",
+   "C24.1 F.Paste (pad)",
+   "C28.1 F.Paste (pad)",
+   "C3.1 F.Paste (pad)",
+   "C33.1 F.Paste (pad)",
+   "C34.1 F.Paste (pad)",
+   "C35.1 F.Paste (pad)",
+   "C38.1 F.Paste (pad)",
+   "C41.1 F.Paste (pad)",
+   "C45.1 F.Paste (pad)",
+   "C46.1 F.Paste (pad)",
+   "C8.1 F.Paste (pad)",
+   "D23.1 F.Paste (pad)",
+   "D7.1 F.Paste (pad)",
+   "J1.10 F.Paste (pad)",
+   "J1.105 F.Paste (pad)",
+   "J1.108 F.Paste (pad)",
+   "J1.11 F.Paste (pad)",
+   "J1.12 F.Paste (pad)",
+   "J1.13 F.Paste (pad)",
+   "J1.14 F.Paste (pad)",
+   "J1.16 F.Paste (pad)",
+   "J1.19 F.Paste (pad)",
+   "J1.2 F.Paste (pad)",
+   "J1.20 F.Paste (pad)",
+   "J1.23 F.Paste (pad)",
+   "J1.25 F.Paste (pad)",
+   "J1.27 F.Paste (pad)",
+   "J1.28 F.Paste (pad)",
+   "J1.29 F.Paste (pad)",
+   "J1.31 F.Paste (pad)",
+   "J1.32 F.Paste (pad)",
+   "J1.34 F.Paste (pad)",
+   "J1.35 F.Paste (pad)",
+   "J1.36 F.Paste (pad)",
+   "J1.4 F.Paste (pad)",
+   "J1.40 F.Paste (pad)",
+   "J1.42 F.Paste (pad)",
+   "J1.43 F.Paste (pad)",
+   "J1.44 F.Paste (pad)",
+   "J1.45 F.Paste (pad)",
+   "J1.46 F.Paste (pad)",
+   "J1.47 F.Paste (pad)",
+   "J1.49 F.Paste (pad)",
+   "J1.50 F.Paste (pad)",
+   "J1.51 F.Paste (pad)",
+   "J1.52 F.Paste (pad)",
+   "J1.53 F.Paste (pad)",
+   "J1.55 F.Paste (pad)",
+   "J1.58 F.Paste (pad)",
+   "J1.69 F.Paste (pad)",
+   "J1.73 F.Paste (pad)",
+   "J1.74 F.Paste (pad)",
+   "J1.77 F.Paste (pad)",
+   "J1.79 F.Paste (pad)",
+   "J1.9 F.Paste (pad)",
+   "J1.94 F.Paste (pad)",
+   "J1.95 F.Paste (pad)",
+   "J1.97 F.Paste (pad)",
+   "J14.12 F.Paste (pad)",
+   "J14.18 F.Paste (pad)",
+   "J14.19 F.Paste (pad)",
+   "J14.3 F.Paste (pad)",
+   "J14.9 F.Paste (pad)",
+   "J2.10 F.Paste (pad)",
+   "J2.103 F.Paste (pad)",
+   "J2.106 F.Paste (pad)",
+   "J2.107 F.Paste (pad)",
+   "J2.108 F.Paste (pad)",
+   "J2.109 F.Paste (pad)",
+   "J2.11 F.Paste (pad)",
+   "J2.17 F.Paste (pad)",
+   "J2.20 F.Paste (pad)",
+   "J2.28 F.Paste (pad)",
+   "J2.29 F.Paste (pad)",
+   "J2.33 F.Paste (pad)",
+   "J2.34 F.Paste (pad)",
+   "J2.36 F.Paste (pad)",
+   "J2.37 F.Paste (pad)",
+   "J2.39 F.Paste (pad)",
+   "J2.40 F.Paste (pad)",
+   "J2.44 F.Paste (pad)",
+   "J2.48 F.Paste (pad)",
+   "J2.49 F.Paste (pad)",
+   "J2.55 F.Paste (pad)",
+   "J2.56 F.Paste (pad)",
+   "J2.61 F.Paste (pad)",
+   "J2.65 F.Paste (pad)",
+   "J2.66 F.Paste (pad)",
+   "J2.68 F.Paste (pad)",
+   "J2.69 F.Paste (pad)",
+   "J2.74 F.Paste (pad)",
+   "J2.75 F.Paste (pad)",
+   "J2.89 F.Paste (pad)",
+   "J2.90 F.Paste (pad)",
+   "J2.91 F.Paste (pad)",
+   "J2.93 F.Paste (pad)",
+   "J2.96 F.Paste (pad)",
+   "J2.97 F.Paste (pad)",
+   "J3.10 F.Paste (pad)",
+   "J3.15 F.Paste (pad)",
+   "J3.2 F.Paste (pad)",
+   "J3.23 F.Paste (pad)",
+   "J3.25 F.Paste (pad)",
+   "J3.26 F.Paste (pad)",
+   "J3.27 F.Paste (pad)",
+   "J3.32 F.Paste (pad)",
+   "J3.34 F.Paste (pad)",
+   "J3.36 F.Paste (pad)",
+   "J3.40 F.Paste (pad)",
+   "J3.41 F.Paste (pad)",
+   "J3.42 F.Paste (pad)",
+   "J3.43 F.Paste (pad)",
+   "J3.44 F.Paste (pad)",
+   "J3.45 F.Paste (pad)",
+   "J3.46 F.Paste (pad)",
+   "J3.48 F.Paste (pad)",
+   "J3.49 F.Paste (pad)",
+   "J3.50 F.Paste (pad)",
+   "J3.55 F.Paste (pad)",
+   "J3.56 F.Paste (pad)",
+   "J3.57 F.Paste (pad)",
+   "J3.62 F.Paste (pad)",
+   "J3.63 F.Paste (pad)",
+   "J3.67 F.Paste (pad)",
+   "J3.8 F.Paste (pad)",
+   "J3.9 F.Paste (pad)",
+   "L2.2 F.Paste (pad)",
+   "L3.1 F.Paste (pad)",
+   "L3.2 F.Paste (pad)",
+   "L4.1 F.Paste (pad)",
+   "L4.2 F.Paste (pad)",
+   "L5.2 F.Paste (pad)",
+   "L6.1 F.Paste (pad)",
+   "L6.2 F.Paste (pad)",
+   "R4.1 F.Paste (pad)",
+   "R4.2 F.Paste (pad)",
+   "R8.2 F.Paste (pad)",
+   "U1.101 F.Paste (pad)",
+   "U1.102 F.Paste (pad)",
+   "U1.107 F.Paste (pad)",
+   "U1.111 F.Paste (pad)",
+   "U1.112 F.Paste (pad)",
+   "U1.115 F.Paste (pad)",
+   "U1.116 F.Paste (pad)",
+   "U1.117 F.Paste (pad)",
+   "U1.120 F.Paste (pad)",
+   "U1.126 F.Paste (pad)",
+   "U1.127 F.Paste (pad)",
+   "U1.128 F.Paste (pad)",
+   "U1.130 F.Paste (pad)",
+   "U1.131 F.Paste (pad)",
+   "U1.132 F.Paste (pad)",
+   "U1.135 F.Paste (pad)",
+   "U1.136 F.Paste (pad)",
+   "U1.137 F.Paste (pad)",
+   "U1.139 F.Paste (pad)",
+   "U1.14 F.Paste (pad)",
+   "U1.140 F.Paste (pad)",
+   "U1.141 F.Paste (pad)",
+   "U1.142 F.Paste (pad)",
+   "U1.145 F.Paste (pad)",
+   "U1.146 F.Paste (pad)",
+   "U1.149 F.Paste (pad)",
+   "U1.15 F.Paste (pad)",
+   "U1.150 F.Paste (pad)",
+   "U1.153 F.Paste (pad)",
+   "U1.164 F.Paste (pad)",
+   "U1.167 F.Paste (pad)",
+   "U1.168 F.Paste (pad)",
+   "U1.169 F.Paste (pad)",
+   "U1.173 F.Paste (pad)",
+   "U1.18 F.Paste (pad)",
+   "U1.180 F.Paste (pad)",
+   "U1.181 F.Paste (pad)",
+   "U1.183 F.Paste (pad)",
+   "U1.184 F.Paste (pad)",
+   "U1.189 F.Paste (pad)",
+   "U1.19 F.Paste (pad)",
+   "U1.190 F.Paste (pad)",
+   "U1.198 F.Paste (pad)",
+   "U1.20 F.Paste (pad)",
+   "U1.200 F.Paste (pad)",
+   "U1.203 F.Paste (pad)",
+   "U1.204 F.Paste (pad)",
+   "U1.208 F.Paste (pad)",
+   "U1.218 F.Paste (pad)",
+   "U1.220 F.Paste (pad)",
+   "U1.23 F.Paste (pad)",
+   "U1.230 F.Paste (pad)",
+   "U1.24 F.Paste (pad)",
+   "U1.241 F.Paste (pad)",
+   "U1.247 F.Paste (pad)",
+   "U1.249 F.Paste (pad)",
+   "U1.25 F.Paste (pad)",
+   "U1.250 F.Paste (pad)",
+   "U1.252 F.Paste (pad)",
+   "U1.255 F.Paste (pad)",
+   "U1.256 F.Paste (pad)",
+   "U1.258 F.Paste (pad)",
+   "U1.259 F.Paste (pad)",
+   "U1.261 F.Paste (pad)",
+   "U1.264 F.Paste (pad)",
+   "U1.267 F.Paste (pad)",
+   "U1.268 F.Paste (pad)",
+   "U1.27 F.Paste (pad)",
+   "U1.270 F.Paste (pad)",
+   "U1.271 F.Paste (pad)",
+   "U1.276 F.Paste (pad)",
+   "U1.277 F.Paste (pad)",
+   "U1.278 F.Paste (pad)",
+   "U1.28 F.Paste (pad)",
+   "U1.282 F.Paste (pad)",
+   "U1.284 F.Paste (pad)",
+   "U1.285 F.Paste (pad)",
+   "U1.286 F.Paste (pad)",
+   "U1.287 F.Paste (pad)",
+   "U1.289 F.Paste (pad)",
+   "U1.291 F.Paste (pad)",
+   "U1.295 F.Paste (pad)",
+   "U1.296 F.Paste (pad)",
+   "U1.297 F.Paste (pad)",
+   "U1.298 F.Paste (pad)",
+   "U1.30 F.Paste (pad)",
+   "U1.305 F.Paste (pad)",
+   "U1.309 F.Paste (pad)",
+   "U1.311 F.Paste (pad)",
+   "U1.32 F.Paste (pad)",
+   "U1.33 F.Paste (pad)",
+   "U1.36 F.Paste (pad)",
+   "U1.38 F.Paste (pad)",
+   "U1.39 F.Paste (pad)",
+   "U1.4 F.Paste (pad)",
+   "U1.40 F.Paste (pad)",
+   "U1.41 F.Paste (pad)",
+   "U1.43 F.Paste (pad)",
+   "U1.44 F.Paste (pad)",
+   "U1.5 F.Paste (pad)",
+   "U1.50 F.Paste (pad)",
+   "U1.51 F.Paste (pad)",
+   "U1.54 F.Paste (pad)",
+   "U1.55 F.Paste (pad)",
+   "U1.56 F.Paste (pad)",
+   "U1.58 F.Paste (pad)",
+   "U1.59 F.Paste (pad)",
+   "U1.6 F.Paste (pad)",
+   "U1.60 F.Paste (pad)",
+   "U1.61 F.Paste (pad)",
+   "U1.63 F.Paste (pad)",
+   "U1.64 F.Paste (pad)",
+   "U1.65 F.Paste (pad)",
+   "U1.71 F.Paste (pad)",
+   "U1.74 F.Paste (pad)",
+   "U1.85 F.Paste (pad)",
+   "U1.86 F.Paste (pad)",
+   "U1.87 F.Paste (pad)",
+   "U1.93 F.Paste (pad)",
+   "U1.97 F.Paste (pad)",
+   "U10.2 F.Paste (pad)",
+   "U10.3 F.Paste (pad)",
+   "U10.7 F.Paste (pad)",
+   "U10.8 F.Paste (pad)",
+   "U10.9 F.Paste (pad)",
+   "U11.1 F.Paste (pad)",
+   "U11.9 F.Paste (pad)",
+   "U12.2 F.Paste (pad)",
+   "U12.3 F.Paste (pad)",
+   "U12.5 F.Paste (pad)",
+   "U13.1 F.Paste (pad)",
+   "U14.3 F.Paste (pad)",
+   "U15.1 F.Paste (pad)",
+   "U15.3 F.Paste (pad)",
+   "U15.5 F.Paste (pad)",
+   "U16.1 F.Paste (pad)",
+   "U17.1 F.Paste (pad)",
+   "U18.1 F.Paste (pad)",
+   "U2.AA22 F.Paste (pad)",
+   "U2.AG5 F.Paste (pad)",
+   "U2.C33 F.Paste (pad)",
+   "U2.C9 F.Paste (pad)",
+   "U2.J35 F.Paste (pad)",
+   "U3.1 F.Paste (pad)",
+   "U3.12 F.Paste (pad)",
+   "U3.15 F.Paste (pad)",
+   "U3.4 F.Paste (pad)",
+   "U3.5 F.Paste (pad)",
+   "U3.6 F.Paste (pad)",
+   "U3.8 F.Paste (pad)",
+   "U3.9 F.Paste (pad)",
+   "U4.2 F.Paste (pad)",
+   "U6.27 F.Paste (pad)",
+   "U6.51 F.Paste (pad)",
+   "U6.64 F.Paste (pad)",
+   "U8.8 F.Paste (pad)",
+   "U9.2 F.Paste (pad)",
+   "U9.7 F.Paste (pad)"
+  ],
+  "stamped": 46,
+  "restored": 0,
+  "protected": 254,
+  "unstampable": 0,
+  "site_created": 0,
+  "unprotected": [],
+  "note": "via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel"
+ },
+ "pour_cuts": [
+  {
+   "net": "GND",
+   "open_pads_before": 9,
+   "open_pads_after": 13
+  }
+ ],
+ "rule_area_keepouts": [],
+ "improvement_gate": {
+  "lost": [],
+  "gained": [
+   "+12V",
+   "+3V3",
+   "+5V",
+   "HDMI_DDC_LOW_SDA",
+   "VRM_PHASE2_SW",
+   "VRM_PHASE3_BOOT",
+   "VRM_PHASE3_SW",
+   "net_337",
+   "net_353",
+   "net_354",
+   "net_356",
+   "net_358",
+   "net_383"
+  ],
+  "lost_zone": [],
+  "gained_zone": [],
+  "worsened": [
+   [
+    "GND",
+    9,
+    13
+   ]
+  ],
+  "fragmented": [
+   [
+    "GND",
+    9,
+    13
+   ]
+  ],
+  "disconnected_pads_before": 240,
+  "disconnected_pads_after": 146,
+  "joins_needed_before": 239,
+  "joins_needed_after": 145,
+  "joins_compared": 430,
+  "nets_compared": 430,
+  "excluded_plane_nets": [
+   "GND"
+  ],
+  "rejected_on_excluded_plane_nets_alone": false,
+  "verdict": "accept"
+ }
+}

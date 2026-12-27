@@ -1,0 +1,1106 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/route.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass48-power-io-rails.kicad_pcb --nets net_353 net_354 net_355 net_356 net_357 HDMI_DDC_LOW_SCL HDMI_DDC_LOW_SDA net_358 +3V3 net_337 VRM_PHASE2_SW +12V +5V net_383 VRM_PHASE3_BOOT VRM_PHASE3_SW --power-nets +3V3 +12V +5V VRM_PHASE2_SW VRM_PHASE3_SW VRM_PHASE3_BOOT --power-nets-widths 0.6 1.0 0.8 0.4 0.4 0.2 --ordering mps --track-width 0.1 --via-size 0.25 --via-drill 0.1 --clearance 0.1 --same-net-pad-clearance -1 --layers F.Cu In1.Cu In2.Cu In3.Cu In4.Cu In5.Cu In6.Cu In7.Cu In8.Cu In9.Cu In10.Cu B.Cu --fab-tier advanced --fab-overrides qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass15-krt-overrides.txt --strict-sizes --keep-input-copper --write-fill --stats --max-ripup 0 --json-out qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass48-power-io-rails.json
+ENV KNOBS: none
+--clearance 0.1: the Default net class routes at it this run; other classes are honoured (pass --clearance-ceiling to cap every class).
+--hole-to-hole-clearance not given; using 0.2mm [board constraint].
+--board-edge-clearance not given; using 0.2mm [board constraint].
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb to expand net patterns...
+Routing 16 nets: ['net_353', 'net_354', 'net_355', 'net_356', 'net_357']...
+Netclass clearances for 430 net(s), honored in full (no --clearance-ceiling) (mm: [0.09]); cross-class max(A,B) respected.
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb...
+Using 12 routing layers: ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'In5.Cu', 'In6.Cu', 'In7.Cu', 'In8.Cu', 'In9.Cu', 'In10.Cu', 'B.Cu']
+  Layer costs: F.Cu=1.0x, In1.Cu=1.0x, In2.Cu=1.0x, In3.Cu=1.0x, In4.Cu=1.0x, In5.Cu=1.0x, In6.Cu=1.0x, In7.Cu=1.0x, In8.Cu=1.0x, In9.Cu=1.0x, In10.Cu=1.0x, B.Cu=1.0x
+  U1: zone DISABLED -- bare ball(s) of selected net(s) inside it (HDMI_DDC_LOW_SCL, HDMI_DDC_LOW_SDA, net_353, net_354, net_355, net_356, ...) (#472)
+  U2: zone DISABLED -- bare ball(s) of selected net(s) inside it (net_337) (#472)
+
+Power net width assignments (6 nets):
+  0.2mm: VRM_PHASE3_BOOT
+  0.4mm: VRM_PHASE2_SW, VRM_PHASE3_SW
+  0.6mm: +3V3
+  0.8mm: +5V
+  1.0mm: +12V
+  .kicad_dru rule 'manufacturer copper to board edge': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'manufacturer copper to hole': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to +3V3 hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V edge inner': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'voltage +12V to +3V3 hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  RULE GUARD: 1 rule(s) KiCad grades that the router does not model (1 can add DRC errors):
+    .kicad_pro board setup: min_via_drill: not read
+  .kicad_dru: rule 'voltage +12V clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+
+Using MPS ordering strategy...
+MPS: Using segment intersection method (no nets on BGA chips)
+MPS: 16 nets with 81 crossing conflicts detected
+MPS Round 1: 4 units: VRM_PHASE3_BOOT, +12V, net_383, net_337
+MPS Round 2: 2 units: HDMI_DDC_LOW_SCL, net_355
+MPS Round 3: 2 units: VRM_PHASE2_SW, net_357
+MPS Round 4: 2 units: HDMI_DDC_LOW_SDA, net_356
+MPS Round 5: 1 units: +5V
+MPS Round 6: 1 units: VRM_PHASE3_SW
+MPS Round 7: 1 units: +3V3
+MPS Round 8: 1 units: net_353
+MPS Round 9: 1 units: net_354
+MPS Round 10: 1 units: net_358
+Direct-first ordering (#472): 10 bare-ball net(s) moved to the front: net_337, HDMI_DDC_LOW_SCL, net_355, net_357, HDMI_DDC_LOW_SDA, net_356, +3V3, net_353, ...
+
+Routing 16 single-ended net(s)...
+============================================================
+Building base obstacle map...
+251 unprotected pre-existing net(s) registered as main-pass rip candidates (<=30 seg/<=6 via, custody-backed; KICAD_RIP_PREEXISTING=0 disables)
+  [setup] rules, nets and layer setup: 2.7s (run clock 5s)
+Pour guard (#1260): GND pour on B.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on F.Cu is outside this run's nets, and no routed net has a pad inside 2 of its island(s) (60.8 mm^2) -- blocked, so no track cuts them (KICAD_POUR_GUARD=0 reverts)
+Pour guard (#1260): GND pour on F.Cu: islands left crossable -- 7 hold a routed net's terminal; 6 are below the minimum island area on one anchor
+Pour guard (#1260): GND pour on In1.Cu: islands left crossable -- 4 hold a routed net's terminal
+Pour guard (#1260): GND pour on In10.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In2.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In3.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In4.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In5.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In6.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In7.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In8.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In9.Cu: islands left crossable -- 1 hold a routed net's terminal
+  [setup] pour guard (KiCad zone refill + island scan): 20.1s (run clock 26s)
+Base obstacle map built in 21.07s
+Found 430 unrouted nets in PCB for stub proximity
+Pre-computing net obstacle cache...
+Net obstacle cache built in 1.69s (430 nets)
+  [setup] net obstacle cache: 1.7s (run clock 28s)
+Plane fragility: exact-fill geometry (29 filled island(s) from KiCad refill)
+Plane fragility field: 14678842 cells near the edges of 12 pour(s) (KICAD_PLANE_FRAGILITY_COST=2.0mm-equiv, DYNAMIC #466 (=0 via KICAD_PLANE_FRAGILITY_DYNAMIC reverts))
+  [setup] plane fragility field: 7.0s (run clock 35s)
+History congestion (#590) armed: +0.1mm-equiv per contest, cap 0.5, escalate 0.0, rip weight 1.0 (radius +0.25mm), frontier weight 0.25
+Setup done in 32.7s (run clock 35s); routing starts
+
+[1/16] Routing net_337 (id=315)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 1 and 2, length=97.95mm)
+  Phase 1 routed in 68499 iterations, 25 segments
+  SUCCESS: 25 segments, 5 vias, 68499 iterations, length=81.55mm (stubs=0.00mm) (0.73s)
+
+[2/16] Routing HDMI_DDC_LOW_SCL (id=311)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 1 and 2, length=143.12mm)
+  Phase 1 edge (pads 1,2) failed after 5287 iterations - trying next MST edge
+  Multi-point net Phase 1: retrying with next MST edge (2/2) (pads 0 and 1, length=8.84mm)
+  Phase 1 routed in 21695 iterations, 11 segments
+  SUCCESS: 11 segments, 0 vias, 21695 iterations, length=9.18mm (stubs=0.00mm) (0.87s)
+
+[3/16] Routing net_355 (id=308)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 0 and 2, length=172.30mm)
+  Phase 1 edge (pads 0,2) failed after 5262 iterations - trying next MST edge
+  Multi-point net Phase 1: retrying with next MST edge (2/2) (pads 0 and 1, length=7.95mm)
+  Phase 1 routed in 8948 iterations, 10 segments
+  SUCCESS: 10 segments, 2 vias, 8948 iterations, length=7.86mm (stubs=0.00mm) (0.60s)
+
+[4/16] Routing net_357 (id=310)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 1 and 2, length=164.93mm)
+  Phase 1 edge (pads 1,2) failed after 5246 iterations - trying next MST edge
+  Multi-point net Phase 1: retrying with next MST edge (2/2) (pads 0 and 1, length=14.45mm)
+  Phase 1 routed in 25409 iterations, 18 segments
+  SUCCESS: 18 segments, 2 vias, 25409 iterations, length=18.02mm (stubs=0.00mm) (0.59s)
+
+[5/16] Routing HDMI_DDC_LOW_SDA (id=312)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 0 and 2, length=153.59mm)
+  Phase 1 routed in 333456 iterations, 73 segments
+  SUCCESS: 73 segments, 9 vias, 333456 iterations, length=125.75mm (stubs=0.00mm) (0.78s)
+
+[6/16] Routing net_356 (id=309)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 1 and 2, length=177.16mm)
+  Phase 1 edge (pads 1,2) failed after 610000 iterations - trying next MST edge
+  Multi-point net Phase 1: retrying with next MST edge (2/2) (pads 0 and 1, length=11.45mm)
+  Phase 1 routed in 627720 iterations, 13 segments
+  SUCCESS: 13 segments, 2 vias, 627720 iterations, length=10.31mm (stubs=0.00mm) (1.01s)
+
+[7/16] Routing +3V3 (id=314)
+  Detected multi-point net with 40 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 17 and 28, length=96.43mm)
+  Phase 1 routed in 257819 iterations, 41 segments
+  SUCCESS: 41 segments, 6 vias, 257819 iterations, length=120.00mm (stubs=0.00mm) (0.92s)
+
+[8/16] Routing net_353 (id=306)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 0 and 2, length=176.28mm)
+  Phase 1 edge (pads 0,2) failed after 410000 iterations - trying next MST edge
+  Multi-point net Phase 1: retrying with next MST edge (2/2) (pads 0 and 1, length=23.45mm)
+  Phase 1 routed in 453842 iterations, 20 segments
+  SUCCESS: 20 segments, 2 vias, 453842 iterations, length=25.29mm (stubs=0.00mm) (0.79s)
+
+[9/16] Routing net_354 (id=307)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 0 and 2, length=177.70mm)
+  Phase 1 edge (pads 0,2) failed after 1010000 iterations - trying next MST edge
+  Multi-point net Phase 1: retrying with next MST edge (2/2) (pads 0 and 1, length=10.95mm)
+  Phase 1 routed in 1012462 iterations, 13 segments
+  SUCCESS: 13 segments, 2 vias, 1012462 iterations, length=13.38mm (stubs=0.00mm) (1.34s)
+
+[10/16] Routing net_358 (id=313)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+No route found after 200000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 610000 iterations (both directions)
+  FAILED: Could not find route (0.95s)
+  Forward direction failed fastest (205000 iterations, 10000 blocked cells)
+  Frontier blocked by 101 nets (4808 cells, 4808 unique; near: 954 src, 0 tgt)
+  Coverage: 4808/10000 frontier cells attributed to routed nets; 5192 static/unrippable
+  Top blockers:
+    1. net_264: 178 (3.7%), 178 uniq (100%), near: 37 src, 0 tgt
+    2. net_278: 164 (3.4%), 164 uniq (100%), near: 43 src, 0 tgt
+    3. net_116: 161 (3.3%), 161 uniq (100%), near: 55 src, 0 tgt
+    4. HDMI_DDC_LOW_SDA: 155 (3.2%), 155 uniq (100%), near: 47 src, 0 tgt
+    5. net_236: 132 (2.7%), 132 uniq (100%)
+    6. net_111: 121 (2.5%), 121 uniq (100%), near: 63 src, 0 tgt
+    7. net_121: 117 (2.4%), 117 uniq (100%), near: 72 src, 0 tgt
+    8. net_173: 116 (2.4%), 116 uniq (100%), near: 52 src, 0 tgt
+    9. net_248: 115 (2.4%), 115 uniq (100%), near: 50 src, 0 tgt
+    10. net_109: 114 (2.4%), 114 uniq (100%)
+    ... and 91 more nets (3435 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.315 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_358 attached, so no rip authority or retry can reach it. Re-run the fanout for this net: bga_fanout.py, or for a QFN/QFP pad qfn_fanout.py --escape-method underpad (the stub escape skips interior pads, #1641), with a smaller --via-size if the via did not fit.
+  Hint: the blocking copper belongs to 6 pre-existing net(s) committed by an earlier run/step; 6 of them this run may not rip. Retry with --rip-existing-nets 'net_174' 'net_162' 'net_152' 'net_185' 'net_184' 'net_175' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. A rip lifts their tracks and vias only; their pads stay. If pads wall the failed pad, no rip frees it: check the pad first with py_tools/check_reachability.py <board> --pad <REF.PAD>, which sets the routing aside -- CAGED there is placement, not copper. 2 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them closer to the grid -- a rip at this grid does not move them.
+
+[11/16 (1 failed)] Routing VRM_PHASE3_BOOT (id=320)
+  A* Search Statistics:
+    Cells expanded:  2,188 (popped from open set)
+    Cells pushed:    7,576 (added to open set)
+    Cells revisited: 983 (path improvements)
+    Duplicate skips: 674 (already in closed)
+    Path length:     59 grid steps
+    Path cost:       237,888
+    Via count:       2
+    Initial h:       143,566
+    Final g:         237,888
+    Open set size:   4,714 (at termination)
+    Closed set size: 2,187 (unique visited)
+    Heuristic ratio: 0.604 (h/g, admissible (underestimate))
+    Expansion ratio: 37.1x path length (very poor)
+    Revisit ratio:   0.449 (path improvements / expanded)
+    Skip ratio:      0.235 (duplicates / total pops)
+  SUCCESS: 9 segments, 2 vias, 2862 iterations, length=7.86mm (stubs=0.00mm) (0.52s)
+
+[12/16 (1 failed)] Routing +12V (id=317)
+  Detected multi-point net with 16 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 10 and 14, length=144.25mm)
+  Phase 1 routed in 79912 iterations, 40 segments
+  SUCCESS: 40 segments, 2 vias, 79912 iterations, length=151.64mm (stubs=0.00mm) (0.68s)
+
+[13/16 (1 failed)] Routing net_383 (id=319)
+  A* Search Statistics:
+    Cells expanded:  389,727 (popped from open set)
+    Cells pushed:    802,643 (added to open set)
+    Cells revisited: 304,703 (path improvements)
+    Duplicate skips: 223,237 (already in closed)
+    Path length:     260 grid steps
+    Path cost:       976,054
+    Via count:       3
+    Initial h:       523,139
+    Final g:         976,054
+    Open set size:   189,679 (at termination)
+    Closed set size: 389,726 (unique visited)
+    Heuristic ratio: 0.536 (h/g, admissible (underestimate))
+    Expansion ratio: 1499.0x path length (very poor)
+    Revisit ratio:   0.782 (path improvements / expanded)
+    Skip ratio:      0.364 (duplicates / total pops)
+  SUCCESS: 29 segments, 3 vias, 622964 iterations, length=33.61mm (stubs=0.00mm) (1.69s)
+
+[14/16 (1 failed)] Routing VRM_PHASE2_SW (id=316)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 0 and 1, length=34.75mm)
+  Phase 1 routed in 57712 iterations, 19 segments
+  SUCCESS: 19 segments, 3 vias, 57712 iterations, length=29.42mm (stubs=0.00mm) (0.62s)
+
+[15/16 (1 failed)] Routing +5V (id=318)
+  Detected multi-point net with 25 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 19 and 22, length=179.25mm)
+  Phase 1 routed in 592963 iterations, 56 segments
+  SUCCESS: 56 segments, 3 vias, 592963 iterations, length=214.40mm (stubs=0.00mm) (1.56s)
+
+[16/16 (1 failed)] Routing VRM_PHASE3_SW (id=321)
+  Detected multi-point net with 3 pads (Phase 1: main route only)
+  Multi-point net Phase 1: routing longest MST edge (pads 0 and 1, length=38.78mm)
+  Phase 1 routed in 72449 iterations, 31 segments
+  SUCCESS: 31 segments, 2 vias, 72449 iterations, length=39.23mm (stubs=0.00mm) (0.62s)
+
+Sync pcb_data: 5399 -> 4991 (kept stubs) -> 5399 (after adding 408)
+
+============================================================
+Multi-point Phase 3: Routing 85 tap connections
+============================================================
+Phase 3 order (boxed-in risk first): +5V, +3V3, net_355, net_357, net_356, net_354, HDMI_DDC_LOW_SCL, net_353, HDMI_DDC_LOW_SDA, +12V, VRM_PHASE3_SW, net_337, VRM_PHASE2_SW
+
++5V (net 318):
+  Multi-point net Phase 3: routing 23 remaining MST edges (longest first)
+    [1/85] Routing MST edge: pad 19 -> pad 17 (length=12.00mm) target=(75.25, 104.00)
+      Routed in 16355 iterations (0.03s)
+    [2/85] Routing MST edge: pad 17 -> pad 16 (length=12.00mm) target=(75.25, 92.00)
+      Routed in 6259 iterations (0.01s)
+    [3/85] Routing MST edge: pad 16 -> pad 15 (length=12.00mm) target=(63.25, 92.00)
+      Routed in 1184 iterations (0.01s)
+    [4/85] Routing MST edge: pad 15 -> pad 10 (length=56.73mm) target=(40.52, 58.00)
+      Routed in 6850 iterations (0.02s)
+    [5/85] Routing MST edge: pad 15 -> pad 14 (length=12.00mm) target=(60.75, 101.50)
+      Routed in 1295 iterations (0.01s)
+    [6/85] Routing MST edge: pad 14 -> pad 2 (length=53.02mm) target=(28.23, 122.00)
+      Routed in 58979 iterations (0.16s)
+    [7/85] Routing MST edge: pad 16 -> pad 18 (length=12.00mm) target=(87.25, 92.00)
+      Routed in 22030 iterations (0.04s)
+    [8/85] Routing MST edge: pad 2 -> pad 4 (length=8.69mm) target=(30.16, 128.75)
+      Wide power route blocked - routed short edge at 0.2000mm (down from 0.8000)
+      Routed in 853037 iterations (0.97s)
+    [9/85] Routing MST edge: pad 4 -> pad 11 (length=56.11mm) target=(40.52, 174.50)
+      Wide route blocked - retrying at default track width (neck-down)
+      Routed in 735467 iterations (1.03s)
+    [10/85] Routing MST edge: pad 22 -> pad 23 (length=4.20mm) target=(234.50, 140.20)
+      Routed in 70211 iterations (0.06s)
+    [11/85] Routing MST edge: pad 23 -> pad 24 (length=4.20mm) target=(234.50, 144.40)
+      Routed in 77434 iterations (0.06s)
+    [12/85] Routing MST edge: pad 24 -> pad 20 (length=18.10mm) target=(229.00, 157.00)
+      Routed in 917141 iterations (1.26s)
+    [13/85] Routing MST edge: pad 20 -> pad 21 (length=8.40mm) target=(229.00, 165.40)
+      Routed in 45271 iterations (0.05s)
+    [14/85] Routing MST edge: pad 10 -> pad 9 (length=0.50mm) target=(40.52, 57.50)
+      Routed in 5007 iterations (0.01s)
+    [15/85] Routing MST edge: pad 9 -> pad 6 (length=17.80mm) target=(32.23, 48.00)
+      Routed in 3652 iterations (0.01s)
+    [16/85] Routing MST edge: pad 6 -> pad 7 (length=5.00mm) target=(33.23, 44.00)
+      Routed in 15784 iterations (0.04s)
+    [17/85] Routing MST edge: pad 7 -> pad 5 (length=5.40mm) target=(31.82, 40.00)
+      Routed in 2967 iterations (0.01s)
+    [18/85] Routing MST edge: pad 5 -> pad 3 (length=5.18mm) target=(28.40, 41.75)
+      Routed in 231053 iterations (0.27s)
+    [19/85] Routing MST edge: pad 3 -> pad 1 (length=18.92mm) target=(17.23, 34.00)
+      Routed in 2306 iterations (0.01s)
+    [20/85] Routing MST edge: pad 1 -> pad 0 (length=15.23mm) target=(9.75, 26.25)
+      Routed in 879712 iterations (1.44s)
+    [21/85] Routing MST edge: pad 5 -> pad 8 (length=3.00mm) target=(34.83, 40.00)
+      Routed in 1437 iterations (0.01s)
+    [22/85] Routing MST edge: pad 11 -> pad 12 (length=0.50mm) target=(40.52, 175.00)
+      Routed in 5273 iterations (0.02s)
+    [23/85] Routing MST edge: pad 12 -> pad 13 (length=6.70mm) target=(47.23, 175.00)
+      Routed in 901 iterations (0.01s)
+  Phase 3 routing complete: 23 edges, 273 total segments, 27 total vias
+  Added 217 tap segments, 24 tap vias
+  #444 seam re-ask: +5V tree is 1.30x its MST bound -- re-asking whole
+
+  Re-routing +5V (net 318)...
+  Multi-point net Phase 1: routing longest MST edge (pads 19 and 22, length=179.25mm)
+  Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+  No route found after 200000 iterations (forward), trying backward...
+  dynamic iterations (#529): search extended to 382866 (base 200000)
+  Phase 1 routed in 592866 iterations, 56 segments
+    Re-routed main path: 56 segments, 3 vias
+  Multi-point net Phase 3: routing 23 remaining MST edges (longest first)
+    [1/0] Routing MST edge: pad 19 -> pad 17 (length=12.00mm) target=(75.25, 104.00)
+      Routed in 16355 iterations (0.03s)
+    [2/0] Routing MST edge: pad 17 -> pad 16 (length=12.00mm) target=(75.25, 92.00)
+      Routed in 6259 iterations (0.01s)
+    [3/0] Routing MST edge: pad 16 -> pad 15 (length=12.00mm) target=(63.25, 92.00)
+      Routed in 1184 iterations (0.01s)
+    [4/0] Routing MST edge: pad 15 -> pad 10 (length=56.73mm) target=(40.52, 58.00)
+      Routed in 6850 iterations (0.02s)
+    [5/0] Routing MST edge: pad 15 -> pad 14 (length=12.00mm) target=(60.75, 101.50)
+      Routed in 1295 iterations (0.01s)
+    [6/0] Routing MST edge: pad 14 -> pad 2 (length=53.02mm) target=(28.23, 122.00)
+      Routed in 58979 iterations (0.14s)
+    [7/0] Routing MST edge: pad 16 -> pad 18 (length=12.00mm) target=(87.25, 92.00)
+      Routed in 22030 iterations (0.03s)
+    [8/0] Routing MST edge: pad 2 -> pad 4 (length=8.69mm) target=(30.16, 128.75)
+      Wide power route blocked - routed short edge at 0.2000mm (down from 0.8000)
+      Routed in 853037 iterations (0.86s)
+    [9/0] Routing MST edge: pad 4 -> pad 11 (length=56.11mm) target=(40.52, 174.50)
+      Wide route blocked - retrying at default track width (neck-down)
+      Routed in 735467 iterations (1.06s)
+    [10/0] Routing MST edge: pad 22 -> pad 23 (length=4.20mm) target=(234.50, 140.20)
+      Routed in 70211 iterations (0.07s)
+    [11/0] Routing MST edge: pad 23 -> pad 24 (length=4.20mm) target=(234.50, 144.40)
+      Routed in 77434 iterations (0.07s)
+    [12/0] Routing MST edge: pad 24 -> pad 20 (length=18.10mm) target=(229.00, 157.00)
+      Routed in 917141 iterations (1.31s)
+    [13/0] Routing MST edge: pad 20 -> pad 21 (length=8.40mm) target=(229.00, 165.40)
+      Routed in 45271 iterations (0.06s)
+    [14/0] Routing MST edge: pad 10 -> pad 9 (length=0.50mm) target=(40.52, 57.50)
+      Routed in 5007 iterations (0.01s)
+    [15/0] Routing MST edge: pad 9 -> pad 6 (length=17.80mm) target=(32.23, 48.00)
+      Routed in 3652 iterations (0.01s)
+    [16/0] Routing MST edge: pad 6 -> pad 7 (length=5.00mm) target=(33.23, 44.00)
+      Routed in 15784 iterations (0.05s)
+    [17/0] Routing MST edge: pad 7 -> pad 5 (length=5.40mm) target=(31.82, 40.00)
+      Routed in 2967 iterations (0.01s)
+    [18/0] Routing MST edge: pad 5 -> pad 3 (length=5.18mm) target=(28.40, 41.75)
+      Routed in 231053 iterations (0.28s)
+    [19/0] Routing MST edge: pad 3 -> pad 1 (length=18.92mm) target=(17.23, 34.00)
+      Routed in 2306 iterations (0.01s)
+    [20/0] Routing MST edge: pad 1 -> pad 0 (length=15.23mm) target=(9.75, 26.25)
+      Routed in 879712 iterations (1.47s)
+    [21/0] Routing MST edge: pad 5 -> pad 8 (length=3.00mm) target=(34.83, 40.00)
+      Routed in 1437 iterations (0.01s)
+    [22/0] Routing MST edge: pad 11 -> pad 12 (length=0.50mm) target=(40.52, 175.00)
+      Routed in 5273 iterations (0.01s)
+    [23/0] Routing MST edge: pad 12 -> pad 13 (length=6.70mm) target=(47.23, 175.00)
+      Routed in 901 iterations (0.01s)
+  Phase 3 routing complete: 23 edges, 273 total segments, 27 total vias
+    Re-routed 217 tap segments, 24 tap vias
+  Net total time: 25.52s, 4552568 iterations
+
++3V3 (net 314):
+  Multi-point net Phase 3: routing 38 remaining MST edges (longest first)
+    [24/85] Routing MST edge: pad 28 -> pad 29 (length=24.32mm) target=(139.22, 156.00)
+      Routed in 30058 iterations (0.06s)
+    [25/85] Routing MST edge: pad 29 -> pad 30 (length=19.53mm) target=(143.50, 140.75)
+      Routed in 23555 iterations (0.04s)
+    [26/85] Routing MST edge: pad 30 -> pad 26 (length=9.03mm) target=(135.22, 140.00)
+      Routed in 41225 iterations (0.08s)
+    [27/85] Routing MST edge: pad 30 -> pad 31 (length=3.00mm) target=(146.50, 140.75)
+      Routed in 3763 iterations (0.01s)
+    [28/85] Routing MST edge: pad 31 -> pad 34 (length=13.00mm) target=(155.25, 136.50)
+      Wide power route blocked - routed short edge at 0.1500mm (down from 0.6000)
+      Routed in 36454 iterations (0.11s)
+    [29/85] Routing MST edge: pad 28 -> pad 27 (length=1.95mm) target=(135.28, 178.32)
+      Routed in 2772 iterations (0.01s)
+    [30/85] Routing MST edge: pad 27 -> pad 33 (length=21.08mm) target=(154.59, 180.09)
+      Routed in 20798 iterations (0.04s)
+    [31/85] Routing MST edge: pad 33 -> pad 35 (length=9.14mm) target=(160.82, 183.00)
+      Routed in 25497 iterations (0.05s)
+    [32/85] Routing MST edge: pad 35 -> pad 38 (length=73.18mm) target=(229.00, 178.00)
+      Routed in 43782 iterations (0.06s)
+    [33/85] Routing MST edge: pad 33 -> pad 32 (length=8.27mm) target=(154.22, 188.00)
+      Routed in 21239 iterations (0.05s)
+    [34/85] Routing MST edge: pad 38 -> pad 39 (length=5.50mm) target=(234.50, 178.00)
+      Routed in 108304 iterations (0.11s)
+    [35/85] Routing MST edge: pad 38 -> pad 37 (length=4.20mm) target=(229.00, 173.80)
+      Routed in 39460 iterations (0.04s)
+    [36/85] Routing MST edge: pad 37 -> pad 36 (length=42.00mm) target=(229.00, 131.80)
+      Routed in 54728 iterations (0.05s)
+    [37/85] Routing MST edge: pad 17 -> pad 16 (length=0.50mm) target=(40.52, 175.50)
+      Wide power route blocked - routed short edge at 0.1000mm (down from 0.6000)
+      Routed in 15009 iterations (0.08s)
+    [38/85] Routing MST edge: pad 16 -> pad 3 (length=64.94mm) target=(21.84, 129.25)
+      Wide route blocked - retrying at default track width (neck-down)
+      Routed in 716057 iterations (0.90s)
+    [39/85] Routing MST edge: pad 3 -> pad 2 (length=4.00mm) target=(21.84, 125.25)
+      Routed in 5961 iterations (0.01s)
+    [40/85] Routing MST edge: pad 2 -> pad 6 (length=6.64mm) target=(25.23, 122.00)
+      Routed in 39 iterations (0.00s)
+    [41/85] Routing MST edge: pad 6 -> pad 12 (length=31.59mm) target=(37.56, 102.75)
+      Wide route blocked - retrying at default track width (neck-down)
+      Routed in 62242 iterations (0.11s)
+    [42/85] Routing MST edge: pad 12 -> pad 11 (length=4.50mm) target=(37.56, 98.25)
+      Wide power route blocked - routed short edge at 0.3000mm (down from 0.6000)
+      Routed in 432483 iterations (0.38s)
+    [43/85] Routing MST edge: pad 11 -> pad 10 (length=3.59mm) target=(36.23, 96.00)
+      Routed in 4137 iterations (0.01s)
+    [44/85] Routing MST edge: pad 10 -> pad 0 (length=24.55mm) target=(16.18, 91.50)
+      Routed in 26291 iterations (0.04s)
+    [45/85] Routing MST edge: pad 0 -> pad 4 (length=26.30mm) target=(23.68, 72.70)
+      Routed in 24768 iterations (0.04s)
+    [46/85] Routing MST edge: pad 11 -> pad 13 (length=1.38mm) target=(38.25, 97.56)
+      Wide power route blocked - routed short edge at 0.3000mm (down from 0.6000)
+      Routed in 410035 iterations (0.50s)
+    [47/85] Routing MST edge: pad 13 -> pad 20 (length=6.50mm) target=(44.75, 97.56)
+      Wide power route blocked - routed short edge at 0.1500mm (down from 0.6000)
+      Routed in 862364 iterations (0.80s)
+    [48/85] Routing MST edge: pad 20 -> pad 23 (length=5.88mm) target=(46.44, 101.75)
+      backward stuck (1 < 5000), forward=5000  [x2]
+        backward cell (464, 1018, layer=0): ok, 8/8 neighbors blocked (margin=5)
+          Blocking obstacles: LAN_0V9(6 track, 1 pad), LAN_CT(1 pad)
+        backward cell (464, 1018, layer=0): ok, 8/8 neighbors blocked (margin=3)
+          Blocking obstacles: LAN_0V9(5 track, 1 pad), LAN_CT(1 pad)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x10]
+      No route found after 200000 iterations (forward), trying backward...  [x2]
+      No route found after 5000 iterations (forward), trying backward...  [x4]
+      No route found after 10000 iterations (forward), trying backward...  [x4]
+      Failed to route MST edge after 830002 iterations (0.95s)
+    [49/85] (1 failed) Routing MST edge: pad 20 -> pad 22 (length=3.04mm) target=(46.23, 96.00)
+      Routed in 44 iterations (0.00s)
+    [50/85] (1 failed) Routing MST edge: pad 22 -> pad 19 (length=13.41mm) target=(44.61, 84.20)
+      Routed in 48132 iterations (0.10s)
+    [51/85] (1 failed) Routing MST edge: pad 19 -> pad 15 (length=29.29mm) target=(40.52, 59.00)
+      Wide route blocked - retrying at default track width (neck-down)
+      Wide route blocked - retrying at default track width (neck-down)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x4]
+      No route found after 200000 iterations (forward), trying backward...  [x2]
+      No route found after 5000 iterations (forward), trying backward...  [x2]
+      Failed to route MST edge after 820000 iterations (0.99s)
+    [52/85] (2 failed) Routing MST edge: pad 22 -> pad 24 (length=6.00mm) target=(51.23, 97.00)
+      Routed in 3762 iterations (0.01s)
+    [53/85] (2 failed) Routing MST edge: pad 24 -> pad 25 (length=5.41mm) target=(52.73, 100.90)
+      Routed in 15020 iterations (0.03s)
+    Fallback: attempting orphaned pad 23 directly from connected copper
+    [54/85] (2 failed) Routing MST edge: pad 20 -> pad 23 (length=5.88mm) target=(46.44, 101.75)
+      Wide power route blocked - routed short edge at 0.1500mm (down from 0.6000)
+      Routed in 346096 iterations (0.32s)
+    [55/85] (2 failed) Routing MST edge: pad 23 -> pad 18 (length=7.88mm) target=(43.25, 106.44)
+      Wide power route blocked - routed short edge at 0.1500mm (down from 0.6000)
+      Routed in 866236 iterations (0.84s)
+    [56/85] (2 failed) Routing MST edge: pad 18 -> pad 21 (length=5.99mm) target=(45.59, 110.09)
+      Routed in 19 iterations (0.00s)
+    Fallback: attempting orphaned pad 15 directly from connected copper
+    [57/85] (2 failed) Routing MST edge: pad 19 -> pad 15 (length=29.29mm) target=(40.52, 59.00)
+      Routed in 88632 iterations (0.18s)
+    [58/85] (2 failed) Routing MST edge: pad 15 -> pad 14 (length=0.50mm) target=(40.52, 58.50)
+      Wide power route blocked - routed short edge at 0.1000mm (down from 0.6000)
+      Routed in 15009 iterations (0.08s)
+    [59/85] (2 failed) Routing MST edge: pad 14 -> pad 9 (length=29.38mm) target=(28.40, 41.25)
+      Wide route blocked - retrying at default track width (neck-down)
+      Routed in 90218 iterations (0.11s)
+    [60/85] (2 failed) Routing MST edge: pad 9 -> pad 8 (length=5.98mm) target=(27.73, 35.93)
+      Routed in 2528 iterations (0.01s)
+    [61/85] (2 failed) Routing MST edge: pad 9 -> pad 7 (length=3.30mm) target=(25.60, 41.75)
+      Routed in 5921 iterations (0.01s)
+    [62/85] (2 failed) Routing MST edge: pad 7 -> pad 1 (length=8.62mm) target=(19.23, 44.00)
+      Routed in 18802 iterations (0.04s)
+    [63/85] (2 failed) Routing MST edge: pad 8 -> pad 5 (length=3.00mm) target=(24.73, 35.93)
+      Routed in 2950 iterations (0.01s)
+  Phase 3 routing complete: 38 edges, 445 total segments, 24 total vias
+  Added 404 tap segments, 18 tap vias
+  Net total time: 10.13s, 6462211 iterations
+
+net_355 (net 308):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [64/85] (2 failed) Routing MST edge: pad 0 -> pad 2 (length=172.30mm) target=(104.46, 108.34)
+      backward stuck (231 < 5000), forward=5000
+        backward cell (1045, 1083, layer=0): ok, 0/8 neighbors blocked
+      Failed to route MST edge after 5231 iterations (0.01s)
+    Fallback: attempting orphaned pad 2 directly from connected copper
+    [65/85] (3 failed) Routing MST edge: pad 0 -> pad 2 (length=172.30mm) target=(104.46, 108.34)
+      backward stuck (227 < 5000), forward=5000
+        backward cell (1045, 1083, layer=0): ok, 0/8 neighbors blocked
+      Failed to route MST edge after 5227 iterations (0.01s)
+  Warning: 1 pad(s) not connected (1 MST edge(s) failed)
+  Phase 3 routing complete: 0 edges, 10 total segments, 2 total vias
+  NOT CONNECTED (so far): net_355 - U1 pad 310 at (104.46, 108.34) - may still be recovered; final verdict in the end-of-run summary
+  Net total time: 0.64s, 19406 iterations
+
+net_357 (net 310):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [65/85] (3 failed) Routing MST edge: pad 1 -> pad 2 (length=164.93mm) target=(104.46, 107.43)
+      backward stuck (236 < 5000), forward=5000
+        backward cell (1045, 1074, layer=0): ok, 0/8 neighbors blocked
+      Failed to route MST edge after 5236 iterations (0.01s)
+    Fallback: attempting orphaned pad 2 directly from connected copper
+    [66/85] (4 failed) Routing MST edge: pad 1 -> pad 2 (length=164.93mm) target=(104.46, 107.43)
+      backward stuck (232 < 5000), forward=5000
+        backward cell (1045, 1074, layer=0): ok, 0/8 neighbors blocked
+      Failed to route MST edge after 5232 iterations (0.01s)
+  Warning: 1 pad(s) not connected (1 MST edge(s) failed)
+  Phase 3 routing complete: 0 edges, 18 total segments, 2 total vias
+  NOT CONNECTED (so far): net_357 - U1 pad 312 at (104.46, 107.43) - may still be recovered; final verdict in the end-of-run summary
+  Net total time: 0.62s, 35877 iterations
+
+net_356 (net 309):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [66/85] (4 failed) Routing MST edge: pad 1 -> pad 2 (length=177.16mm) target=(104.46, 115.66)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x2]
+      No route found after 200000 iterations (forward), trying backward...
+      No route found after 5000 iterations (forward), trying backward...
+      Failed to route MST edge after 410000 iterations (0.33s)
+    Fallback: attempting orphaned pad 2 directly from connected copper
+    [67/85] (5 failed) Routing MST edge: pad 1 -> pad 2 (length=177.16mm) target=(104.46, 115.66)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x2]
+      No route found after 200000 iterations (forward), trying backward...
+      No route found after 5000 iterations (forward), trying backward...
+      Failed to route MST edge after 410000 iterations (0.30s)
+  Warning: 1 pad(s) not connected (1 MST edge(s) failed)
+  Phase 3 routing complete: 0 edges, 13 total segments, 2 total vias
+  NOT CONNECTED (so far): net_356 - U1 pad 311 at (104.46, 115.66) - may still be recovered; final verdict in the end-of-run summary
+  Net total time: 1.22s, 1487720 iterations
+
+net_354 (net 307):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [67/85] (5 failed) Routing MST edge: pad 0 -> pad 2 (length=177.70mm) target=(104.46, 114.74)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x2]
+      dynamic iterations (#529): search extended to 400000 (base 200000)
+      No route found after 400000 iterations (forward), trying backward...
+      No route found after 5000 iterations (forward), trying backward...
+      Failed to route MST edge after 610000 iterations (0.47s)
+    Fallback: attempting orphaned pad 2 directly from connected copper
+    [68/85] (6 failed) Routing MST edge: pad 0 -> pad 2 (length=177.70mm) target=(104.46, 114.74)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x2]
+      dynamic iterations (#529): search extended to 400000 (base 200000)
+      No route found after 400000 iterations (forward), trying backward...
+      No route found after 5000 iterations (forward), trying backward...
+      Failed to route MST edge after 610000 iterations (0.47s)
+  Warning: 1 pad(s) not connected (1 MST edge(s) failed)
+  Phase 3 routing complete: 0 edges, 13 total segments, 2 total vias
+  NOT CONNECTED (so far): net_354 - U1 pad 309 at (104.46, 114.74) - may still be recovered; final verdict in the end-of-run summary
+  Net total time: 1.53s, 2272462 iterations
+
+HDMI_DDC_LOW_SCL (net 311):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [68/85] (6 failed) Routing MST edge: pad 1 -> pad 2 (length=143.12mm) target=(104.46, 106.51)
+      backward stuck (257 < 5000), forward=5000
+        backward cell (1045, 1065, layer=0): ok, 0/8 neighbors blocked
+      Failed to route MST edge after 5257 iterations (0.01s)
+    Fallback: attempting orphaned pad 2 directly from connected copper
+    [69/85] (7 failed) Routing MST edge: pad 1 -> pad 2 (length=143.12mm) target=(104.46, 106.51)
+      backward stuck (257 < 5000), forward=5000
+        backward cell (1045, 1065, layer=0): ok, 0/8 neighbors blocked
+      Failed to route MST edge after 5257 iterations (0.01s)
+  Warning: 1 pad(s) not connected (1 MST edge(s) failed)
+  Phase 3 routing complete: 0 edges, 11 total segments, 0 total vias
+  NOT CONNECTED (so far): HDMI_DDC_LOW_SCL - U1 pad 313 at (104.46, 106.51) - may still be recovered; final verdict in the end-of-run summary
+  Net total time: 0.60s, 32209 iterations
+
+net_353 (net 306):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [69/85] (7 failed) Routing MST edge: pad 0 -> pad 2 (length=176.28mm) target=(104.46, 113.83)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x2]
+      dynamic iterations (#529): search extended to 400000 (base 200000)
+      No route found after 400000 iterations (forward), trying backward...
+      No route found after 5000 iterations (forward), trying backward...
+      Failed to route MST edge after 610000 iterations (0.66s)
+    Fallback: attempting orphaned pad 2 directly from connected copper
+    [70/85] (8 failed) Routing MST edge: pad 0 -> pad 2 (length=176.28mm) target=(104.46, 113.83)
+      Probe: forward=5000, backward=5000 iters, trying forward with full iterations...  [x2]
+      dynamic iterations (#529): search extended to 400000 (base 200000)
+      No route found after 400000 iterations (forward), trying backward...
+      No route found after 5000 iterations (forward), trying backward...
+      Failed to route MST edge after 610000 iterations (0.53s)
+  Warning: 1 pad(s) not connected (1 MST edge(s) failed)
+  Phase 3 routing complete: 0 edges, 20 total segments, 2 total vias
+  NOT CONNECTED (so far): net_353 - U1 pad 308 at (104.46, 113.83) - may still be recovered; final verdict in the end-of-run summary
+  Net total time: 1.78s, 1713842 iterations
+
+HDMI_DDC_LOW_SDA (net 312):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [70/85] (8 failed) Routing MST edge: pad 0 -> pad 1 (length=7.30mm) target=(26.09, 35.93)
+      Routed in 25218 iterations (0.02s)
+  Phase 3 routing complete: 1 edges, 88 total segments, 11 total vias
+  Added 15 tap segments, 2 tap vias
+  Net total time: 0.95s, 358674 iterations
+
++12V (net 317):
+  Multi-point net Phase 3: routing 14 remaining MST edges (longest first)
+    [71/85] (8 failed) Routing MST edge: pad 10 -> pad 7 (length=27.75mm) target=(83.00, 110.00)
+      Routed in 336173 iterations (0.74s)
+    [72/85] (8 failed) Routing MST edge: pad 10 -> pad 4 (length=12.00mm) target=(74.75, 134.00)
+      Routed in 3601 iterations (0.01s)
+    [73/85] (8 failed) Routing MST edge: pad 7 -> pad 9 (length=7.25mm) target=(84.25, 104.00)
+      Routed in 20320 iterations (0.06s)
+    [74/85] (8 failed) Routing MST edge: pad 9 -> pad 3 (length=12.00mm) target=(72.25, 104.00)
+      Routed in 2446 iterations (0.01s)
+    [75/85] (8 failed) Routing MST edge: pad 3 -> pad 2 (length=12.00mm) target=(72.25, 92.00)
+      Wide route blocked - retrying at default track width (neck-down)
+      Routed in 11616 iterations (0.05s)
+    [76/85] (8 failed) Routing MST edge: pad 2 -> pad 1 (length=12.00mm) target=(60.25, 92.00)
+      Routed in 8082 iterations (0.02s)
+    [77/85] (8 failed) Routing MST edge: pad 1 -> pad 0 (length=12.00mm) target=(57.75, 101.50)
+      Routed in 1590 iterations (0.01s)
+    [78/85] (8 failed) Routing MST edge: pad 2 -> pad 8 (length=12.00mm) target=(84.25, 92.00)
+      Wide route blocked - retrying at default track width (neck-down)
+      Routed in 25615 iterations (0.05s)
+    [79/85] (8 failed) Routing MST edge: pad 8 -> pad 12 (length=29.85mm) target=(87.60, 65.50)
+      Routed in 32433 iterations (0.10s)
+    [80/85] (8 failed) Routing MST edge: pad 12 -> pad 11 (length=5.50mm) target=(87.60, 60.00)
+      Routed in 865 iterations (0.00s)
+    [81/85] (8 failed) Routing MST edge: pad 11 -> pad 13 (length=128.62mm) target=(173.22, 17.00)
+      Routed in 305253 iterations (0.70s)
+    [82/85] (8 failed) Routing MST edge: pad 11 -> pad 5 (length=8.40mm) target=(79.20, 60.00)
+      Routed in 263099 iterations (0.79s)
+    [83/85] (8 failed) Routing MST edge: pad 5 -> pad 6 (length=5.50mm) target=(79.20, 65.50)
+      Routed in 1 iterations (0.00s)
+    [84/85] (8 failed) Routing MST edge: pad 14 -> pad 15 (length=4.20mm) target=(229.00, 140.20)
+      Routed in 121827 iterations (0.17s)
+  Phase 3 routing complete: 14 edges, 227 total segments, 18 total vias
+  Added 187 tap segments, 16 tap vias
+  Net total time: 5.08s, 1212833 iterations
+
+VRM_PHASE3_SW (net 321):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [85/85] (8 failed) Routing MST edge: pad 1 -> pad 2 (length=7.97mm) target=(91.75, 92.00)
+      Routed in 26536 iterations (0.02s)
+  Phase 3 routing complete: 1 edges, 38 total segments, 2 total vias
+  Added 7 tap segments, 0 tap vias
+  #444 seam re-ask: VRM_PHASE3_SW tree is 1.34x its MST bound -- re-asking whole
+
+  Re-routing VRM_PHASE3_SW (net 321)...
+  Multi-point net Phase 1: routing longest MST edge (pads 0 and 1, length=38.78mm)
+  Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+  Phase 1 routed in 98356 iterations, 35 segments
+    Re-routed main path: 35 segments, 2 vias
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [1/0] Routing MST edge: pad 1 -> pad 2 (length=7.97mm) target=(91.75, 92.00)
+      Routed in 26784 iterations (0.02s)
+  Phase 3 routing complete: 1 edges, 42 total segments, 2 total vias
+    Re-routed 7 tap segments, 0 tap vias
+  #444 seam re-ask: VRM_PHASE3_SW tree replaced (48.8 -> 48.3 score)
+  Net total time: 3.06s, 98985 iterations
+
+net_337 (net 315):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [86/85] (8 failed) Routing MST edge: pad 1 -> pad 0 (length=56.15mm) target=(13.50, 163.30)
+      Routed in 40731 iterations (0.04s)
+  Phase 3 routing complete: 1 edges, 42 total segments, 5 total vias
+  Added 17 tap segments, 0 tap vias
+  Net total time: 0.73s, 109230 iterations
+
+VRM_PHASE2_SW (net 316):
+  Multi-point net Phase 3: routing 1 remaining MST edges (longest first)
+    [87/85] (8 failed) Routing MST edge: pad 1 -> pad 2 (length=8.62mm) target=(80.88, 84.50)
+      Routed in 4293 iterations (0.00s)
+  Phase 3 routing complete: 1 edges, 23 total segments, 4 total vias
+  Added 4 tap segments, 1 tap vias
+  Net total time: 0.94s, 62005 iterations
+
+Own-requirement retry (#1618): 7 net(s) left open, retried with foreign copper priced at their own clearance requirement
+  obstacles: built in 1.2s (board edge 0.6s)
+backward stuck (257 < 5000), forward=5000
+  backward cell (1045, 1065, layer=0): ok, 0/8 neighbors blocked
+No route found after 5257 iterations (both directions)
+    gap 1/8 (25.600, 42.250) -> (104.455, 106.514), 101.72 mm: no route; 1 search(es), 5257 iterations, 0.0s
+    own-requirement retry: HDMI_DDC_LOW_SCL unrecovered
+  obstacles: built in 1.2s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 92057 iterations, path length: 1045
+  A* Search Statistics:
+    Cells expanded:  43,170 (popped from open set)
+    Cells pushed:    133,840 (added to open set)
+    Cells revisited: 47,965 (path improvements)
+    Duplicate skips: 38,887 (already in closed)
+    Path length:     1,045 grid steps
+    Path cost:       1,801,392
+    Via count:       3
+    Initial h:       2,750,087
+    Final g:         1,801,392
+    Open set size:   51,783 (at termination)
+    Closed set size: 43,169 (unique visited)
+    Heuristic ratio: 1.527 (h/g, weighted A* (h_weight ~1.5))
+    Expansion ratio: 41.3x path length (very poor)
+    Revisit ratio:   1.111 (path improvements / expanded)
+    Skip ratio:      0.474 (duplicates / total pops)
+    gap 1/8 (21.000, 28.800) -> (104.455, 113.829), 119.14 mm: joined (2 -> 1 parts); 1 search(es), 92057 iterations, 0.1s
+    own-requirement retry: net_353 recovered (2 -> 1 parts)
+  obstacles: built in 1.2s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 122318 iterations, path length: 1150
+  A* Search Statistics:
+    Cells expanded:  57,411 (popped from open set)
+    Cells pushed:    187,396 (added to open set)
+    Cells revisited: 62,961 (path improvements)
+    Duplicate skips: 54,907 (already in closed)
+    Path length:     1,150 grid steps
+    Path cost:       1,968,354
+    Via count:       3
+    Initial h:       2,967,473
+    Final g:         1,968,354
+    Open set size:   75,078 (at termination)
+    Closed set size: 57,410 (unique visited)
+    Heuristic ratio: 1.508 (h/g, weighted A* (h_weight ~1.5))
+    Expansion ratio: 49.9x path length (very poor)
+    Revisit ratio:   1.097 (path improvements / expanded)
+    Skip ratio:      0.489 (duplicates / total pops)
+    gap 1/8 (9.800, 31.800) -> (104.455, 114.743), 125.85 mm: joined (2 -> 1 parts); 1 search(es), 122318 iterations, 0.2s
+    own-requirement retry: net_354 recovered (2 -> 1 parts)
+  obstacles: built in 1.2s (board edge 0.6s)
+backward stuck (213 < 5000), forward=5000
+  backward cell (1045, 1083, layer=0): ok, 0/8 neighbors blocked
+No route found after 5213 iterations (both directions)
+    gap 1/8 (10.300, 30.300) -> (104.455, 108.342), 122.29 mm: no route; 1 search(es), 5213 iterations, 0.0s
+    own-requirement retry: net_355 unrecovered
+  obstacles: built in 1.2s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 132054 iterations, path length: 1187
+  A* Search Statistics:
+    Cells expanded:  63,860 (popped from open set)
+    Cells pushed:    298,858 (added to open set)
+    Cells revisited: 65,843 (path improvements)
+    Duplicate skips: 58,194 (already in closed)
+    Path length:     1,187 grid steps
+    Path cost:       2,185,986
+    Via count:       6
+    Initial h:       2,885,492
+    Final g:         2,185,986
+    Open set size:   176,804 (at termination)
+    Closed set size: 63,859 (unique visited)
+    Heuristic ratio: 1.320 (h/g, weighted A* (h_weight ~1.3))
+    Expansion ratio: 53.8x path length (very poor)
+    Revisit ratio:   1.031 (path improvements / expanded)
+    Skip ratio:      0.477 (duplicates / total pops)
+    gap 1/8 (15.600, 27.400) -> (104.455, 115.658), 125.24 mm: joined (2 -> 1 parts); 1 search(es), 132054 iterations, 0.1s
+    own-requirement retry: net_356 recovered (2 -> 1 parts)
+  obstacles: built in 1.2s (board edge 0.6s)
+backward stuck (217 < 5000), forward=5000
+  backward cell (1045, 1074, layer=0): ok, 0/8 neighbors blocked
+No route found after 5217 iterations (both directions)
+    gap 1/8 (21.000, 26.000) -> (104.455, 107.428), 116.60 mm: no route; 1 search(es), 5217 iterations, 0.0s
+    own-requirement retry: net_357 unrecovered
+  obstacles: built in 1.2s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 60950 iterations, path length: 1029
+  A* Search Statistics:
+    Cells expanded:  25,821 (popped from open set)
+    Cells pushed:    203,036 (added to open set)
+    Cells revisited: 27,208 (path improvements)
+    Duplicate skips: 25,129 (already in closed)
+    Path length:     1,029 grid steps
+    Path cost:       2,078,906
+    Via count:       6
+    Initial h:       3,059,837
+    Final g:         2,078,906
+    Open set size:   152,086 (at termination)
+    Closed set size: 25,820 (unique visited)
+    Heuristic ratio: 1.472 (h/g, weighted A* (h_weight ~1.5))
+    Expansion ratio: 25.1x path length (very poor)
+    Revisit ratio:   1.054 (path improvements / expanded)
+    Skip ratio:      0.493 (duplicates / total pops)
+    gap 1/8 (104.455, 118.401) -> (9.750, 25.750), 132.49 mm: joined (2 -> 1 parts); 1 search(es), 60950 iterations, 0.1s
+    own-requirement retry: net_358 recovered (2 -> 1 parts)
+Own-requirement retry: 4 recovered, 3 unrecovered (9.1s)
+
+Per-net fine-parameter rescue (#331/#371): 3 candidate net(s)
+  Rescuing HDMI_DDC_LOW_SCL (partial, 2 disconnected parts)
+  Netclass clearances for 430 net(s), honoured in full (no --clearance-ceiling) (mm: [0.09]); escape copper spaced at KiCad's pairwise max(A, B).
+BGA Grid Analysis for U1:
+  Pitch: 0.91 x 0.91 mm
+  Grid: 41 rows x 41 columns
+  Center: (120.00, 112.00)
+  Boundary: X[101.26, 138.74], Y[93.26, 130.74]
+  Hole-to-hole 0.2mm (as given) [cli]
+  Dog-bone: 0/1 inner balls got a gap via site (1 off-pad-or-fail (#581) fallback)
+  Dog-bone escape: 1/1 signals escaped, 0 vias, 1 plane balls skipped, 302 already-fanned skipped, 0 failed
+  Dog-bone: 0 single-ended run(s) started at a gap via (0 gap sites assigned)
+  .kicad_dru: 6 class/type-scoped (#1491) clearance rule(s) held by this escape (#1565)
+    bare-ball escape: U1.313 declined (escape seg would short routed copper)
+backward stuck (257 < 5000), forward=5000
+  backward cell (1045, 1065, layer=0): ok, 0/8 neighbors blocked
+No route found after 5257 iterations (both directions)
+    gap 1/8 (25.600, 42.250) -> (104.455, 106.514), 101.72 mm: no route; 1 search(es), 5257 iterations, 0.4s
+    rescue failed (2.5s)
+  Rescuing net_355 (partial, 2 disconnected parts)
+  Netclass clearances for 430 net(s), honoured in full (no --clearance-ceiling) (mm: [0.09]); escape copper spaced at KiCad's pairwise max(A, B).
+BGA Grid Analysis for U1:
+  Pitch: 0.91 x 0.91 mm
+  Grid: 41 rows x 41 columns
+  Center: (120.00, 112.00)
+  Boundary: X[101.26, 138.74], Y[93.26, 130.74]
+  Hole-to-hole 0.2mm (as given) [cli]
+  Dog-bone: 0/1 inner balls got a gap via site (1 off-pad-or-fail (#581) fallback)
+  Dog-bone escape: 1/1 signals escaped, 0 vias, 1 plane balls skipped, 302 already-fanned skipped, 0 failed
+  Dog-bone: 0 single-ended run(s) started at a gap via (0 gap sites assigned)
+  .kicad_dru: 6 class/type-scoped (#1491) clearance rule(s) held by this escape (#1565)
+    bare-ball escape: U1.310 declined (escape seg would short routed copper)
+backward stuck (213 < 5000), forward=5000
+  backward cell (1045, 1083, layer=0): ok, 0/8 neighbors blocked
+No route found after 5213 iterations (both directions)
+    gap 1/8 (10.300, 30.300) -> (104.455, 108.342), 122.29 mm: no route; 1 search(es), 5213 iterations, 0.4s
+    rescue failed (1.6s)
+  Rescuing net_357 (partial, 2 disconnected parts)
+  Netclass clearances for 430 net(s), honoured in full (no --clearance-ceiling) (mm: [0.09]); escape copper spaced at KiCad's pairwise max(A, B).
+BGA Grid Analysis for U1:
+  Pitch: 0.91 x 0.91 mm
+  Grid: 41 rows x 41 columns
+  Center: (120.00, 112.00)
+  Boundary: X[101.26, 138.74], Y[93.26, 130.74]
+  Hole-to-hole 0.2mm (as given) [cli]
+  Dog-bone: 0/1 inner balls got a gap via site (1 off-pad-or-fail (#581) fallback)
+  Dog-bone escape: 1/1 signals escaped, 0 vias, 1 plane balls skipped, 302 already-fanned skipped, 0 failed
+  Dog-bone: 0 single-ended run(s) started at a gap via (0 gap sites assigned)
+  .kicad_dru: 6 class/type-scoped (#1491) clearance rule(s) held by this escape (#1565)
+    bare-ball escape: U1.312 declined (escape seg would short routed copper)
+backward stuck (217 < 5000), forward=5000
+  backward cell (1045, 1074, layer=0): ok, 0/8 neighbors blocked
+No route found after 5217 iterations (both directions)
+    gap 1/8 (21.000, 26.000) -> (104.455, 107.428), 116.60 mm: no route; 1 search(es), 5217 iterations, 0.5s
+    rescue failed (2.0s)
+Rescue pass: 0 recovered, 0 improved, 3 unchanged (6.1s)
+Cycle prune: removed 34 redundant loop segment(s) across 3 net(s)
+Octolinear smoothing: collapsed 101 staircase span(s) on 12 net(s), -86.40 mm of copper (#536)
+Bridged 1 same-net soft joint(s) with a tiny connector
+Merged 15 collinear joint(s) on 6 net(s): -15 redundant segment(s) (#811)
+
+============================================================
+Routing complete
+============================================================
+  Single-ended:  13/16 routed
+  Multi-point:   108/111 pads connected (3 FAILED)
+  Total vias:    124
+  Search time:   14.28s (net search only, not the whole run)
+  Iterations:    4,848,712
+  Fragility refresh (#466): 31 windows, 21.62s total
+  History congestion (#590): 1 contest + 0 rip + 1 blocked-frontier event(s) over 10000 cell(s), peak 0.12mm-equiv (inc 0.1mm, cap 0.5, escalate 0.0, rip weight 1.0, frontier weight 0.25), 0.00s of field upkeep
+
+Failed multi-point connections:
+  HDMI_DDC_LOW_SCL: U1 pad 313 at (104.46, 106.51) not connected
+  net_355: U1 pad 310 at (104.46, 108.34) not connected
+  net_357: U1 pad 312 at (104.46, 107.43) not connected
+  .kicad_dru rule 'manufacturer copper to board edge' (edge_clearance min 0.2 mm): this step's 862 track(s), 106 via(s) it binds keep it (closest 5.3 mm)
+  .kicad_dru rule 'voltage +12V edge inner' (edge_clearance min 0.2 mm): this step's 89 track(s), 18 via(s) it binds keep it (closest 15.2 mm)
+
+Power trace ampacity (bottleneck segment, IPC-2152):
+  +12V: 0.45A max (0.100mm on F.Cu (1 oz copper, 10°C rise), IPC-2221: 0.45A)
+  +3V3: 0.45A max (0.100mm on F.Cu (1 oz copper, 10°C rise), IPC-2221: 0.45A)
+  +5V: 0.52A max (0.280mm on In4.Cu (0.43 oz copper, 10°C rise), IPC-2221: 0.26A)
+  VRM_PHASE2_SW: 0.67A max (0.400mm on In4.Cu (0.43 oz copper, 10°C rise), IPC-2221: 0.34A)
+  VRM_PHASE3_BOOT: 0.41A max (0.200mm on In4.Cu (0.43 oz copper, 10°C rise), IPC-2221: 0.20A)
+  VRM_PHASE3_SW: 0.45A max (0.100mm on F.Cu (1 oz copper, 10°C rise), IPC-2221: 0.45A)
+JSON_SUMMARY: {"routed_single": ["net_337", "HDMI_DDC_LOW_SDA", "net_356", "+3V3", "net_353", "net_354", "net_358", "VRM_PHASE3_BOOT", "+12V", "net_383", "VRM_PHASE2_SW", "+5V", "VRM_PHASE3_SW"], "failed_single": [], "open_single": [], "failed_multipoint": [{"net_name": "HDMI_DDC_LOW_SCL", "failed_pads": [{"component_ref": "U1", "pad_number": "313", "x": 104.4552, "y": 106.5136}]}, {"net_name": "net_355", "failed_pads": [{"component_ref": "U1", "pad_number": "310", "x": 104.4552, "y": 108.3424}]}, {"net_name": "net_357", "failed_pads": [{"component_ref": "U1", "pad_number": "312", "x": 104.4552, "y": 107.428}]}], "multipoint_nets": 13, "multipoint_pads_connected": 108, "multipoint_pads_total": 111, "multipoint_edges_routed": 92, "multipoint_edges_failed": 8, "ripup_success_pairs": [], "rerouted_pairs": [], "single_ended_target_swaps": [], "layer_swaps": 0, "successful": 13, "failed": 3, "total_time": 14.28, "total_iterations": 4848712, "total_vias": 124, "cleanup_disconnected": [], "min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 48, "nets": [314, 317, 318], "narrowed": [{"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3498, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3498, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "plane tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "plane tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3483, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3498, "site": "terminal neck", "count": 1}, {"net": 317, "net_name": null, "kind": "track_width", "requested": 1.0, "delivered": 0.8312, "site": "terminal neck", "count": 1}, {"net": 317, "net_name": null, "kind": "track_width", "requested": 1.0, "delivered": 0.8998, "site": "terminal neck", "count": 1}], "min_delivered": {"track_width": 0.1}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced", "unsupported_rules": [], "edge_rules": [{"rule": "manufacturer copper to board edge", "min": 0.2, "tracks": 862, "vias": 106, "closer": 0, "closest": 5.3}, {"rule": "voltage +12V edge inner", "min": 0.2, "tracks": 89, "vias": 18, "closer": 0, "closest": 15.2}], "scoped_clearance": {"rules": ["voltage +12V clearance outer", "voltage +12V to +3V3 clearance outer", "voltage +12V to GND clearance outer", "voltage +12V clearance inner", "voltage +12V to +3V3 clearance inner", "voltage +12V to GND clearance inner"], "held_up": []}}, "plane_fragility": {"source": "kicad_refill", "islands": 29, "refill_status": "ok", "why": "the KiCad refill succeeded (memo hit)", "machine_dependent": false}, "pour_guard": {"source": "kicad_refill", "why": "", "pours": [{"net": "GND", "layer": "B.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "F.Cu", "blocked_islands": 2, "blocked_mm2": 60.8, "crossable_islands": 7, "minor_islands": 6}, {"net": "GND", "layer": "In1.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 4, "minor_islands": 0}, {"net": "GND", "layer": "In10.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In2.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In3.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In4.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In5.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In6.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In7.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In8.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In9.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}]}, "rescue": {"attempted": 3, "recovered": [], "improved": [], "unchanged": ["HDMI_DDC_LOW_SCL", "net_355", "net_357"], "pads_reconnected": 0, "widths": {}, "time": 6.13}, "own_requirement_retry": {"HDMI_DDC_LOW_SCL": "unrecovered", "net_353": "recovered", "net_354": "recovered", "net_355": "unrecovered", "net_356": "recovered", "net_357": "unrecovered", "net_358": "recovered"}, "oracle_check": "disabled", "pad_pairs_connected": 98, "pad_pairs_total": 101, "pad_pairs_open": [{"net": "HDMI_DDC_LOW_SCL", "pairs_connected": 1, "pairs_total": 2, "outcome": "open", "open_subtype": "partial"}, {"net": "net_355", "pairs_connected": 1, "pairs_total": 2, "outcome": "open", "open_subtype": "partial"}, {"net": "net_357", "pairs_connected": 1, "pairs_total": 2, "outcome": "open", "open_subtype": "partial"}], "power_trace_ampacity": [{"net": "+12V", "bottleneck_width_mm": 0.1, "bottleneck_layer": "F.Cu", "copper_oz": 1.0000000000000002, "max_current_a": 0.45, "max_current_ipc2152_a": 0.45, "temp_rise_c": 10.0, "trace_length_mm": 437.5}, {"net": "+3V3", "bottleneck_width_mm": 0.1, "bottleneck_layer": "F.Cu", "copper_oz": 1.0000000000000002, "max_current_a": 0.45, "max_current_ipc2152_a": 0.45, "temp_rise_c": 10.0, "trace_length_mm": 668.1}, {"net": "+5V", "bottleneck_width_mm": 0.28, "bottleneck_layer": "In4.Cu", "copper_oz": 0.43428571428571433, "max_current_a": 0.26, "max_current_ipc2152_a": 0.52, "temp_rise_c": 10.0, "trace_length_mm": 535.8}, {"net": "VRM_PHASE2_SW", "bottleneck_width_mm": 0.4, "bottleneck_layer": "In4.Cu", "copper_oz": 0.43428571428571433, "max_current_a": 0.34, "max_current_ipc2152_a": 0.67, "temp_rise_c": 10.0, "trace_length_mm": 35.9}, {"net": "VRM_PHASE3_BOOT", "bottleneck_width_mm": 0.2, "bottleneck_layer": "In4.Cu", "copper_oz": 0.43428571428571433, "max_current_a": 0.2, "max_current_ipc2152_a": 0.41, "temp_rise_c": 10.0, "trace_length_mm": 7.0}, {"net": "VRM_PHASE3_SW", "bottleneck_width_mm": 0.1, "bottleneck_layer": "F.Cu", "copper_oz": 1.0000000000000002, "max_current_a": 0.45, "max_current_ipc2152_a": 0.45, "temp_rise_c": 10.0, "trace_length_mm": 41.0}], "rule_area_keepouts": [], "scope": "run", "env_knobs": {}}
+
+Writing output to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass48-power-io-rails.kicad_pcb...
+Successfully wrote qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass48-power-io-rails.kicad_pcb
+  Plane finalize: zone net(s) GND are OUTSIDE this route's --nets scope -- excluded from the finalize BY PLAN. Since #562 a pour alone connects nothing: unless a later route step covers these nets, their pads ship disconnected.
+
+Final reconciliation: retrying 3 incomplete/custody net(s) against the finished board: HDMI_DDC_LOW_SCL, net_355, net_357
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass48-power-io-rails.kicad_pcb...
+Using 12 routing layers: ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'In5.Cu', 'In6.Cu', 'In7.Cu', 'In8.Cu', 'In9.Cu', 'In10.Cu', 'B.Cu']
+  Layer costs: F.Cu=1.0x, In1.Cu=1.0x, In2.Cu=1.0x, In3.Cu=1.0x, In4.Cu=1.0x, In5.Cu=1.0x, In6.Cu=1.0x, In7.Cu=1.0x, In8.Cu=1.0x, In9.Cu=1.0x, In10.Cu=1.0x, B.Cu=1.0x
+  U1: zone DISABLED -- bare ball(s) of selected net(s) inside it (HDMI_DDC_LOW_SCL, net_355, net_357) (#472)
+Auto-detected 1 BGA exclusion zone(s):
+  U2: (104.6, 149.6) to (136.1, 179.8), edge_tol=0.72mm
+
+Power net width assignments (6 nets):
+  0.2mm: VRM_PHASE3_BOOT
+  0.4mm: VRM_PHASE2_SW, VRM_PHASE3_SW
+  0.6mm: +3V3
+  0.8mm: +5V
+  1.0mm: +12V
+  .kicad_dru rule 'manufacturer copper to board edge': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'manufacturer copper to hole': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to +3V3 hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V edge inner': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'voltage +12V to +3V3 hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  RULE GUARD: 1 rule(s) KiCad grades that the router does not model (1 can add DRC errors):
+    .kicad_pro board setup: min_via_drill: not read
+
+Using MPS ordering strategy...
+MPS: Using segment intersection method (no nets on BGA chips)
+MPS: 3 nets with 2 crossing conflicts detected
+MPS Round 1: 2 units: HDMI_DDC_LOW_SCL, net_355
+MPS Round 2: 1 units: net_357
+Direct-first ordering (#472): 3 bare-ball net(s) moved to the front: HDMI_DDC_LOW_SCL, net_355, net_357
+
+Routing 3 single-ended net(s)...
+============================================================
+Building base obstacle map...
+  obstacles: built in 1.4s (vias 0.6s)
+Base obstacle map built in 1.45s
+  [setup] base obstacle map: 1.4s (run clock 138s)
+Found 430 unrouted nets in PCB for stub proximity
+Pre-computing net obstacle cache...
+Net obstacle cache built in 0.70s (430 nets)
+Plane fragility: exact-fill geometry (34 filled island(s) from KiCad refill)
+Plane fragility field: 15615828 cells near the edges of 12 pour(s) (KICAD_PLANE_FRAGILITY_COST=2.0mm-equiv, DYNAMIC #466 (=0 via KICAD_PLANE_FRAGILITY_DYNAMIC reverts))
+  [setup] plane fragility field: 17.1s (run clock 156s)
+History congestion (#590) armed: +0.1mm-equiv per contest, cap 0.5, escalate 0.0, rip weight 1.0 (radius +0.25mm), frontier weight 0.25
+Setup done in 20.4s (run clock 156s); routing starts
+
+[1/3] Routing HDMI_DDC_LOW_SCL (id=311)
+backward stuck (270 < 5000), forward=5000
+  backward cell (1045, 1065, layer=0): ok, 0/8 neighbors blocked
+No route found after 5270 iterations (both directions)
+  FAILED: Could not find route (0.73s)
+  ROUTE FAILED - no rippable blockers found
+  Hint: search exhausted after only 5270 iterations with no rippable blockers - the start/target pads are boxed in by static obstacles (neighboring pads + clearance), not by congestion. For fine-pitch parts try a finer grid and/or smaller clearance/track, e.g. --grid-step 0.05 scoped to just the failing nets via --nets (board-global it is ~24M cells/layer and may exhaust memory) (current: grid 0.1, clearance 0.1, track 0.1 mm); 3 of its 3 pad(s) sit off the 0.1 mm grid, and --grid-step 0.05 puts them closer to the grid
+  Hint: pad U1.313 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of HDMI_DDC_LOW_SCL attached, so no rip authority or retry can reach it. Re-run the fanout for this net: bga_fanout.py, or for a QFN/QFP pad qfn_fanout.py --escape-method underpad (the stub escape skips interior pads, #1641), with a smaller --via-size if the via did not fit.
+  Hint: the blocking copper belongs to 14 pre-existing net(s) committed by an earlier run/step; 14 of them this run may not rip. Retry with --rip-existing-nets 'net_164' 'net_177' 'net_243' 'net_30' 'net_117' 'net_49' 'HDMI_DDC_HIGH_SDA' 'net_54' 'net_233' 'net_254' 'net_276' 'net_118' 'net_59' 'net_113' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. A rip lifts their tracks and vias only; their pads stay. If pads wall the failed pad, no rip frees it: check the pad first with py_tools/check_reachability.py <board> --pad <REF.PAD>, which sets the routing aside -- CAGED there is placement, not copper. 3 of this net's 3 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them closer to the grid -- a rip at this grid does not move them.
+
+[2/3 (1 failed)] Routing net_355 (id=308)
+backward stuck (227 < 5000), forward=5000
+  backward cell (1045, 1083, layer=0): ok, 0/8 neighbors blocked
+No route found after 5227 iterations (both directions)
+  FAILED: Could not find route (0.66s)
+  ROUTE FAILED - no rippable blockers found
+  Hint: search exhausted after only 5227 iterations with no rippable blockers - the start/target pads are boxed in by static obstacles (neighboring pads + clearance), not by congestion.  [rationale as above]
+  Hint: pad U1.310 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_355 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Hint: the blocking copper belongs to 19 net(s): 16 committed by an earlier run/step, 3 routed by this run itself ('net_357' 'net_354' 'net_358'); 19 of them this run may not rip. Retry with --rip-existing-nets 'net_30' 'net_243' 'net_49' 'net_50' 'net_352' 'net_224' 'net_357' 'HDMI_DDC_HIGH_SCL' 'net_354' 'net_358' 'net_68' 'net_36' 'net_45' 'net_254' 'net_275' 'net_118' 'net_63' 'net_164' 'net_21' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[3/3 (2 failed)] Routing net_357 (id=310)
+backward stuck (226 < 5000), forward=5000
+  backward cell (1045, 1074, layer=0): ok, 0/8 neighbors blocked
+No route found after 5226 iterations (both directions)
+  FAILED: Could not find route (0.66s)
+  ROUTE FAILED - no rippable blockers found
+  Hint: search exhausted after only 5226 iterations with no rippable blockers - the start/target pads are boxed in by static obstacles (neighboring pads + clearance), not by congestion.  [rationale as above]
+  Hint: pad U1.312 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_357 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Hint: the blocking copper belongs to 16 net(s): 14 committed by an earlier run/step, 2 routed by this run itself ('net_354' 'net_355'); 16 of them this run may not rip. Retry with --rip-existing-nets 'net_50' 'net_30' 'net_21' 'net_45' 'net_243' 'net_49' 'net_354' 'net_355' 'net_224' 'net_352' 'net_233' 'net_254' 'net_117' 'net_118' 'net_164' 'net_113' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+Per-net fine-parameter rescue (#331/#371): 3 candidate net(s)
+  Rescuing HDMI_DDC_LOW_SCL (failed, 2 disconnected parts)
+  Netclass clearances for 430 net(s), honoured in full (no --clearance-ceiling) (mm: [0.09]); escape copper spaced at KiCad's pairwise max(A, B).
+BGA Grid Analysis for U1:
+  Pitch: 0.91 x 0.91 mm
+  Grid: 41 rows x 41 columns
+  Center: (120.00, 112.00)
+  Boundary: X[101.26, 138.74], Y[93.26, 130.74]
+  Hole-to-hole 0.2mm (as given) [cli]
+  Dog-bone: 0/1 inner balls got a gap via site (1 off-pad-or-fail (#581) fallback)
+  Dog-bone escape: 1/1 signals escaped, 0 vias, 1 plane balls skipped, 302 already-fanned skipped, 0 failed
+  Dog-bone: 0 single-ended run(s) started at a gap via (0 gap sites assigned)
+  .kicad_dru: 6 class/type-scoped (#1491) clearance rule(s) held by this escape (#1565)
+    bare-ball escape: U1.313 declined (escape seg would short routed copper)
+backward stuck (257 < 5000), forward=5000
+  backward cell (1045, 1065, layer=0): ok, 0/8 neighbors blocked
+No route found after 5257 iterations (both directions)
+    gap 1/8 (25.600, 42.250) -> (104.455, 106.514), 101.72 mm: no route; 1 search(es), 5257 iterations, 0.4s
+    rescue failed (2.2s)
+  Rescuing net_355 (failed, 2 disconnected parts)
+  Netclass clearances for 430 net(s), honoured in full (no --clearance-ceiling) (mm: [0.09]); escape copper spaced at KiCad's pairwise max(A, B).
+BGA Grid Analysis for U1:
+  Pitch: 0.91 x 0.91 mm
+  Grid: 41 rows x 41 columns
+  Center: (120.00, 112.00)
+  Boundary: X[101.26, 138.74], Y[93.26, 130.74]
+  Hole-to-hole 0.2mm (as given) [cli]
+  Dog-bone: 0/1 inner balls got a gap via site (1 off-pad-or-fail (#581) fallback)
+  Dog-bone escape: 1/1 signals escaped, 0 vias, 1 plane balls skipped, 302 already-fanned skipped, 0 failed
+  Dog-bone: 0 single-ended run(s) started at a gap via (0 gap sites assigned)
+  .kicad_dru: 6 class/type-scoped (#1491) clearance rule(s) held by this escape (#1565)
+    bare-ball escape: U1.310 declined (escape seg would short routed copper)
+backward stuck (213 < 5000), forward=5000
+  backward cell (1045, 1083, layer=0): ok, 0/8 neighbors blocked
+No route found after 5213 iterations (both directions)
+    gap 1/8 (10.300, 30.300) -> (104.455, 108.342), 122.29 mm: no route; 1 search(es), 5213 iterations, 0.4s
+    rescue failed (1.6s)
+  Rescuing net_357 (failed, 2 disconnected parts)
+  Netclass clearances for 430 net(s), honoured in full (no --clearance-ceiling) (mm: [0.09]); escape copper spaced at KiCad's pairwise max(A, B).
+BGA Grid Analysis for U1:
+  Pitch: 0.91 x 0.91 mm
+  Grid: 41 rows x 41 columns
+  Center: (120.00, 112.00)
+  Boundary: X[101.26, 138.74], Y[93.26, 130.74]
+  Hole-to-hole 0.2mm (as given) [cli]
+  Dog-bone: 0/1 inner balls got a gap via site (1 off-pad-or-fail (#581) fallback)
+  Dog-bone escape: 1/1 signals escaped, 0 vias, 1 plane balls skipped, 302 already-fanned skipped, 0 failed
+  Dog-bone: 0 single-ended run(s) started at a gap via (0 gap sites assigned)
+  .kicad_dru: 6 class/type-scoped (#1491) clearance rule(s) held by this escape (#1565)
+    bare-ball escape: U1.312 declined (escape seg would short routed copper)
+backward stuck (217 < 5000), forward=5000
+  backward cell (1045, 1074, layer=0): ok, 0/8 neighbors blocked
+No route found after 5217 iterations (both directions)
+    gap 1/8 (21.000, 26.000) -> (104.455, 107.428), 116.60 mm: no route; 1 search(es), 5217 iterations, 0.5s
+    rescue failed (2.1s)
+Rescue pass: 0 recovered, 0 improved, 3 unchanged (5.9s)
+
+Terminal geometry escalation (better than shipping opens): 3 candidate net(s)
+  terminal escalation: HDMI_DDC_LOW_SCL at track 0.1 via 0.25/0.1 (rung 1/1), at the copper clearance alone: below the board's hole_clearance rule(s)
+  obstacles: built in 1.3s (board edge 0.6s)
+backward stuck (257 < 5000), forward=5000
+  backward cell (1045, 1065, layer=0): ok, 0/8 neighbors blocked
+No route found after 5257 iterations (both directions)
+    gap 1/8 (25.600, 42.250) -> (104.455, 106.514), 101.72 mm: no route; 1 search(es), 5257 iterations, 0.0s
+    terminal escalation: HDMI_DDC_LOW_SCL unrecovered (1.3s, 1 search(es), 5257 iterations)
+  terminal escalation: net_355 at track 0.1 via 0.25/0.1 (rung 1/1), at the copper clearance alone: below the board's hole_clearance rule(s)
+  obstacles: built in 1.3s (board edge 0.6s)
+backward stuck (213 < 5000), forward=5000
+  backward cell (1045, 1083, layer=0): ok, 0/8 neighbors blocked
+No route found after 5213 iterations (both directions)
+    gap 1/8 (10.300, 30.300) -> (104.455, 108.342), 122.29 mm: no route; 1 search(es), 5213 iterations, 0.0s
+    terminal escalation: net_355 unrecovered (1.3s, 1 search(es), 5213 iterations)
+  terminal escalation: net_357 at track 0.1 via 0.25/0.1 (rung 1/1), at the copper clearance alone: below the board's hole_clearance rule(s)
+  obstacles: built in 1.3s (board edge 0.6s)
+backward stuck (217 < 5000), forward=5000
+  backward cell (1045, 1074, layer=0): ok, 0/8 neighbors blocked
+No route found after 5217 iterations (both directions)
+    gap 1/8 (21.000, 26.000) -> (104.455, 107.428), 116.60 mm: no route; 1 search(es), 5217 iterations, 0.0s
+    terminal escalation: net_357 unrecovered (1.3s, 1 search(es), 5217 iterations)
+Terminal escalation: 0 recovered, 3 unrecovered (3.9s)
+
+============================================================
+Routing complete
+============================================================
+  Single-ended:  0/3 routed (3 FAILED)
+  Total vias:    0
+  Search time:   2.06s (net search only, not the whole run)
+  Iterations:    15,723
+
+Failed single-ended nets:
+  HDMI_DDC_LOW_SCL
+  net_355
+  net_357
+
+============================================================
+FAILED NET HISTORIES
+============================================================
+
+HDMI_DDC_LOW_SCL:
+  [0] Re-route FAILED: no rippable blockers found
+  [0] Boxed in at this geometry after 5270 iteration(s) (grid 0.1, clearance 0.1, track 0.1 mm); 3 pad(s) off the run grid -- re-route this net scoped (--nets) at --grid-step 0.05, which puts them closer to the grid
+  [0] Fanout never escaped U1.313 -- no escape stub exists for a retry to rip
+  [0] Blocked by pre-existing copper: net_164, net_177, net_243 (+11 more)
+         Hint: the blocking copper belongs to 14 pre-existing net(s) committed by an earlier run/step; 14 of them this run may not rip. Retry with --rip-existing-nets 'net_164' 'net_177' 'net_243' 'net_30' 'net_117' 'net_49' 'HDMI_DDC_HIGH_SDA' 'net_54' 'net_233' 'net_254' 'net_276' 'net_118' 'net_59' 'net_113' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. A rip lifts their tracks and vias only; their pads stay. If pads wall the failed pad, no rip frees it: check the pad first with py_tools/check_reachability.py <board> --pad <REF.PAD>, which sets the routing aside -- CAGED there is placement, not copper. 3 of this net's 3 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them closer to the grid -- a rip at this grid does not move them.
+  [0] rescue_failed
+  [0] terminal_escalation_failed
+
+net_355:
+  [0] Re-route FAILED: no rippable blockers found
+  [0] Boxed in at this geometry after 5227 iteration(s) (grid 0.1, clearance 0.1, track 0.1 mm); 3 pad(s) off the run grid -- re-route this net scoped (--nets) at --grid-step 0.05, which puts them closer to the grid
+  [0] Fanout never escaped U1.310 -- no escape stub exists for a retry to rip
+  [0] Blocked by pre-existing copper: net_30, net_243, net_49 (+16 more)
+         Hint: the blocking copper belongs to 19 net(s): 16 committed by an earlier run/step, 3 routed by this run itself ('net_357' 'net_354' 'net_358'); 19 of them this run may not rip. Retry with --rip-existing-nets 'net_30' 'net_243' 'net_49' 'net_50' 'net_352' 'net_224' 'net_357' 'HDMI_DDC_HIGH_SCL' 'net_354' 'net_358' 'net_68' 'net_36' 'net_45' 'net_254' 'net_275' 'net_118' 'net_63' 'net_164' 'net_21' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. A rip lifts their tracks and vias only; their pads stay. If pads wall the failed pad, no rip frees it: check the pad first with py_tools/check_reachability.py <board> --pad <REF.PAD>, which sets the routing aside -- CAGED there is placement, not copper. 3 of this net's 3 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them closer to the grid -- a rip at this grid does not move them.
+  [0] rescue_failed
+  [0] terminal_escalation_failed
+
+net_357:
+  [0] Re-route FAILED: no rippable blockers found
+  [0] Boxed in at this geometry after 5226 iteration(s) (grid 0.1, clearance 0.1, track 0.1 mm); 3 pad(s) off the run grid -- re-route this net scoped (--nets) at --grid-step 0.05, which puts them closer to the grid
+  [0] Fanout never escaped U1.312 -- no escape stub exists for a retry to rip
+  [0] Blocked by pre-existing copper: net_50, net_30, net_21 (+13 more)
+         Hint: the blocking copper belongs to 16 net(s): 14 committed by an earlier run/step, 2 routed by this run itself ('net_354' 'net_355'); 16 of them this run may not rip. Retry with --rip-existing-nets 'net_50' 'net_30' 'net_21' 'net_45' 'net_243' 'net_49' 'net_354' 'net_355' 'net_224' 'net_352' 'net_233' 'net_254' 'net_117' 'net_118' 'net_164' 'net_113' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. A rip lifts their tracks and vias only; their pads stay. If pads wall the failed pad, no rip frees it: check the pad first with py_tools/check_reachability.py <board> --pad <REF.PAD>, which sets the routing aside -- CAGED there is placement, not copper. 3 of this net's 3 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them closer to the grid -- a rip at this grid does not move them.
+  [0] rescue_failed
+  [0] terminal_escalation_failed
+
+Power trace ampacity (bottleneck segment, IPC-2152):
+  +12V: 0.45A max (0.100mm on F.Cu (1 oz copper, 10°C rise), IPC-2221: 0.45A)
+  +3V3: 0.45A max (0.100mm on F.Cu (1 oz copper, 10°C rise), IPC-2221: 0.45A)
+  +5V: 0.52A max (0.280mm on In4.Cu (0.43 oz copper, 10°C rise), IPC-2221: 0.26A)
+  VRM_PHASE2_SW: 0.67A max (0.400mm on In2.Cu (0.43 oz copper, 10°C rise), IPC-2221: 0.34A)
+  VRM_PHASE3_BOOT: 0.41A max (0.200mm on In4.Cu (0.43 oz copper, 10°C rise), IPC-2221: 0.20A)
+  VRM_PHASE3_SW: 0.45A max (0.100mm on F.Cu (1 oz copper, 10°C rise), IPC-2221: 0.45A)
+JSON_SUMMARY: {"routed_single": [], "failed_single": ["HDMI_DDC_LOW_SCL", "net_355", "net_357"], "open_single": [], "failed_multipoint": [], "multipoint_nets": 0, "multipoint_pads_connected": 0, "multipoint_pads_total": 0, "multipoint_edges_routed": 0, "multipoint_edges_failed": 0, "ripup_success_pairs": [], "rerouted_pairs": [], "single_ended_target_swaps": [], "layer_swaps": 0, "successful": 0, "failed": 3, "total_time": 2.06, "total_iterations": 15723, "total_vias": 0, "cleanup_disconnected": [], "min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 48, "nets": [314, 317, 318], "narrowed": [{"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3498, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3498, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 318, "net_name": null, "kind": "track_width", "requested": 0.8, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5198, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3998, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "plane tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "fine-pitch tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.1, "site": "plane tap", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3483, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.28, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.5498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.4498, "site": "terminal neck", "count": 1}, {"net": 314, "net_name": null, "kind": "track_width", "requested": 0.6, "delivered": 0.3498, "site": "terminal neck", "count": 1}, {"net": 317, "net_name": null, "kind": "track_width", "requested": 1.0, "delivered": 0.8312, "site": "terminal neck", "count": 1}, {"net": 317, "net_name": null, "kind": "track_width", "requested": 1.0, "delivered": 0.8998, "site": "terminal neck", "count": 1}], "min_delivered": {"track_width": 0.1}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced", "unsupported_rules": [], "scoped_clearance": {"rules": ["voltage +12V clearance outer", "voltage +12V to +3V3 clearance outer", "voltage +12V to GND clearance outer", "voltage +12V clearance inner", "voltage +12V to +3V3 clearance inner", "voltage +12V to GND clearance inner"], "held_up": []}}, "plane_fragility": {"source": "kicad_refill", "islands": 34, "refill_status": "ok", "why": "the KiCad refill succeeded", "machine_dependent": false}, "rescue": {"attempted": 3, "recovered": [], "improved": [], "unchanged": ["HDMI_DDC_LOW_SCL", "net_355", "net_357"], "pads_reconnected": 0, "widths": {}, "time": 5.88}, "terminal_escalations": {"HDMI_DDC_LOW_SCL": "unrecovered", "net_355": "unrecovered", "net_357": "unrecovered"}, "oracle_check": "skipped", "blockers": [{"net": "HDMI_DDC_LOW_SCL", "stage": "preexisting", "blocked_by": [{"net": "net_164", "preexisting": true}, {"net": "net_177", "preexisting": true}, {"net": "net_243", "preexisting": true}, {"net": "net_30", "preexisting": true}, {"net": "net_117", "preexisting": true}, {"net": "net_49", "preexisting": true}, {"net": "HDMI_DDC_HIGH_SDA", "preexisting": true}, {"net": "net_54", "preexisting": true}, {"net": "net_233", "preexisting": true}, {"net": "net_254", "preexisting": true}, {"net": "net_276", "preexisting": true}, {"net": "net_118", "preexisting": true}, {"net": "net_59", "preexisting": true}, {"net": "net_113", "preexisting": true}]}, {"net": "net_355", "stage": "preexisting", "blocked_by": [{"net": "net_30", "preexisting": true}, {"net": "net_243", "preexisting": true}, {"net": "net_49", "preexisting": true}, {"net": "net_50", "preexisting": true}, {"net": "net_352", "preexisting": true}, {"net": "net_224", "preexisting": true}, {"net": "net_357", "preexisting": true}, {"net": "HDMI_DDC_HIGH_SCL", "preexisting": true}, {"net": "net_354", "preexisting": true}, {"net": "net_358", "preexisting": true}, {"net": "net_68", "preexisting": true}, {"net": "net_36", "preexisting": true}, {"net": "net_45", "preexisting": true}, {"net": "net_254", "preexisting": true}, {"net": "net_275", "preexisting": true}, {"net": "net_118", "preexisting": true}, {"net": "net_63", "preexisting": true}, {"net": "net_164", "preexisting": true}, {"net": "net_21", "preexisting": true}]}, {"net": "net_357", "stage": "preexisting", "blocked_by": [{"net": "net_50", "preexisting": true}, {"net": "net_30", "preexisting": true}, {"net": "net_21", "preexisting": true}, {"net": "net_45", "preexisting": true}, {"net": "net_243", "preexisting": true}, {"net": "net_49", "preexisting": true}, {"net": "net_354", "preexisting": true}, {"net": "net_355", "preexisting": true}, {"net": "net_224", "preexisting": true}, {"net": "net_352", "preexisting": true}, {"net": "net_233", "preexisting": true}, {"net": "net_254", "preexisting": true}, {"net": "net_117", "preexisting": true}, {"net": "net_118", "preexisting": true}, {"net": "net_164", "preexisting": true}, {"net": "net_113", "preexisting": true}]}], "boxed_in": [{"verdict": "boxed_in_static", "iterations": 5270, "geometry": {"grid_step": 0.1, "clearance": 0.1, "track_width": 0.1, "via_diameter": null}, "pads_off_grid": 3, "pads": 3, "on_grid_step": 0.05, "on_grid_axes": "", "net": "HDMI_DDC_LOW_SCL"}, {"verdict": "boxed_in_static", "iterations": 5227, "geometry": {"grid_step": 0.1, "clearance": 0.1, "track_width": 0.1, "via_diameter": null}, "pads_off_grid": 3, "pads": 3, "on_grid_step": 0.05, "on_grid_axes": "", "net": "net_355"}, {"verdict": "boxed_in_static", "iterations": 5226, "geometry": {"grid_step": 0.1, "clearance": 0.1, "track_width": 0.1, "via_diameter": null}, "pads_off_grid": 3, "pads": 3, "on_grid_step": 0.05, "on_grid_axes": "", "net": "net_357"}], "fanout_dropped": [{"verdict": "fanout_dropped", "pad": "U1.313", "component": "U1", "plane_like": false, "pads": ["U1.313"], "net": "HDMI_DDC_LOW_SCL"}, {"verdict": "fanout_dropped", "pad": "U1.310", "component": "U1", "plane_like": false, "pads": ["U1.310"], "net": "net_355"}, {"verdict": "fanout_dropped", "pad": "U1.312", "component": "U1", "plane_like": false, "pads": ["U1.312"], "net": "net_357"}], "pad_pairs_connected": 3, "pad_pairs_total": 6, "pad_pairs_open": [{"net": "HDMI_DDC_LOW_SCL", "pairs_connected": 1, "pairs_total": 2, "outcome": "open", "open_subtype": "unrouted"}, {"net": "net_355", "pairs_connected": 1, "pairs_total": 2, "outcome": "open", "open_subtype": "unrouted"}, {"net": "net_357", "pairs_connected": 1, "pairs_total": 2, "outcome": "open", "open_subtype": "unrouted"}], "power_trace_ampacity": [{"net": "+12V", "bottleneck_width_mm": 0.1, "bottleneck_layer": "F.Cu", "copper_oz": 1.0000000000000002, "max_current_a": 0.45, "max_current_ipc2152_a": 0.45, "temp_rise_c": 10.0, "trace_length_mm": 437.5}, {"net": "+3V3", "bottleneck_width_mm": 0.1, "bottleneck_layer": "F.Cu", "copper_oz": 1.0000000000000002, "max_current_a": 0.45, "max_current_ipc2152_a": 0.45, "temp_rise_c": 10.0, "trace_length_mm": 668.1}, {"net": "+5V", "bottleneck_width_mm": 0.28, "bottleneck_layer": "In4.Cu", "copper_oz": 0.43428571428571433, "max_current_a": 0.26, "max_current_ipc2152_a": 0.52, "temp_rise_c": 10.0, "trace_length_mm": 535.8}, {"net": "VRM_PHASE2_SW", "bottleneck_width_mm": 0.4, "bottleneck_layer": "In2.Cu", "copper_oz": 0.43428571428571433, "max_current_a": 0.34, "max_current_ipc2152_a": 0.67, "temp_rise_c": 10.0, "trace_length_mm": 35.9}, {"net": "VRM_PHASE3_BOOT", "bottleneck_width_mm": 0.2, "bottleneck_layer": "In4.Cu", "copper_oz": 0.43428571428571433, "max_current_a": 0.2, "max_current_ipc2152_a": 0.41, "temp_rise_c": 10.0, "trace_length_mm": 7.0}, {"net": "VRM_PHASE3_SW", "bottleneck_width_mm": 0.1, "bottleneck_layer": "F.Cu", "copper_oz": 1.0000000000000002, "max_current_a": 0.45, "max_current_ipc2152_a": 0.45, "temp_rise_c": 10.0, "trace_length_mm": 41.0}], "scope": "reconciliation-subset", "board_scoped_keys": ["power_trace_ampacity", "min_clearance_used"], "env_knobs": {}}
+  Finer-grid rung (#1763) skipped: a whole-board grid-0.05 map is ~286M cells over 12 layer(s), past the 40M budget
+Note: the JSON_SUMMARY above covers only the reconciliation subset (it carries scope="reconciliation-subset"). The run's tally is the final re-grade of the shipped board (JSON_REGRADE, folded into JSON_SUMMARY_MIN and --json-out). Never scrape the LAST JSON_SUMMARY of a route log.
+  KiCad-dangling joints (#1217, end of run): split 1 track(s) at the joint landing on them, on 1 net(s); copper unchanged
+  Strict collapse (#1063, end of run): removed 129 redundant segment(s) on 12 net(s)
+
+  FAB NOTE (route): 300 via(s) in a pad or paste opening [C1.1 F.Paste (pad), C13.1 F.Paste (pad), C15.1 F.Paste (pad), C20.1 F.Paste (pad), C24.1 F.Paste (pad), C28.1 F.Paste (pad), C3.1 F.Paste (pad), C33.1 F.Paste (pad), +291 more] -- 46 stamped (capping yes) (filling yes), 254 already filled+capped. via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel.
+VIA_IN_PAD_JSON: {"count": 300, "sites": ["C1.1 F.Paste (pad)", "C13.1 F.Paste (pad)", "C15.1 F.Paste (pad)", "C20.1 F.Paste (pad)", "C24.1 F.Paste (pad)", "C28.1 F.Paste (pad)", "C3.1 F.Paste (pad)", "C33.1 F.Paste (pad)", "C34.1 F.Paste (pad)", "C35.1 F.Paste (pad)", "C38.1 F.Paste (pad)", "C41.1 F.Paste (pad)", "C45.1 F.Paste (pad)", "C46.1 F.Paste (pad)", "C8.1 F.Paste (pad)", "D23.1 F.Paste (pad)", "D7.1 F.Paste (pad)", "J1.10 F.Paste (pad)", "J1.105 F.Paste (pad)", "J1.108 F.Paste (pad)", "J1.11 F.Paste (pad)", "J1.12 F.Paste (pad)", "J1.13 F.Paste (pad)", "J1.14 F.Paste (pad)", "J1.16 F.Paste (pad)", "J1.19 F.Paste (pad)", "J1.2 F.Paste (pad)", "J1.20 F.Paste (pad)", "J1.23 F.Paste (pad)", "J1.25 F.Paste (pad)", "J1.27 F.Paste (pad)", "J1.28 F.Paste (pad)", "J1.29 F.Paste (pad)", "J1.31 F.Paste (pad)", "J1.32 F.Paste (pad)", "J1.34 F.Paste (pad)", "J1.35 F.Paste (pad)", "J1.36 F.Paste (pad)", "J1.4 F.Paste (pad)", "J1.40 F.Paste (pad)", "J1.42 F.Paste (pad)", "J1.43 F.Paste (pad)", "J1.44 F.Paste (pad)", "J1.45 F.Paste (pad)", "J1.46 F.Paste (pad)", "J1.47 F.Paste (pad)", "J1.49 F.Paste (pad)", "J1.50 F.Paste (pad)", "J1.51 F.Paste (pad)", "J1.52 F.Paste (pad)", "J1.53 F.Paste (pad)", "J1.55 F.Paste (pad)", "J1.58 F.Paste (pad)", "J1.69 F.Paste (pad)", "J1.73 F.Paste (pad)", "J1.74 F.Paste (pad)", "J1.77 F.Paste (pad)", "J1.79 F.Paste (pad)", "J1.9 F.Paste (pad)", "J1.94 F.Paste (pad)", "J1.95 F.Paste (pad)", "J1.97 F.Paste (pad)", "J14.12 F.Paste (pad)", "J14.18 F.Paste (pad)", "J14.19 F.Paste (pad)", "J14.3 F.Paste (pad)", "J14.9 F.Paste (pad)", "J2.10 F.Paste (pad)", "J2.103 F.Paste (pad)", "J2.106 F.Paste (pad)", "J2.107 F.Paste (pad)", "J2.108 F.Paste (pad)", "J2.109 F.Paste (pad)", "J2.11 F.Paste (pad)", "J2.17 F.Paste (pad)", "J2.20 F.Paste (pad)", "J2.28 F.Paste (pad)", "J2.29 F.Paste (pad)", "J2.33 F.Paste (pad)", "J2.34 F.Paste (pad)", "J2.36 F.Paste (pad)", "J2.37 F.Paste (pad)", "J2.39 F.Paste (pad)", "J2.40 F.Paste (pad)", "J2.44 F.Paste (pad)", "J2.48 F.Paste (pad)", "J2.49 F.Paste (pad)", "J2.55 F.Paste (pad)", "J2.56 F.Paste (pad)", "J2.61 F.Paste (pad)", "J2.65 F.Paste (pad)", "J2.66 F.Paste (pad)", "J2.68 F.Paste (pad)", "J2.69 F.Paste (pad)", "J2.74 F.Paste (pad)", "J2.75 F.Paste (pad)", "J2.89 F.Paste (pad)", "J2.90 F.Paste (pad)", "J2.91 F.Paste (pad)", "J2.93 F.Paste (pad)", "J2.96 F.Paste (pad)", "J2.97 F.Paste (pad)", "J3.10 F.Paste (pad)", "J3.15 F.Paste (pad)", "J3.2 F.Paste (pad)", "J3.23 F.Paste (pad)", "J3.25 F.Paste (pad)", "J3.26 F.Paste (pad)", "J3.27 F.Paste (pad)", "J3.32 F.Paste (pad)", "J3.34 F.Paste (pad)", "J3.36 F.Paste (pad)", "J3.40 F.Paste (pad)", "J3.41 F.Paste (pad)", "J3.42 F.Paste (pad)", "J3.43 F.Paste (pad)", "J3.44 F.Paste (pad)", "J3.45 F.Paste (pad)", "J3.46 F.Paste (pad)", "J3.48 F.Paste (pad)", "J3.49 F.Paste (pad)", "J3.50 F.Paste (pad)", "J3.55 F.Paste (pad)", "J3.56 F.Paste (pad)", "J3.57 F.Paste (pad)", "J3.62 F.Paste (pad)", "J3.63 F.Paste (pad)", "J3.67 F.Paste (pad)", "J3.8 F.Paste (pad)", "J3.9 F.Paste (pad)", "L2.2 F.Paste (pad)", "L3.1 F.Paste (pad)", "L3.2 F.Paste (pad)", "L4.1 F.Paste (pad)", "L4.2 F.Paste (pad)", "L5.2 F.Paste (pad)", "L6.1 F.Paste (pad)", "L6.2 F.Paste (pad)", "R4.1 F.Paste (pad)", "R4.2 F.Paste (pad)", "R8.2 F.Paste (pad)", "U1.101 F.Paste (pad)", "U1.102 F.Paste (pad)", "U1.107 F.Paste (pad)", "U1.111 F.Paste (pad)", "U1.112 F.Paste (pad)", "U1.115 F.Paste (pad)", "U1.116 F.Paste (pad)", "U1.117 F.Paste (pad)", "U1.120 F.Paste (pad)", "U1.126 F.Paste (pad)", "U1.127 F.Paste (pad)", "U1.128 F.Paste (pad)", "U1.130 F.Paste (pad)", "U1.131 F.Paste (pad)", "U1.132 F.Paste (pad)", "U1.135 F.Paste (pad)", "U1.136 F.Paste (pad)", "U1.137 F.Paste (pad)", "U1.139 F.Paste (pad)", "U1.14 F.Paste (pad)", "U1.140 F.Paste (pad)", "U1.141 F.Paste (pad)", "U1.142 F.Paste (pad)", "U1.145 F.Paste (pad)", "U1.146 F.Paste (pad)", "U1.149 F.Paste (pad)", "U1.15 F.Paste (pad)", "U1.150 F.Paste (pad)", "U1.153 F.Paste (pad)", "U1.164 F.Paste (pad)", "U1.167 F.Paste (pad)", "U1.168 F.Paste (pad)", "U1.169 F.Paste (pad)", "U1.173 F.Paste (pad)", "U1.18 F.Paste (pad)", "U1.180 F.Paste (pad)", "U1.181 F.Paste (pad)", "U1.183 F.Paste (pad)", "U1.184 F.Paste (pad)", "U1.189 F.Paste (pad)", "U1.19 F.Paste (pad)", "U1.190 F.Paste (pad)", "U1.198 F.Paste (pad)", "U1.20 F.Paste (pad)", "U1.200 F.Paste (pad)", "U1.203 F.Paste (pad)", "U1.204 F.Paste (pad)", "U1.208 F.Paste (pad)", "U1.218 F.Paste (pad)", "U1.220 F.Paste (pad)", "U1.23 F.Paste (pad)", "U1.230 F.Paste (pad)", "U1.24 F.Paste (pad)", "U1.241 F.Paste (pad)", "U1.247 F.Paste (pad)", "U1.249 F.Paste (pad)", "U1.25 F.Paste (pad)", "U1.250 F.Paste (pad)", "U1.252 F.Paste (pad)", "U1.255 F.Paste (pad)", "U1.256 F.Paste (pad)", "U1.258 F.Paste (pad)", "U1.259 F.Paste (pad)", "U1.261 F.Paste (pad)", "U1.264 F.Paste (pad)", "U1.267 F.Paste (pad)", "U1.268 F.Paste (pad)", "U1.27 F.Paste (pad)", "U1.270 F.Paste (pad)", "U1.271 F.Paste (pad)", "U1.276 F.Paste (pad)", "U1.277 F.Paste (pad)", "U1.278 F.Paste (pad)", "U1.28 F.Paste (pad)", "U1.282 F.Paste (pad)", "U1.284 F.Paste (pad)", "U1.285 F.Paste (pad)", "U1.286 F.Paste (pad)", "U1.287 F.Paste (pad)", "U1.289 F.Paste (pad)", "U1.291 F.Paste (pad)", "U1.295 F.Paste (pad)", "U1.296 F.Paste (pad)", "U1.297 F.Paste (pad)", "U1.298 F.Paste (pad)", "U1.30 F.Paste (pad)", "U1.305 F.Paste (pad)", "U1.309 F.Paste (pad)", "U1.311 F.Paste (pad)", "U1.32 F.Paste (pad)", "U1.33 F.Paste (pad)", "U1.36 F.Paste (pad)", "U1.38 F.Paste (pad)", "U1.39 F.Paste (pad)", "U1.4 F.Paste (pad)", "U1.40 F.Paste (pad)", "U1.41 F.Paste (pad)", "U1.43 F.Paste (pad)", "U1.44 F.Paste (pad)", "U1.5 F.Paste (pad)", "U1.50 F.Paste (pad)", "U1.51 F.Paste (pad)", "U1.54 F.Paste (pad)", "U1.55 F.Paste (pad)", "U1.56 F.Paste (pad)", "U1.58 F.Paste (pad)", "U1.59 F.Paste (pad)", "U1.6 F.Paste (pad)", "U1.60 F.Paste (pad)", "U1.61 F.Paste (pad)", "U1.63 F.Paste (pad)", "U1.64 F.Paste (pad)", "U1.65 F.Paste (pad)", "U1.71 F.Paste (pad)", "U1.74 F.Paste (pad)", "U1.85 F.Paste (pad)", "U1.86 F.Paste (pad)", "U1.87 F.Paste (pad)", "U1.93 F.Paste (pad)", "U1.97 F.Paste (pad)", "U10.2 F.Paste (pad)", "U10.3 F.Paste (pad)", "U10.7 F.Paste (pad)", "U10.8 F.Paste (pad)", "U10.9 F.Paste (pad)", "U11.1 F.Paste (pad)", "U11.9 F.Paste (pad)", "U12.2 F.Paste (pad)", "U12.3 F.Paste (pad)", "U12.5 F.Paste (pad)", "U13.1 F.Paste (pad)", "U14.3 F.Paste (pad)", "U15.1 F.Paste (pad)", "U15.3 F.Paste (pad)", "U15.5 F.Paste (pad)", "U16.1 F.Paste (pad)", "U17.1 F.Paste (pad)", "U18.1 F.Paste (pad)", "U2.AA22 F.Paste (pad)", "U2.AG5 F.Paste (pad)", "U2.C33 F.Paste (pad)", "U2.C9 F.Paste (pad)", "U2.J35 F.Paste (pad)", "U3.1 F.Paste (pad)", "U3.12 F.Paste (pad)", "U3.15 F.Paste (pad)", "U3.4 F.Paste (pad)", "U3.5 F.Paste (pad)", "U3.6 F.Paste (pad)", "U3.8 F.Paste (pad)", "U3.9 F.Paste (pad)", "U4.2 F.Paste (pad)", "U6.27 F.Paste (pad)", "U6.51 F.Paste (pad)", "U6.64 F.Paste (pad)", "U8.8 F.Paste (pad)", "U9.2 F.Paste (pad)", "U9.7 F.Paste (pad)"], "stamped": 46, "restored": 0, "protected": 254, "unstampable": 0, "site_created": 0, "unprotected": [], "note": "via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel"}
+Power widths: +3V3 19.8/662.3 mm under the requested 0.6 (min 0.25); +12V 4.9/437.4 mm under the requested 1 (min 0.1); +5V 6.4/527.2 mm under the requested 0.8 (min 0.2) -- JSON_SUMMARY power_widths
+JSON_SHIPPED_RULES: {"min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 3, "nets": [314, 317, 318], "narrowed": [{"net": 314, "net_name": "+3V3", "kind": "track_width", "requested": 0.6, "delivered": 0.25, "site": "power copper shipped under width", "count": 1, "length_mm": 19.77}, {"net": 317, "net_name": "+12V", "kind": "track_width", "requested": 1.0, "delivered": 0.1, "site": "power copper shipped under width", "count": 1, "length_mm": 4.92}, {"net": 318, "net_name": "+5V", "kind": "track_width", "requested": 0.8, "delivered": 0.2, "site": "power copper shipped under width", "count": 1, "length_mm": 6.44}], "min_delivered": {"track_width": 0.1}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced"}, "step_rules": {"edge_rules": [{"rule": "manufacturer copper to board edge", "min": 0.2, "tracks": 734, "vias": 106, "closer": 0, "closest": 5.3}, {"rule": "voltage +12V edge inner", "min": 0.2, "tracks": 89, "vias": 18, "closer": 0, "closest": 15.2}]}}
+JSON_REGRADE: {"board": "file", "graded_nets": 16, "seconds": 15.65, "routed_single": ["net_337", "HDMI_DDC_LOW_SDA", "net_356", "+3V3", "net_353", "net_354", "net_358", "VRM_PHASE3_BOOT", "+12V", "net_383", "VRM_PHASE2_SW", "+5V", "VRM_PHASE3_SW"], "failed_single": ["HDMI_DDC_LOW_SCL", "net_355", "net_357"], "open_single": [], "failed_multipoint": [], "multipoint_pads_total": 102, "multipoint_pads_connected": 102, "successful": 13, "failed": 3, "unowned_broken": [], "recovered": [], "pad_pairs": {"HDMI_DDC_LOW_SCL": {"total": 2, "connected": 1, "copper": true}, "net_355": {"total": 2, "connected": 1, "copper": true}, "net_357": {"total": 2, "connected": 1, "copper": true}}, "broken_by_run": [], "pour_fill": {"graded_on": "kicad_refill", "islands": {"GND on B.Cu": 1, "GND on F.Cu": 20, "GND on In1.Cu": 4, "GND on In10.Cu": 1, "GND on In2.Cu": 1, "GND on In3.Cu": 1, "GND on In4.Cu": 1, "GND on In5.Cu": 1, "GND on In6.Cu": 1, "GND on In7.Cu": 1, "GND on In8.Cu": 1, "GND on In9.Cu": 1}, "poured_nothing": []}}
+
+============================================================
+Run complete -- whole run, re-graded on the written board (16 net(s), 15.7s)
+============================================================
+  Single-ended:  13/16 routed (3 FAILED)
+  Multi-point:   102/102 pads connected
+  Ships broken: 3 net(s) -- the `failed` count, over every net the run owns
+
+  Pour cut (#1260): GND (9 -> 13 open pads) -- this run's copper cut the pour of a zone net outside its nets, where a routed net's pad inside the pour kept it crossable; nothing in this run repairs it, so route that net in a later step or reroute the crossing
+  Keep-out rule areas: no forbidden copper inside an area on the shipped board
+JSON_SHIPPED_AUDIT: {"rule_area_keepouts": []}
+  route summary written to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass48-power-io-rails.json
+JSON_IMPROVEMENT_GATE: {"lost": [], "gained": ["+12V", "+3V3", "+5V", "HDMI_DDC_LOW_SDA", "VRM_PHASE2_SW", "VRM_PHASE3_BOOT", "VRM_PHASE3_SW", "net_337", "net_353", "net_354", "net_356", "net_358", "net_383"], "lost_zone": [], "gained_zone": [], "worsened": [["GND", 9, 13]], "fragmented": [["GND", 9, 13]], "disconnected_pads_before": 240, "disconnected_pads_after": 146, "joins_needed_before": 239, "joins_needed_after": 145, "joins_compared": 430, "nets_compared": 430, "excluded_plane_nets": ["GND"], "rejected_on_excluded_plane_nets_alone": false, "verdict": "accept"}
+  Design rules [--escalation fab, --fab-tier advanced]: 3 feature(s) on 3 net(s) delivered below the requested size (smallest track width 0.1 mm vs 0.6, 0.8, 1 mm requested). Details: JSON_SUMMARY design_rules.
+JSON_SUMMARY_MIN: {"escalations": 3, "failed": 3, "failed_single": ["HDMI_DDC_LOW_SCL", "net_355", "net_357"], "finalize_excluded_nets": ["GND"], "main_loop_time_s": 16.34, "min_clearance_used": 0.1, "multipoint_deficit": 0, "open_single": [], "pad_pairs_open": {"count": 3, "nets": ["HDMI_DDC_LOW_SCL", "net_355", "net_357"]}, "pour_cuts": ["GND"], "regraded_nets": 16, "routed": 13, "scope": "merged", "terminal_restores_broken": [], "vias": 124}
+  DRC settings already consistent (qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass48-power-io-rails.kicad_pro)
+  FAB FLOOR RELAXED -- the output project declares a smaller minimum than the board originally did:
+    hole diameter: 0.1 mm, unchanged by this step but still below the board's ORIGINAL 0.2mm
+    Every checker (check_drc, board_score, KiCad's own DRC) grades against the NEW value, so this copper will read clean. Confirm your fab supports it; if the original number was a real process limit, re-route at that floor rather than shipping this project.
+  Power-net widths (measured by board_score): 12 recorded in review-pass48-power-io-rails.kicad_pro (+6 this step)
+  Route-step trade recorded for the next step's gate: lost 0, gained 13 (accept)
+  --write-fill: wrote 34 filled_polygon block(s); the deliverable no longer reads phantom plane opens until refilled
+  --strict-sizes: Design rules [--escalation fab, --fab-tier advanced]: 3 feature(s) on 3 net(s) delivered below the requested size (smallest track width 0.1 mm vs 0.6, 0.8, 1 mm requested). Details: JSON_SUMMARY design_rules.
+Wall time: 255.1s (whole run)
+EXIT=3

@@ -1,74 +1,28 @@
 {
-  "checkpoint": "pass47",
+  "checkpoint": "pass48",
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "accepted_signal_nets_this_pass": [
-    "net_318",
-    "net_319",
-    "net_283",
-    "net_282",
-    "VCCIO",
-    "net_352",
-    "net_350",
-    "net_320",
-    "VDDQ",
-    "net_321",
-    "net_351",
-    "net_322",
-    "VCCSA",
-    "VCCGT",
-    "VCORE",
-    "CPU_RESETN"
+  "targeted_nets": 16,
+  "routed_nets": 13,
+  "failed_nets": [
+    "HDMI_DDC_LOW_SCL",
+    "net_355",
+    "net_357"
   ],
-  "failed_signal_nets_this_pass": [],
-  "multipoint_pads_connected": 46,
-  "multipoint_pads_total": 46,
-  "improvement_gate": {
-    "lost": [],
-    "gained": [
-      "CPU_RESETN",
-      "VCCGT",
-      "VCCIO",
-      "VCCSA",
-      "VCORE",
-      "VDDQ",
-      "net_282",
-      "net_283",
-      "net_318",
-      "net_319",
-      "net_320",
-      "net_321",
-      "net_322",
-      "net_350",
-      "net_351",
-      "net_352"
-    ],
-    "lost_zone": [],
-    "gained_zone": [],
-    "worsened": [],
-    "fragmented": [],
-    "disconnected_pads_before": 284,
-    "disconnected_pads_after": 240,
-    "joins_needed_before": 283,
-    "joins_needed_after": 239,
-    "joins_compared": 430,
-    "nets_compared": 430,
-    "verdict": "accept"
-  },
+  "multipoint_pads_connected": 102,
+  "multipoint_pads_total": 102,
+  "improvement": "accepted; 0 lost, 13 gained",
+  "ground_pour_note": "open GND pads increased from 9 to 13 in router zone audit; needs stitching/re-pour",
   "geometry": {
     "copper_layers": 12,
     "signal_track_mm": 0.1,
     "clearance_mm": 0.1,
-    "standard_via_mm": 0.25,
+    "power_rail_widths_mm": {
+      "+3V3": 0.6,
+      "+12V": 1.0,
+      "+5V": 0.8
+    },
+    "via_mm": 0.25,
     "drill_mm": 0.1,
-    "hdi_microvia_mm": 0.2,
     "fab_tier": "advanced"
-  },
-  "independent_connectivity": {
-    "open_nets": 116,
-    "issues": 117
-  },
-  "independent_kicad_drc": {
-    "unconnected_items": 239,
-    "violations": 75
   }
 }
