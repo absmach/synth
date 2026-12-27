@@ -272,7 +272,7 @@
       "min_via_annular_width": 0.05,
       "min_via_diameter": 0.2
     },
-    "records_rev": 16,
+    "records_rev": 17,
     "repo_rules": {
       "min_via_drill": 0.1
     },
@@ -282,29 +282,6 @@
       "hole_clearance": 0.25
     },
     "route_laps": [
-      {
-        "lost": [],
-        "gained": [
-          "CPU_RESETN",
-          "VCCGT",
-          "VCCIO",
-          "VCCSA",
-          "VCORE",
-          "VDDQ",
-          "net_282",
-          "net_283",
-          "net_318",
-          "net_319",
-          "net_320",
-          "net_321",
-          "net_322",
-          "net_350",
-          "net_351",
-          "net_352"
-        ],
-        "verdict": "accept",
-        "attackers": {}
-      },
       {
         "lost": [],
         "gained": [
@@ -357,6 +334,29 @@
           "net_348",
           "net_349",
           "net_385"
+        ],
+        "verdict": "accept",
+        "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "USB3_VBUS",
+          "net_290",
+          "net_294",
+          "net_298",
+          "net_311",
+          "net_313",
+          "net_314",
+          "net_315",
+          "net_316",
+          "net_317",
+          "net_327",
+          "net_338",
+          "net_339",
+          "net_343",
+          "net_361",
+          "net_362"
         ],
         "verdict": "accept",
         "attackers": {}

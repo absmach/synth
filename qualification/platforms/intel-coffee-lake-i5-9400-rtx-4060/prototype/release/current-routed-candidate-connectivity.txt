@@ -1,17 +1,15 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass52-vrm-audio-net-batch.kicad_pcb
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass53-usb-audio-board-nets.kicad_pcb
 ENV KNOBS: none
-Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass52-vrm-audio-net-batch.kicad_pcb...
-Found 6259 segments, 1662 vias, 1882 pads, 12 zones
-Checking 362 routed nets
-  KiCad refill cross-check: ran, 93 KiCad link(s), agrees with copper grading
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass53-usb-audio-board-nets.kicad_pcb...
+Found 6403 segments, 1719 vias, 1882 pads, 12 zones
+Checking 378 routed nets
+  KiCad refill cross-check: ran, 75 KiCad link(s), agrees with copper grading
 
 ============================================================
-FOUND 69 ISSUES:
+FOUND 53 ISSUES:
 
-  Unrouted nets (68):
+  Unrouted nets (52):
     net_240 (2 pads)
-    net_327 (3 pads)
-    net_311 (2 pads)
     net_300 (2 pads)
     net_302 (2 pads)
     net_301 (2 pads)
@@ -27,20 +25,6 @@ FOUND 69 ISSUES:
     net_306 (2 pads)
     net_305 (2 pads)
     net_307 (2 pads)
-    USB3_VBUS (3 pads)
-    net_294 (2 pads)
-    net_361 (2 pads)
-    net_314 (2 pads)
-    net_313 (2 pads)
-    net_316 (2 pads)
-    net_338 (3 pads)
-    net_290 (2 pads)
-    net_362 (2 pads)
-    net_298 (2 pads)
-    net_315 (2 pads)
-    net_317 (2 pads)
-    net_339 (2 pads)
-    net_343 (2 pads)
     net_342 (2 pads)
     net_341 (2 pads)
     net_340 (2 pads)
@@ -82,13 +66,13 @@ FOUND 69 ISSUES:
 
   GND (net 294):
     Segments: 0, Vias: 2, Pads: 154
-    Disconnected components: 15
+    Disconnected components: 16
     Disconnected pads:
       (85.75, 92.00) on F.Cu [U15]
       (96.78, 100.00) on F.Cu [C1]
       (97.78, 109.00) on F.Cu [C4]
       (9.75, 34.25) on F.Cu [J14]
-      (18.77, 34.00) on F.Cu [C13]
-      ... and 11 more
+      (29.05, 161.00) on F.Cu [D14]
+      ... and 17 more
 ============================================================
 EXIT=1
