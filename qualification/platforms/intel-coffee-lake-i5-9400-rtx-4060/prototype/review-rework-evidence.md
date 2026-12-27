@@ -73,10 +73,11 @@ motherboard. The source itself still shows these omissions:
   reviewed map has no contact-number mismatches. Its Synth-only prototype
   circuits define separate 1.2 V VDD, 2.5 V VPP/SPD, TPS51200 VTT/VREF and
   input/output passives. Revalidation reports 0 errors, 176 warnings and one
-  informational diagnostic. The candidate is **not placed, routed or
-  promoted**; its second-rank controls, DM/DBI and SPD bus are not connected to
-  the PCH model, and power sequencing and signal-integrity design remain
-  incomplete. The candidate, pin-map audit and diagnostics are under
+  informational diagnostic. The initial candidate was unrouted; a later
+  Synth-generated placement and KRT checkpoint is now partially routed, but
+  it is **not promoted**. Its second-rank controls, DM/DBI and SPD bus are not
+  connected to the PCH model, and power sequencing and signal-integrity design
+  remain incomplete. The candidate, pin-map audit and diagnostics are under
   `release/ddr4-pinmap-candidate/`.
 - +5VSB, PS_ON_N and PWR_OK each terminate at the ATX connector. There is no
   standby/Super-I/O power-control path, power-button circuit or reset
@@ -170,9 +171,33 @@ footprint intentionally has no 3D model. J1/J2 are placed vertically to the
 right of the CPU in the sidecar.
 
 Synth validates the source with 0 errors (176 warnings) and generated a
-175-part unrouted checkpoint at
+175-part checkpoint at
 `release/ddr4-pinmap-candidate/i5_9400_b360_te_socket_layout_candidate.kicad_pcb`.
-This is a mechanical/layout checkpoint only. The changed through-hole contact
-positions invalidate the old DIMM escape copper; the checkpoint has zero
-tracks and must not replace the canonical routed PCB or be presented as a
-finished board. No router was started in this pass.
+The changed through-hole contact positions invalidate the old DIMM escape
+copper. The first layout checkpoint had zero tracks and was not promoted.
+
+## TE DDR4 incremental routing checkpoint, 2026-12-27
+
+The updated placement was routed incrementally on the Synth-generated board
+using Kicad Routing Tools. The saved accepted checkpoint is
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_pch_bga_escape_ordered_retry.kicad_pcb`.
+It contains 2,263 track segments and 487 vias over 12 copper layers. KRT
+reports 69 connected nets and 376 unrouted nets; the GND net is still split
+and the board has no copper zones. This is progress only, not a complete
+routed motherboard or a replacement for the current release PCB.
+
+The incremental route sequence closed the DDR rails (`DIMM_1V2`, VTT, VREF,
+VPP, +12V, +3V3, VCORE and VCCSA), then VCCIO, VDDQ and +5V. A targeted
+`+5V` repair connected U9.7 and passed the selected-net connectivity check.
+The B360 pass connected 54 of 57 signal nets; a subsequent ordered retry
+closed the remaining `net_333`, `net_342` and `net_343`. KRT's improvement
+gate accepted each saved step with no previously connected net lost.
+
+Two bounded attempts did not produce a checkpoint: a combined CPU/PCH pass
+hit its 150-second cap, and a 0.025 mm-grid microvia retry failed allocation
+after growing the obstacle map to about 2.2 GB. Neither changed the accepted
+PCB. The normal-grid chipset retry is saved as the durable route result. The
+CPU still has 301 open nets, so routing must continue in smaller observable
+batches from this checkpoint. Independent KiCad DRC/ERC, netlist parity,
+zone-fill, fab outputs and Synth MCP qualification have not yet been run on
+this candidate.

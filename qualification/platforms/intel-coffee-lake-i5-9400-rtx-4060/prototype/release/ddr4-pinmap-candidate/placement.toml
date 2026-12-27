@@ -108,8 +108,8 @@ side = "top"
 
 [[part]]
 ref = "J11"
-x_mm = 55
-y_mm = 224
+x_mm = 143
+y_mm = 110
 rotation_deg = 0
 side = "top"
 
@@ -262,7 +262,7 @@ side = "top"
 
 [[part]]
 ref = "R6"
-x_mm = 20
+x_mm = 25
 y_mm = 77.2
 rotation_deg = 0
 side = "top"
@@ -304,8 +304,8 @@ side = "top"
 
 [[part]]
 ref = "D2"
-x_mm = 18
-y_mm = 54
+x_mm = 23
+y_mm = 52
 rotation_deg = 0
 side = "top"
 
@@ -318,8 +318,8 @@ side = "top"
 
 [[part]]
 ref = "D4"
-x_mm = 18
-y_mm = 66
+x_mm = 23
+y_mm = 65
 rotation_deg = 0
 side = "top"
 
@@ -353,8 +353,8 @@ side = "top"
 
 [[part]]
 ref = "D9"
-x_mm = 10
-y_mm = 26
+x_mm = 16
+y_mm = 43
 rotation_deg = 0
 side = "top"
 
@@ -507,8 +507,8 @@ side = "top"
 
 [[part]]
 ref = "C22"
-x_mm = 17
-y_mm = 63
+x_mm = 24
+y_mm = 60
 rotation_deg = 0
 side = "top"
 
@@ -668,49 +668,49 @@ side = "top"
 
 [[part]]
 ref = "C33"
-x_mm = 66
-y_mm = 123
+x_mm = 94
+y_mm = 116
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C34"
-x_mm = 70
-y_mm = 123
+x_mm = 94
+y_mm = 121
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C35"
-x_mm = 74
-y_mm = 123
+x_mm = 94
+y_mm = 126
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C36"
-x_mm = 78
-y_mm = 123
+x_mm = 94
+y_mm = 131
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C37"
-x_mm = 82
-y_mm = 123
+x_mm = 94
+y_mm = 136
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C38"
-x_mm = 86
-y_mm = 123
+x_mm = 94
+y_mm = 141
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C39"
-x_mm = 67
+x_mm = 70.5
 y_mm = 92
 rotation_deg = 0
 side = "top"
@@ -724,7 +724,7 @@ side = "top"
 
 [[part]]
 ref = "C41"
-x_mm = 89
+x_mm = 93.5
 y_mm = 92
 rotation_deg = 0
 side = "top"
@@ -745,8 +745,8 @@ side = "top"
 
 [[part]]
 ref = "C44"
-x_mm = 86.9
-y_mm = 103.5
+x_mm = 93.5
+y_mm = 104
 rotation_deg = 0
 side = "top"
 
@@ -759,8 +759,8 @@ side = "top"
 
 [[part]]
 ref = "C46"
-x_mm = 90
-y_mm = 134
+x_mm = 80
+y_mm = 149
 rotation_deg = 0
 side = "top"
 
@@ -829,14 +829,14 @@ side = "top"
 
 [[part]]
 ref = "D13"
-x_mm = 22
+x_mm = 31
 y_mm = 163
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "D14"
-x_mm = 26
+x_mm = 35
 y_mm = 163
 rotation_deg = 0
 side = "top"
@@ -871,15 +871,15 @@ side = "top"
 
 [[part]]
 ref = "D19"
-x_mm = 48
-y_mm = 168
+x_mm = 33
+y_mm = 164
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "D20"
-x_mm = 52
-y_mm = 168
+x_mm = 37
+y_mm = 164
 rotation_deg = 0
 side = "top"
 
@@ -928,259 +928,259 @@ side = "top"
 [[part]]
 ref = "U19"
 x_mm = 145
-y_mm = 64
+y_mm = 60
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C47"
-x_mm = 150
-y_mm = 64
+x_mm = 140
+y_mm = 54
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C48"
-x_mm = 138
-y_mm = 58
+x_mm = 136
+y_mm = 66
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C49"
-x_mm = 144
-y_mm = 58
+x_mm = 142
+y_mm = 66
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C50"
-x_mm = 150
-y_mm = 58
+x_mm = 148
+y_mm = 66
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C51"
 x_mm = 138
-y_mm = 64
+y_mm = 59
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "R12"
-x_mm = 139
+x_mm = 132
 y_mm = 68
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "R13"
-x_mm = 143
-y_mm = 68
+x_mm = 136
+y_mm = 70
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "R14"
-x_mm = 148
+x_mm = 144
 y_mm = 68
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "U20"
-x_mm = 132
-y_mm = 82
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "L8"
-x_mm = 145
-y_mm = 82
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "U21"
-x_mm = 160
-y_mm = 82
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "L9"
-x_mm = 174
-y_mm = 82
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "C52"
-x_mm = 126
+x_mm = 110
 y_mm = 78
 rotation_deg = 0
 side = "top"
 
 [[part]]
+ref = "L8"
+x_mm = 124
+y_mm = 78
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U21"
+x_mm = 142
+y_mm = 80
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "L9"
+x_mm = 154
+y_mm = 80
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C52"
+x_mm = 103
+y_mm = 72
+rotation_deg = 0
+side = "top"
+
+[[part]]
 ref = "C53"
-x_mm = 126
-y_mm = 82
+x_mm = 103
+y_mm = 76
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C54"
-x_mm = 132
-y_mm = 76
+x_mm = 110
+y_mm = 72
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C55"
-x_mm = 138
-y_mm = 76
+x_mm = 116
+y_mm = 72
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C56"
-x_mm = 144
-y_mm = 76
+x_mm = 124
+y_mm = 72
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C57"
-x_mm = 151
-y_mm = 76
+x_mm = 124
+y_mm = 84
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C58"
-x_mm = 157
-y_mm = 76
+x_mm = 130
+y_mm = 84
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C59"
-x_mm = 144
-y_mm = 88
+x_mm = 136
+y_mm = 74
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C60"
-x_mm = 150
-y_mm = 88
+x_mm = 136
+y_mm = 80
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C61"
-x_mm = 132
-y_mm = 88
+x_mm = 142
+y_mm = 74
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C62"
-x_mm = 160
-y_mm = 70
+x_mm = 148
+y_mm = 74
 rotation_deg = 0
 side = "top"
 
 [[part]]
 ref = "C63"
-x_mm = 170
-y_mm = 88
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "C64"
-x_mm = 176
-y_mm = 88
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "C65"
-x_mm = 166
-y_mm = 76
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "C66"
-x_mm = 181
-y_mm = 64
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "C67"
-x_mm = 186
-y_mm = 64
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "C68"
-x_mm = 191
-y_mm = 64
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "C69"
-x_mm = 196
-y_mm = 64
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "R15"
-x_mm = 148
-y_mm = 92
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "R16"
-x_mm = 152
-y_mm = 92
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "R17"
-x_mm = 160
-y_mm = 94
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "R18"
-x_mm = 164
-y_mm = 94
-rotation_deg = 0
-side = "top"
-
-[[part]]
-ref = "R19"
-x_mm = 145
+x_mm = 151
 y_mm = 86
 rotation_deg = 0
 side = "top"
 
 [[part]]
+ref = "C64"
+x_mm = 157
+y_mm = 86
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C65"
+x_mm = 146
+y_mm = 89
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C66"
+x_mm = 153
+y_mm = 104
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C67"
+x_mm = 204
+y_mm = 104
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C68"
+x_mm = 157
+y_mm = 104
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "C69"
+x_mm = 209
+y_mm = 104
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R15"
+x_mm = 116
+y_mm = 84
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R16"
+x_mm = 120
+y_mm = 88
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R17"
+x_mm = 148
+y_mm = 93
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R18"
+x_mm = 153
+y_mm = 93
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "R19"
+x_mm = 116
+y_mm = 78
+rotation_deg = 0
+side = "top"
+
+[[part]]
 ref = "R20"
-x_mm = 170
-y_mm = 94
+x_mm = 158
+y_mm = 93
 rotation_deg = 0
 side = "top"
 

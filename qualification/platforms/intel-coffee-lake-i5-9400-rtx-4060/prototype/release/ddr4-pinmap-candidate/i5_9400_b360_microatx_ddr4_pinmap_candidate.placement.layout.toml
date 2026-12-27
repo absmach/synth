@@ -160,8 +160,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 55
-y = 224
+x = 143
+y = 110
 
 [components.J12]
 dx = 0.0
@@ -380,7 +380,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 20
+x = 25
 y = 77.2
 
 [components.R7]
@@ -440,8 +440,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 18
-y = 54
+x = 23
+y = 52
 
 [components.D3]
 dx = 0.0
@@ -460,8 +460,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 18
-y = 66
+x = 23
+y = 65
 
 [components.D5]
 dx = 0.0
@@ -510,8 +510,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 10
-y = 26
+x = 16
+y = 43
 
 [components.D10]
 dx = 0.0
@@ -730,8 +730,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 17
-y = 63
+x = 24
+y = 60
 
 [components.C23]
 dx = 0.0
@@ -960,8 +960,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 66
-y = 123
+x = 94
+y = 116
 
 [components.C34]
 dx = 0.0
@@ -970,8 +970,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 70
-y = 123
+x = 94
+y = 121
 
 [components.C35]
 dx = 0.0
@@ -980,8 +980,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 74
-y = 123
+x = 94
+y = 126
 
 [components.C36]
 dx = 0.0
@@ -990,8 +990,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 78
-y = 123
+x = 94
+y = 131
 
 [components.C37]
 dx = 0.0
@@ -1000,8 +1000,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 82
-y = 123
+x = 94
+y = 136
 
 [components.C38]
 dx = 0.0
@@ -1010,8 +1010,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 86
-y = 123
+x = 94
+y = 141
 
 [components.C39]
 dx = 0.0
@@ -1020,7 +1020,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 67
+x = 70.5
 y = 92
 
 [components.C40]
@@ -1040,7 +1040,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 89
+x = 93.5
 y = 92
 
 [components.C42]
@@ -1070,8 +1070,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 86.9
-y = 103.5
+x = 93.5
+y = 104
 
 [components.C45]
 dx = 0.0
@@ -1090,8 +1090,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 90
-y = 134
+x = 80
+y = 149
 
 [components.C24]
 dx = 0.0
@@ -1190,7 +1190,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 22
+x = 31
 y = 163
 
 [components.D14]
@@ -1200,7 +1200,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 26
+x = 35
 y = 163
 
 [components.D15]
@@ -1250,8 +1250,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 48
-y = 168
+x = 33
+y = 164
 
 [components.D20]
 dx = 0.0
@@ -1260,8 +1260,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 52
-y = 168
+x = 37
+y = 164
 
 [components.D21]
 dx = 0.0
@@ -1331,7 +1331,7 @@ priority = "hard"
 rotation = 0
 source = "authored"
 x = 145
-y = 64
+y = 60
 
 [components.C47]
 dx = 0.0
@@ -1340,8 +1340,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 150
-y = 64
+x = 140
+y = 54
 
 [components.C48]
 dx = 0.0
@@ -1350,8 +1350,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 138
-y = 58
+x = 136
+y = 66
 
 [components.C49]
 dx = 0.0
@@ -1360,8 +1360,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 144
-y = 58
+x = 142
+y = 66
 
 [components.C50]
 dx = 0.0
@@ -1370,8 +1370,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 150
-y = 58
+x = 148
+y = 66
 
 [components.C51]
 dx = 0.0
@@ -1381,7 +1381,7 @@ priority = "hard"
 rotation = 0
 source = "authored"
 x = 138
-y = 64
+y = 59
 
 [components.R12]
 dx = 0.0
@@ -1390,7 +1390,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 139
+x = 132
 y = 68
 
 [components.R13]
@@ -1400,8 +1400,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 143
-y = 68
+x = 136
+y = 70
 
 [components.R14]
 dx = 0.0
@@ -1410,7 +1410,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 148
+x = 144
 y = 68
 
 [components.U20]
@@ -1420,8 +1420,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 132
-y = 82
+x = 110
+y = 78
 
 [components.L8]
 dx = 0.0
@@ -1430,8 +1430,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 145
-y = 82
+x = 124
+y = 78
 
 [components.U21]
 dx = 0.0
@@ -1440,8 +1440,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 160
-y = 82
+x = 142
+y = 80
 
 [components.L9]
 dx = 0.0
@@ -1450,8 +1450,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 174
-y = 82
+x = 154
+y = 80
 
 [components.C52]
 dx = 0.0
@@ -1460,8 +1460,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 126
-y = 78
+x = 103
+y = 72
 
 [components.C53]
 dx = 0.0
@@ -1470,8 +1470,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 126
-y = 82
+x = 103
+y = 76
 
 [components.C54]
 dx = 0.0
@@ -1480,8 +1480,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 132
-y = 76
+x = 110
+y = 72
 
 [components.C55]
 dx = 0.0
@@ -1490,8 +1490,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 138
-y = 76
+x = 116
+y = 72
 
 [components.C56]
 dx = 0.0
@@ -1500,8 +1500,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 144
-y = 76
+x = 124
+y = 72
 
 [components.C57]
 dx = 0.0
@@ -1510,8 +1510,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 151
-y = 76
+x = 124
+y = 84
 
 [components.C58]
 dx = 0.0
@@ -1520,8 +1520,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 157
-y = 76
+x = 130
+y = 84
 
 [components.C59]
 dx = 0.0
@@ -1530,8 +1530,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 144
-y = 88
+x = 136
+y = 74
 
 [components.C60]
 dx = 0.0
@@ -1540,8 +1540,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 150
-y = 88
+x = 136
+y = 80
 
 [components.C61]
 dx = 0.0
@@ -1550,8 +1550,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 132
-y = 88
+x = 142
+y = 74
 
 [components.C62]
 dx = 0.0
@@ -1560,8 +1560,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 160
-y = 70
+x = 148
+y = 74
 
 [components.C63]
 dx = 0.0
@@ -1570,8 +1570,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 170
-y = 88
+x = 151
+y = 86
 
 [components.C64]
 dx = 0.0
@@ -1580,8 +1580,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 176
-y = 88
+x = 157
+y = 86
 
 [components.C65]
 dx = 0.0
@@ -1590,8 +1590,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 166
-y = 76
+x = 146
+y = 89
 
 [components.C66]
 dx = 0.0
@@ -1600,8 +1600,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 181
-y = 64
+x = 153
+y = 104
 
 [components.C67]
 dx = 0.0
@@ -1610,8 +1610,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 186
-y = 64
+x = 204
+y = 104
 
 [components.C68]
 dx = 0.0
@@ -1620,8 +1620,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 191
-y = 64
+x = 157
+y = 104
 
 [components.C69]
 dx = 0.0
@@ -1630,8 +1630,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 196
-y = 64
+x = 209
+y = 104
 
 [components.R15]
 dx = 0.0
@@ -1640,8 +1640,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 148
-y = 92
+x = 116
+y = 84
 
 [components.R16]
 dx = 0.0
@@ -1650,8 +1650,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 152
-y = 92
+x = 120
+y = 88
 
 [components.R17]
 dx = 0.0
@@ -1660,8 +1660,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 160
-y = 94
+x = 148
+y = 93
 
 [components.R18]
 dx = 0.0
@@ -1670,8 +1670,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 164
-y = 94
+x = 153
+y = 93
 
 [components.R19]
 dx = 0.0
@@ -1680,8 +1680,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 145
-y = 86
+x = 116
+y = 78
 
 [components.R20]
 dx = 0.0
@@ -1690,8 +1690,8 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "authored"
-x = 170
-y = 94
+x = 158
+y = 93
 
 [components.H5]
 dx = 0.0
