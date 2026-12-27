@@ -33,3 +33,18 @@ override "shorting_items" "U1 C4" "known"
 // accepted: the socket's own pads are 0.2 mm apart, the power class asks 0.25 mm
 override "clearance" "J15.A4_B9 J15.B8" "the USB-C socket's pad pitch; 0.2 mm is what the part has"
 ```
+
+Two more findings can be accepted, both about one part's own footprint, as
+a solder jumper drawn closed has them. The part's drawn copper touching or
+joining its own pads is named by the pad and the part, `"RP1.1 RP1"`, under
+`clearance` or `shorting_items`. A track of the net of one of the part's
+pads lying bare in the window the part draws in the solder mask is named by
+the part and the net, `"RP1 +1V1"`, under `solder_mask_bridge`. Copper of a
+track, a zone or another part against that drawn copper, and a net no pad
+of the part is on, are faults of the board and cannot be overridden.
+
+```synth
+// accepted: RP1 is a jumper drawn closed between its two pads
+override "shorting_items" "RP1.2 RP1" "normally closed solder jumper"
+override "solder_mask_bridge" "RP1 +1V1" "the jumper's window covers its pad"
+```

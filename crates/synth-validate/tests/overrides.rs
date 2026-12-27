@@ -93,13 +93,8 @@ fn an_override_accepts_the_gap_between_two_pads_of_one_part() {
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert_eq!(diagnostics[0].code, "I-SYNTH-OVERRIDE-003");
 
-    // Pads of two parts, one pad twice, and a pad against a whole part.
-    for target in [
-        "J1.A4 H102.1",
-        "J1.A4 J1.A4",
-        "J1.A4 J1",
-        "J1.A4 J1.B8 J1.B5",
-    ] {
+    // Pads of two parts, one pad twice, and three pads.
+    for target in ["J1.A4 H102.1", "J1.A4 J1.A4", "J1.A4 J1.B8 J1.B5"] {
         let other = board(&format!(r#"override "clearance" "{target}" "known""#));
         let diagnostics = reported(&other);
         assert!(
@@ -115,6 +110,46 @@ fn an_override_accepts_the_gap_between_two_pads_of_one_part() {
             .any(|d| d.code == "W-SYNTH-OVERRIDE-002"),
         "a part the board does not have"
     );
+}
+
+/// A solder jumper drawn closed joins its two pads with copper of its own.
+/// The author may accept that copper against a pad of the same part, and a
+/// track of one of the part's nets bare in the part's own mask window.
+#[test]
+fn an_override_accepts_a_parts_own_copper_and_mask_window() {
+    let source = |statement: &str| {
+        board(&format!(
+            "{statement}\n  connect J1.p -> H102.p as \"VBUS\""
+        ))
+    };
+    for (code, target, parts) in [
+        ("clearance", "J1.1 J1", ["J1", "J1.1"]),
+        ("shorting_items", "J1 J1.2", ["J1.2", "J1"]),
+        ("solder_mask_bridge", "J1 VBUS", ["VBUS", "J1"]),
+    ] {
+        let jumper = source(&format!(
+            r#"override "{code}" "{target}" "a closed jumper""#
+        ));
+        assert!(override_for(&jumper, code, &parts).is_some(), "{code}");
+        let diagnostics = reported(&jumper);
+        assert_eq!(diagnostics.len(), 1, "{code}: {diagnostics:?}");
+        assert_eq!(diagnostics[0].code, "I-SYNTH-OVERRIDE-003", "{code}");
+    }
+    // A pad of another part, two parts, and a net no pad of the part is on.
+    for (code, target) in [
+        ("shorting_items", "J1.1 H102"),
+        ("shorting_items", "J1 H102"),
+        ("shorting_items", "J1.1 J1.2"),
+        ("solder_mask_bridge", "J1 GND"),
+        ("solder_mask_bridge", "J1"),
+    ] {
+        let other = source(&format!(r#"override "{code}" "{target}" "known""#));
+        let diagnostics = reported(&other);
+        assert!(
+            diagnostics.iter().any(|d| d.code == "E-SYNTH-OVERRIDE-001"),
+            "{code} {target}: {diagnostics:?}"
+        );
+    }
 }
 
 /// `waive` stays what it was: it cannot do an override's work.

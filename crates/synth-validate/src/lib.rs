@@ -92,7 +92,9 @@ pub const UNWAIVABLE_CODES: &[&str] = &["W-SYNTH-PART-UNVERIFIED"];
 /// check that are a judgement about how parts sit, which the designer of a
 /// board is entitled to make. A short, an open connection or copper closer
 /// than the fabricator can make is not on the list and never will be: that
-/// is a board that does not match its schematic or cannot be built.
+/// is a board that does not match its schematic or cannot be built. What a
+/// part's own footprint does to its own pads is listed apart, in
+/// [`PAD_GAP_CODE`], [`OWN_COPPER_CODES`] and [`MASK_WINDOW_CODE`].
 pub const OVERRIDABLE_CODES: &[&str] = &[
     "courtyards_overlap",
     "pth_inside_courtyard",
@@ -122,6 +124,61 @@ pub fn pad_gap(target: &str) -> Option<(&str, [&str; 2])> {
         .then_some((part, [a, b]))
 }
 
+/// The findings an `override` may accept between a part's own drawn copper
+/// and one of its own pads: the two touch, or the copper joins two pads of
+/// different nets. A solder jumper drawn closed is made that way. Both items
+/// are the part's own, laid by whoever drew the footprint; copper of a track,
+/// a zone or another part is never accepted.
+pub const OWN_COPPER_CODES: &[&str] = &["clearance", "shorting_items"];
+
+/// The part and the pad an override of [`OWN_COPPER_CODES`] names, written
+/// `"RP1.1 RP1"`: a pad, and the part it belongs to for its drawn copper.
+#[must_use]
+pub fn own_copper(target: &str) -> Option<(&str, &str)> {
+    let parts = override_parts(target);
+    let [first, second] = parts.as_slice() else {
+        return None;
+    };
+    let pad_of = |pad: &'_ str, part: &str| -> bool {
+        pad.split_once('.')
+            .is_some_and(|(owner, name)| owner == part && !name.is_empty())
+    };
+    let (pad, part) = if pad_of(first, second) {
+        (*first, *second)
+    } else if pad_of(second, first) {
+        (*second, *first)
+    } else {
+        return None;
+    };
+    let (_, name) = pad.split_once('.')?;
+    (!part.is_empty()).then_some((part, name))
+}
+
+/// The finding an `override` may accept under a window a part draws in the
+/// solder mask: a track of the net of one of the part's own pads lies bare
+/// in it. A track has to cross the window to reach a pad the window covers.
+pub const MASK_WINDOW_CODE: &str = "solder_mask_bridge";
+
+/// The part and the net an override of [`MASK_WINDOW_CODE`] names, written
+/// `"RP1 +1V1"`: the part first, then the net of one of its pads.
+#[must_use]
+pub fn mask_window(target: &str) -> Option<(&str, &str)> {
+    let parts = override_parts(target);
+    let [part, net] = parts.as_slice() else {
+        return None;
+    };
+    Some((*part, *net))
+}
+
+/// Whether `code` on `target` is a finding an override may accept at all.
+#[must_use]
+pub fn overridable(code: &str, target: &str) -> bool {
+    OVERRIDABLE_CODES.contains(&code)
+        || (code == PAD_GAP_CODE && pad_gap(target).is_some())
+        || (OWN_COPPER_CODES.contains(&code) && own_copper(target).is_some())
+        || (code == MASK_WINDOW_CODE && mask_window(target).is_some())
+}
+
 /// The parts an override is between: its target, split at spaces and commas.
 #[must_use]
 pub fn override_parts(target: &str) -> Vec<&str> {
@@ -144,12 +201,44 @@ pub fn override_for<'a>(
         let named = override_parts(&waiver.target);
         waiver.overrides
             && waiver.code == code
-            && (OVERRIDABLE_CODES.contains(&code)
-                || (code == PAD_GAP_CODE && pad_gap(&waiver.target).is_some()))
+            && overridable(code, &waiver.target)
             && !waiver.reason.trim().is_empty()
             && named.len() == parts.len()
             && named.iter().all(|part| parts.contains(part))
             && parts.iter().all(|part| named.contains(part))
+    })
+}
+
+/// The error for an override of [`MASK_WINDOW_CODE`] whose net is on no pad
+/// of the part it names: copper of another net bare in the window is a fault
+/// of the board, not the part's own.
+fn window_net_not_the_parts(
+    board: &Board,
+    waiver: &synth_ir::Waiver,
+    location: &Location,
+) -> Option<Diagnostic> {
+    if waiver.code != MASK_WINDOW_CODE {
+        return None;
+    }
+    let (part, net) = mask_window(&waiver.target)?;
+    let owner = board.components.iter().find(|c| c.refdes == part)?;
+    let joined = board
+        .nets
+        .iter()
+        .any(|n| n.name == net && n.endpoints.iter().any(|e| e.component == owner.id));
+    (!joined).then(|| {
+        DiagnosticBuilder::new(
+            "E-SYNTH-OVERRIDE-001",
+            Severity::Error,
+            "override names a finding that cannot be overridden",
+        )
+        .location(location.clone())
+        .expected(format!("a net one of the pads of {part} is on"))
+        .found(format!(
+            "{net} is on no pad of {part}; copper of another net bare in the window cannot be overridden; fix the board"
+        ))
+        .explanation_url("synth.docs/diagnostics/E-SYNTH-OVERRIDE-001")
+        .build()
     })
 }
 
@@ -160,10 +249,15 @@ pub fn override_for<'a>(
 /// with overrides never reads as a plain pass.
 fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mut Vec<Diagnostic>) {
     let location = Location::from_span(file.to_string(), waiver.source_span);
-    let gap = (waiver.code == PAD_GAP_CODE)
-        .then(|| pad_gap(&waiver.target))
-        .flatten();
-    if waiver.code == PAD_GAP_CODE && gap.is_none() {
+    if !overridable(&waiver.code, &waiver.target) {
+        let own = PAD_GAP_CODE == waiver.code
+            || OWN_COPPER_CODES.contains(&waiver.code.as_str())
+            || MASK_WINDOW_CODE == waiver.code;
+        let expected = if own {
+            "two pads of one part, as \"J15.A4 J15.B8\"; a pad and its part for the part's own drawn copper, as \"RP1.1 RP1\"; or a part and the net of one of its pads for its window in the solder mask, as \"RP1 +1V1\"".to_string()
+        } else {
+            format!("one of: {}", OVERRIDABLE_CODES.join(", "))
+        };
         out.push(
             DiagnosticBuilder::new(
                 "E-SYNTH-OVERRIDE-001",
@@ -171,28 +265,10 @@ fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mu
                 "override names a finding that cannot be overridden",
             )
             .location(location)
-            .expected("two pads of one part, as \"J15.A4 J15.B8\": the only clearance an override accepts")
+            .expected(expected)
             .found(format!(
-                "clearance between {}; copper too close between parts, or to a track or a zone, cannot be overridden; fix the board",
-                waiver.target
-            ))
-            .explanation_url("synth.docs/diagnostics/E-SYNTH-OVERRIDE-001")
-            .build(),
-        );
-        return;
-    }
-    if gap.is_none() && !OVERRIDABLE_CODES.contains(&waiver.code.as_str()) {
-        out.push(
-            DiagnosticBuilder::new(
-                "E-SYNTH-OVERRIDE-001",
-                Severity::Error,
-                "override names a finding that cannot be overridden",
-            )
-            .location(location)
-            .expected(format!("one of: {}", OVERRIDABLE_CODES.join(", ")))
-            .found(format!(
-                "{} cannot be overridden; fix the board",
-                waiver.code
+                "{} between {} cannot be overridden; fix the board",
+                waiver.code, waiver.target
             ))
             .explanation_url("synth.docs/diagnostics/E-SYNTH-OVERRIDE-001")
             .build(),
@@ -200,9 +276,19 @@ fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mu
         return;
     }
     let parts = override_parts(&waiver.target);
-    // A pad gap is checked by its part; whether the part has those pads is
-    // for the board check, which names them in the finding it raises.
-    let named: Vec<&str> = gap.map_or_else(|| parts.clone(), |(part, _)| vec![part]);
+    // A finding about one part's own pads, copper or window is checked by
+    // that part; whether it has those pads is for the board check, which
+    // names them in the finding it raises.
+    let own = if waiver.code == MASK_WINDOW_CODE {
+        mask_window(&waiver.target).map(|(part, _)| part)
+    } else if OVERRIDABLE_CODES.contains(&waiver.code.as_str()) {
+        None
+    } else {
+        pad_gap(&waiver.target)
+            .map(|(part, _)| part)
+            .or_else(|| own_copper(&waiver.target).map(|(part, _)| part))
+    };
+    let named: Vec<&str> = own.map_or_else(|| parts.clone(), |part| vec![part]);
     let missing: Vec<&str> = named
         .iter()
         .copied()
@@ -228,6 +314,10 @@ fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mu
             .explanation_url("synth.docs/diagnostics/W-SYNTH-OVERRIDE-002")
             .build(),
         );
+        return;
+    }
+    if let Some(wrong) = window_net_not_the_parts(board, waiver, &location) {
+        out.push(wrong);
         return;
     }
     out.push(

@@ -883,9 +883,7 @@ impl RouteRequest {
             .filter(|waiver| {
                 waiver.overrides
                     && !waiver.reason.trim().is_empty()
-                    && (synth_validate::OVERRIDABLE_CODES.contains(&waiver.code.as_str())
-                        || (waiver.code == synth_validate::PAD_GAP_CODE
-                            && synth_validate::pad_gap(&waiver.target).is_some()))
+                    && synth_validate::overridable(&waiver.code, &waiver.target)
             })
             .map(|waiver| OverriddenFinding {
                 code: waiver.code.clone(),
