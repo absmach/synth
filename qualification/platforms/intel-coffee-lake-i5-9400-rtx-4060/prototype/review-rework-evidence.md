@@ -237,3 +237,10 @@ accepted by KRT without losing existing connectivity. Its checkpoint
 has 7,264 track segments and 2,005 vias; independent connectivity reports
 208 unrouted nets. Five opens in this numeric range remain, all with zero
 partial copper; no already-routed net is split.
+
+The `net_35*` through `net_39*` batch connected 30 nets, and a targeted retry
+connected two more. The saved retry checkpoint
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_350_399_retry_checkpoint.kicad_pcb`
+has 7,956 track segments and 2,160 vias. Independent connectivity reports
+174 unrouted nets plus two split nets (`net_35`, `net_377`); four more nets in
+the range are still completely open. These are marked for targeted cleanup.
