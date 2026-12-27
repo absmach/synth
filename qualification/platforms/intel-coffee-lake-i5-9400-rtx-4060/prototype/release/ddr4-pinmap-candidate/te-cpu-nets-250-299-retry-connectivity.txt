@@ -1,0 +1,187 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_250_299_retry_checkpoint.kicad_pcb --nets "net_25*" "net_26*" "net_27*" "net_28*" "net_29*" --quiet
+ENV KNOBS: none
+Checking net_25*, net_26*, net_27*, net_28*, net_29* for connectivity... FAILED (50 issues)
+============================================================
+FOUND 50 ISSUES:
+
+  Unrouted nets (25):
+    net_252 (2 pads)
+    net_251 (2 pads)
+    net_253 (2 pads)
+    net_257 (2 pads)
+    net_258 (2 pads)
+    net_260 (2 pads)
+    net_259 (2 pads)
+    net_261 (2 pads)
+    net_262 (2 pads)
+    net_264 (2 pads)
+    net_263 (2 pads)
+    net_265 (2 pads)
+    net_266 (2 pads)
+    net_268 (2 pads)
+    net_274 (2 pads)
+    net_276 (2 pads)
+    net_275 (2 pads)
+    net_277 (2 pads)
+    net_278 (2 pads)
+    net_280 (2 pads)
+    net_281 (2 pads)
+    net_27 (2 pads)
+    net_28 (2 pads)
+    net_29 (2 pads)
+    net_286 (3 pads)
+
+  Connectivity issues (25):
+
+  net_252 (net 36):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (46.57, 224.70) on F.Cu [J3]
+
+  net_251 (net 37):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (47.74, 224.70) on F.Cu [J3]
+
+  net_253 (net 38):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (48.91, 224.70) on F.Cu [J3]
+
+  net_257 (net 42):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (53.58, 224.70) on F.Cu [J3]
+
+  net_258 (net 43):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (54.75, 224.70) on F.Cu [J3]
+
+  net_260 (net 44):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (55.91, 224.70) on F.Cu [J3]
+
+  net_259 (net 45):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (57.08, 224.70) on F.Cu [J3]
+
+  net_261 (net 46):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (58.25, 224.70) on F.Cu [J3]
+
+  net_262 (net 47):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (59.42, 224.70) on F.Cu [J3]
+
+  net_264 (net 48):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (60.58, 224.70) on F.Cu [J3]
+
+  net_263 (net 49):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (61.75, 224.70) on F.Cu [J3]
+
+  net_265 (net 50):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (62.92, 224.70) on F.Cu [J3]
+
+  net_266 (net 51):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (64.09, 224.70) on F.Cu [J3]
+
+  net_268 (net 52):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (65.25, 224.70) on F.Cu [J3]
+
+  net_274 (net 59):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (73.43, 224.70) on F.Cu [J3]
+
+  net_276 (net 60):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (74.59, 224.70) on F.Cu [J3]
+
+  net_275 (net 61):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (75.76, 224.70) on F.Cu [J3]
+
+  net_277 (net 62):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (76.93, 224.70) on F.Cu [J3]
+
+  net_278 (net 63):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (78.10, 224.70) on F.Cu [J3]
+
+  net_280 (net 64):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (79.26, 224.70) on F.Cu [J3]
+
+  net_281 (net 66):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (81.60, 224.70) on F.Cu [J3]
+
+  net_27 (net 98):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (179.20, 123.27) on F.Cu [J1]
+
+  net_28 (net 99):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (177.16, 190.70) on F.Cu [J1]
+
+  net_29 (net 100):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (179.20, 128.71) on F.Cu [J1]
+
+  net_286 (net 336):
+    Segments: 0, Vias: 0, Pads: 3
+    Disconnected components: 3
+    Disconnected pads:
+      (83.94, 224.70) on F.Cu [J3]
+      (42.25, 106.44) on F.Cu [U6]
+============================================================
+EXIT=1

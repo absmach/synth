@@ -223,3 +223,10 @@ accepted by KRT with no lost connections. The checkpoint
 has 6,716 track segments and 1,751 vias; independent connectivity reports
 235 unrouted nets. The remaining opens in this group terminate at J1/J2 DIMM
 and J3 graphics-slot pads and are retained for targeted escape repair.
+
+A second pass on that range closed `net_250`, `net_272` and the partial
+`net_285`; independent checking now finds 219 unrouted nets and no split
+copper. The current checkpoint is
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_250_299_retry_checkpoint.kicad_pcb`
+with 7,098 track segments and 1,937 vias. Twenty-five nets in this range
+remain open for later targeted routing.

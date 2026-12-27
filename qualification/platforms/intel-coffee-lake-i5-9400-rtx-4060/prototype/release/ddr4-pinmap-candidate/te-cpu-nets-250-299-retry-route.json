@@ -1,0 +1,1991 @@
+{
+ "routed_single": [
+  "net_272",
+  "net_250",
+  "net_285"
+ ],
+ "failed_single": [
+  "net_251",
+  "net_252",
+  "net_253",
+  "net_257",
+  "net_258",
+  "net_259",
+  "net_260",
+  "net_261",
+  "net_262",
+  "net_263",
+  "net_264",
+  "net_265",
+  "net_266",
+  "net_268",
+  "net_27",
+  "net_274",
+  "net_275",
+  "net_276",
+  "net_277",
+  "net_278",
+  "net_28",
+  "net_280",
+  "net_281",
+  "net_286",
+  "net_29"
+ ],
+ "open_single": [],
+ "failed_multipoint": [],
+ "multipoint_nets": 0,
+ "multipoint_pads_connected": 27,
+ "multipoint_pads_total": 27,
+ "multipoint_edges_routed": 0,
+ "multipoint_edges_failed": 0,
+ "ripup_success_pairs": [],
+ "rerouted_pairs": [],
+ "single_ended_target_swaps": [],
+ "layer_swaps": 0,
+ "successful": 3,
+ "failed": 25,
+ "total_time": 5.9,
+ "total_iterations": 1269047,
+ "total_vias": 42,
+ "cleanup_disconnected": [],
+ "min_clearance_used": 0.1,
+ "design_rules": {
+  "escalation_policy": "off",
+  "fab_tier": "advanced",
+  "board_floors": {
+   "clearance": 0.1,
+   "track_width": 0.1,
+   "via_diameter": 0.46,
+   "via_drill": 0.2,
+   "hole_to_hole": 0.2,
+   "annular": 0.13,
+   "board_edge": 0.2
+  },
+  "count": 0,
+  "nets": [],
+  "narrowed": [],
+  "min_delivered": {},
+  "fab_tier_escalations": 0,
+  "fab_tier_contexts": [],
+  "fab_tier_target": "advanced",
+  "unsupported_rules": [
+   "kicad_routing_tools micro vias"
+  ]
+ },
+ "plane_fragility": {
+  "source": "none",
+  "islands": 0,
+  "refill_status": null,
+  "why": "the board has no zones",
+  "machine_dependent": false
+ },
+ "rescue": {
+  "attempted": 25,
+  "recovered": [],
+  "improved": [],
+  "unchanged": [
+   "net_251",
+   "net_252",
+   "net_253",
+   "net_257",
+   "net_258",
+   "net_259",
+   "net_260",
+   "net_261",
+   "net_262",
+   "net_263",
+   "net_264",
+   "net_265",
+   "net_266",
+   "net_268",
+   "net_27",
+   "net_274",
+   "net_275",
+   "net_276",
+   "net_277",
+   "net_278",
+   "net_28",
+   "net_280",
+   "net_281",
+   "net_286",
+   "net_29"
+  ],
+  "pads_reconnected": 0,
+  "widths": {},
+  "time": 17.13
+ },
+ "preexisting_rips": {
+  "net_254": "original copper restored [was blocking 'net_29']",
+  "net_256": "original copper restored [was blocking 'net_268']",
+  "net_255": "original copper restored [was blocking 'net_29']",
+  "net_267": "original copper restored [was blocking 'net_268']",
+  "net_271": "original copper restored [was blocking 'net_281']",
+  "net_273": "original copper restored [was blocking 'net_281']",
+  "net_279": "original copper restored [was blocking 'net_281']",
+  "net_25": "original copper restored [was blocking 'net_29']",
+  "net_285": "original copper restored [was blocking 'net_281']",
+  "net_296": "original copper restored [was blocking 'net_29']"
+ },
+ "rip_attackers": {
+  "net_254": [
+   "net_29"
+  ],
+  "net_256": [
+   "net_268"
+  ],
+  "net_255": [
+   "net_29"
+  ],
+  "net_267": [
+   "net_268"
+  ],
+  "net_271": [
+   "net_281"
+  ],
+  "net_273": [
+   "net_281"
+  ],
+  "net_279": [
+   "net_281"
+  ],
+  "net_25": [
+   "net_29"
+  ],
+  "net_285": [
+   "net_281"
+  ],
+  "net_296": [
+   "net_29"
+  ]
+ },
+ "oracle_check": "disabled",
+ "blockers": [
+  {
+   "net": "net_29",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_139",
+     "preexisting": true
+    },
+    {
+     "net": "net_135",
+     "preexisting": true
+    },
+    {
+     "net": "net_19",
+     "preexisting": true
+    },
+    {
+     "net": "net_120",
+     "preexisting": true
+    },
+    {
+     "net": "net_141",
+     "preexisting": true
+    },
+    {
+     "net": "net_213",
+     "preexisting": true
+    },
+    {
+     "net": "net_288",
+     "preexisting": true
+    },
+    {
+     "net": "net_12",
+     "preexisting": true
+    },
+    {
+     "net": "net_17",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_27",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_176",
+     "preexisting": true
+    },
+    {
+     "net": "net_174",
+     "preexisting": true
+    },
+    {
+     "net": "net_173",
+     "preexisting": true
+    },
+    {
+     "net": "net_159",
+     "preexisting": true
+    },
+    {
+     "net": "net_143",
+     "preexisting": true
+    },
+    {
+     "net": "net_107",
+     "preexisting": true
+    },
+    {
+     "net": "net_288",
+     "preexisting": true
+    },
+    {
+     "net": "net_12",
+     "preexisting": true
+    },
+    {
+     "net": "net_17",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "net_19",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_28",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_137",
+     "preexisting": true
+    },
+    {
+     "net": "net_129",
+     "preexisting": true
+    },
+    {
+     "net": "DIMM_2V5",
+     "preexisting": true
+    },
+    {
+     "net": "net_14",
+     "preexisting": true
+    },
+    {
+     "net": "net_288",
+     "preexisting": true
+    },
+    {
+     "net": "net_12",
+     "preexisting": true
+    },
+    {
+     "net": "net_17",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "net_19",
+     "preexisting": true
+    },
+    {
+     "net": "net_133",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_281",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_288",
+     "preexisting": true
+    },
+    {
+     "net": "net_292",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_280",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_278",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_277",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_275",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "net_272",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_276",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "net_272",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_274",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "net_272",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_268",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_266",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_265",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_263",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_264",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_262",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_261",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_259",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_260",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_301",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    },
+    {
+     "net": "VCCSA",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_258",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_257",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_337",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "+5V",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_253",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_230",
+     "preexisting": true
+    },
+    {
+     "net": "CPU_RESETN",
+     "preexisting": true
+    },
+    {
+     "net": "net_224",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_251",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_224",
+     "preexisting": true
+    },
+    {
+     "net": "net_250",
+     "preexisting": true
+    },
+    {
+     "net": "CPU_RESETN",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_252",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "net_227",
+     "preexisting": true
+    },
+    {
+     "net": "net_224",
+     "preexisting": true
+    },
+    {
+     "net": "net_250",
+     "preexisting": true
+    },
+    {
+     "net": "CPU_RESETN",
+     "preexisting": true
+    }
+   ]
+  },
+  {
+   "net": "net_286",
+   "stage": "preexisting",
+   "blocked_by": [
+    {
+     "net": "CPU_RESETN",
+     "preexisting": true
+    },
+    {
+     "net": "+3V3",
+     "preexisting": true
+    },
+    {
+     "net": "net_361",
+     "preexisting": true
+    },
+    {
+     "net": "net_362",
+     "preexisting": true
+    },
+    {
+     "net": "net_359",
+     "preexisting": true
+    },
+    {
+     "net": "net_360",
+     "preexisting": true
+    },
+    {
+     "net": "net_109",
+     "preexisting": true
+    },
+    {
+     "net": "net_111",
+     "preexisting": true
+    }
+   ]
+  }
+ ],
+ "boxed_in": [
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4020,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "y",
+   "net": "net_28"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4023,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_268"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4020,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_266"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4026,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_265"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4020,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_263"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4027,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_264"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4025,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_262"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4020,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_261"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4025,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_259"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4020,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_260"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4025,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_258"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4017,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "y",
+   "net": "net_257"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4021,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_27"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 4022,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_274"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 6852,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_253"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 6778,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_251"
+  },
+  {
+   "verdict": "boxed_in_static",
+   "iterations": 6767,
+   "geometry": {
+    "grid_step": 0.1,
+    "clearance": 0.1,
+    "track_width": 0.1,
+    "via_diameter": null
+   },
+   "pads_off_grid": 2,
+   "pads": 2,
+   "on_grid_step": 0.05,
+   "on_grid_axes": "",
+   "net": "net_252"
+  }
+ ],
+ "pad_pairs_connected": 35,
+ "pad_pairs_total": 61,
+ "pad_pairs_open": [
+  {
+   "net": "net_251",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_252",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_253",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_257",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_258",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_259",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_260",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_261",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_262",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_263",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_264",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_265",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_266",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_268",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_27",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_274",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_275",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_276",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_277",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_278",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_28",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_280",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_281",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_286",
+   "pairs_connected": 0,
+   "pairs_total": 2,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  },
+  {
+   "net": "net_29",
+   "pairs_connected": 0,
+   "pairs_total": 1,
+   "outcome": "open",
+   "open_subtype": "unrouted"
+  }
+ ],
+ "scope": "merged",
+ "board_scoped_keys": [
+  "min_clearance_used"
+ ],
+ "via_span": {
+  "layers": [
+   "F.Cu",
+   "In1.Cu"
+  ],
+  "type": "micro",
+  "plane_finalize": "not run",
+  "zones": 0,
+  "zones_off_span": 0
+ },
+ "env_knobs": {},
+ "regrade": {
+  "board": "file",
+  "graded_nets": 60,
+  "seconds": 0.65,
+  "unowned_broken": [],
+  "recovered": [],
+  "broken_by_run": []
+ },
+ "via_in_pad": {
+  "count": 227,
+  "sites": [
+   "C1.1 F.Paste (pad)",
+   "C20.1 F.Paste (pad)",
+   "C25.1 F.Paste (pad)",
+   "C33.1 F.Paste (pad)",
+   "C5.1 F.Paste (pad)",
+   "C51.1 F.Paste (pad)",
+   "C60.1 F.Paste (pad)",
+   "D18.1 F.Paste (pad)",
+   "J1.14 F.Paste (pad)",
+   "J1.146 F.Paste (pad)",
+   "J1.168 F.Paste (pad)",
+   "J1.172 F.Paste (pad)",
+   "J1.208 F.Paste (pad)",
+   "J1.21 F.Paste (pad)",
+   "J1.221 F.Paste (pad)",
+   "J1.32 F.Paste (pad)",
+   "J1.34 F.Paste (pad)",
+   "J1.45 F.Paste (pad)",
+   "J1.58 F.Paste (pad)",
+   "J1.60 F.Paste (pad)",
+   "J1.62 F.Paste (pad)",
+   "J1.74 F.Paste (pad)",
+   "J1.75 F.Paste (pad)",
+   "J1.77 F.Paste (pad)",
+   "J1.84 F.Paste (pad)",
+   "J14.18 F.Paste (pad)",
+   "J2.102 F.Paste (pad)",
+   "J2.104 F.Paste (pad)",
+   "J2.106 F.Paste (pad)",
+   "J2.108 F.Paste (pad)",
+   "J2.148 F.Paste (pad)",
+   "J2.150 F.Paste (pad)",
+   "J2.155 F.Paste (pad)",
+   "J2.157 F.Paste (pad)",
+   "J2.159 F.Paste (pad)",
+   "J2.161 F.Paste (pad)",
+   "J2.170 F.Paste (pad)",
+   "J2.172 F.Paste (pad)",
+   "J2.179 F.Paste (pad)",
+   "J2.181 F.Paste (pad)",
+   "J2.183 F.Paste (pad)",
+   "J2.188 F.Paste (pad)",
+   "J2.190 F.Paste (pad)",
+   "J2.208 F.Paste (pad)",
+   "J2.210 F.Paste (pad)",
+   "J2.221 F.Paste (pad)",
+   "J2.222 F.Paste (pad)",
+   "J2.224 F.Paste (pad)",
+   "J2.225 F.Paste (pad)",
+   "J2.228 F.Paste (pad)",
+   "J2.232 F.Paste (pad)",
+   "J2.240 F.Paste (pad)",
+   "J2.242 F.Paste (pad)",
+   "J2.244 F.Paste (pad)",
+   "J2.245 F.Paste (pad)",
+   "J2.247 F.Paste (pad)",
+   "J2.249 F.Paste (pad)",
+   "J2.251 F.Paste (pad)",
+   "J2.255 F.Paste (pad)",
+   "J2.256 F.Paste (pad)",
+   "J2.258 F.Paste (pad)",
+   "J2.262 F.Paste (pad)",
+   "J2.266 F.Paste (pad)",
+   "J2.267 F.Paste (pad)",
+   "J2.269 F.Paste (pad)",
+   "J2.273 F.Paste (pad)",
+   "J2.275 F.Paste (pad)",
+   "J2.278 F.Paste (pad)",
+   "J2.280 F.Paste (pad)",
+   "J2.282 F.Paste (pad)",
+   "J2.32 F.Paste (pad)",
+   "J2.58 F.Paste (pad)",
+   "J2.60 F.Paste (pad)",
+   "J2.62 F.Paste (pad)",
+   "J2.63 F.Paste (pad)",
+   "J2.65 F.Paste (pad)",
+   "J2.66 F.Paste (pad)",
+   "J2.68 F.Paste (pad)",
+   "J2.69 F.Paste (pad)",
+   "J2.71 F.Paste (pad)",
+   "J2.72 F.Paste (pad)",
+   "J2.74 F.Paste (pad)",
+   "J2.75 F.Paste (pad)",
+   "J2.79 F.Paste (pad)",
+   "J2.81 F.Paste (pad)",
+   "J2.82 F.Paste (pad)",
+   "J2.86 F.Paste (pad)",
+   "J2.87 F.Paste (pad)",
+   "J3.12 F.Paste (pad)",
+   "J3.17 F.Paste (pad)",
+   "J3.23 F.Paste (pad)",
+   "J3.31 F.Paste (pad)",
+   "J3.37 F.Paste (pad)",
+   "J3.54 F.Paste (pad)",
+   "J3.65 F.Paste (pad)",
+   "J3.8 F.Paste (pad)",
+   "J4.10 F.Paste (pad)",
+   "J4.22 F.Paste (pad)",
+   "L1.1 F.Paste (pad)",
+   "L2.2 F.Paste (pad)",
+   "L3.2 F.Paste (pad)",
+   "L4.2 F.Paste (pad)",
+   "L5.2 F.Paste (pad)",
+   "R19.2 F.Paste (pad)",
+   "R2.2 F.Paste (pad)",
+   "R20.2 F.Paste (pad)",
+   "R4.2 F.Paste (pad)",
+   "R9.2 F.Paste (pad)",
+   "U1.11 F.Paste (pad)",
+   "U1.12 F.Paste (pad)",
+   "U1.13 F.Paste (pad)",
+   "U1.15 F.Paste (pad)",
+   "U1.17 F.Paste (pad)",
+   "U1.189 F.Paste (pad)",
+   "U1.193 F.Paste (pad)",
+   "U1.2 F.Paste (pad)",
+   "U1.201 F.Paste (pad)",
+   "U1.22 F.Paste (pad)",
+   "U1.220 F.Paste (pad)",
+   "U1.224 F.Paste (pad)",
+   "U1.226 F.Paste (pad)",
+   "U1.228 F.Paste (pad)",
+   "U1.23 F.Paste (pad)",
+   "U1.230 F.Paste (pad)",
+   "U1.232 F.Paste (pad)",
+   "U1.234 F.Paste (pad)",
+   "U1.235 F.Paste (pad)",
+   "U1.237 F.Paste (pad)",
+   "U1.238 F.Paste (pad)",
+   "U1.239 F.Paste (pad)",
+   "U1.241 F.Paste (pad)",
+   "U1.242 F.Paste (pad)",
+   "U1.244 F.Paste (pad)",
+   "U1.246 F.Paste (pad)",
+   "U1.252 F.Paste (pad)",
+   "U1.253 F.Paste (pad)",
+   "U1.265 F.Paste (pad)",
+   "U1.272 F.Paste (pad)",
+   "U1.28 F.Paste (pad)",
+   "U1.282 F.Paste (pad)",
+   "U1.288 F.Paste (pad)",
+   "U1.291 F.Paste (pad)",
+   "U1.293 F.Paste (pad)",
+   "U1.295 F.Paste (pad)",
+   "U1.296 F.Paste (pad)",
+   "U1.3 F.Paste (pad)",
+   "U1.37 F.Paste (pad)",
+   "U1.38 F.Paste (pad)",
+   "U1.39 F.Paste (pad)",
+   "U1.4 F.Paste (pad)",
+   "U1.51 F.Paste (pad)",
+   "U1.52 F.Paste (pad)",
+   "U1.53 F.Paste (pad)",
+   "U1.54 F.Paste (pad)",
+   "U1.55 F.Paste (pad)",
+   "U1.56 F.Paste (pad)",
+   "U1.6 F.Paste (pad)",
+   "U1.63 F.Paste (pad)",
+   "U1.7 F.Paste (pad)",
+   "U1.79 F.Paste (pad)",
+   "U1.8 F.Paste (pad)",
+   "U1.81 F.Paste (pad)",
+   "U1.83 F.Paste (pad)",
+   "U1.87 F.Paste (pad)",
+   "U1.88 F.Paste (pad)",
+   "U1.91 F.Paste (pad)",
+   "U1.95 F.Paste (pad)",
+   "U10.2 F.Paste (pad)",
+   "U10.3 F.Paste (pad)",
+   "U10.5 F.Paste (pad)",
+   "U11.10 F.Paste (pad)",
+   "U11.11 F.Paste (pad)",
+   "U11.29 F.Paste (pad)",
+   "U12.2 F.Paste (pad)",
+   "U12.3 F.Paste (pad)",
+   "U14.3 F.Paste (pad)",
+   "U15.3 F.Paste (pad)",
+   "U17.3 F.Paste (pad)",
+   "U19.10 F.Paste (pad)",
+   "U19.2 F.Paste (pad)",
+   "U19.6 F.Paste (pad)",
+   "U2.A42 F.Paste (pad)",
+   "U2.AA22 F.Paste (pad)",
+   "U2.AU41 F.Paste (pad)",
+   "U2.AW47 F.Paste (pad)",
+   "U2.AY47 F.Paste (pad)",
+   "U2.AY48 F.Paste (pad)",
+   "U2.B17 F.Paste (pad)",
+   "U2.B33 F.Paste (pad)",
+   "U2.B41 F.Paste (pad)",
+   "U2.B42 F.Paste (pad)",
+   "U2.BD11 F.Paste (pad)",
+   "U2.BE10 F.Paste (pad)",
+   "U2.BE11 F.Paste (pad)",
+   "U2.BF12 F.Paste (pad)",
+   "U2.BG13 F.Paste (pad)",
+   "U2.C11 F.Paste (pad)",
+   "U2.F16 F.Paste (pad)",
+   "U2.F39 F.Paste (pad)",
+   "U2.F44 F.Paste (pad)",
+   "U2.F7 F.Paste (pad)",
+   "U2.F9 F.Paste (pad)",
+   "U2.G17 F.Paste (pad)",
+   "U2.G20 F.Paste (pad)",
+   "U2.G38 F.Paste (pad)",
+   "U2.J35 F.Paste (pad)",
+   "U2.K3 F.Paste (pad)",
+   "U2.K34 F.Paste (pad)",
+   "U2.K43 F.Paste (pad)",
+   "U2.K44 F.Paste (pad)",
+   "U2.L41 F.Paste (pad)",
+   "U2.M40 F.Paste (pad)",
+   "U2.N13 F.Paste (pad)",
+   "U3.4 F.Paste (pad)",
+   "U3.5 F.Paste (pad)",
+   "U3.6 F.Paste (pad)",
+   "U4.2 F.Paste (pad)",
+   "U4.4 F.Paste (pad)",
+   "U5.2 F.Paste (pad)",
+   "U5.7 F.Paste (pad)",
+   "U6.10 F.Paste (pad)",
+   "U6.17 F.Paste (pad)",
+   "U6.27 F.Paste (pad)",
+   "U6.41 F.Paste (pad)",
+   "U6.51 F.Paste (pad)",
+   "U9.8 F.Paste (pad)"
+  ],
+  "stamped": 2,
+  "restored": 0,
+  "protected": 165,
+  "unstampable": 0,
+  "site_created": 0,
+  "unprotected": [
+   {
+    "site": "U1.79 F.Paste (pad)",
+    "x": 101.55,
+    "y": 129.7228,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.168 F.Paste (pad)",
+    "x": 179.2,
+    "y": 136.3256,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U1.81 F.Paste (pad)",
+    "x": 102.7,
+    "y": 130.3,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.14 F.Paste (pad)",
+    "x": 168.9467,
+    "y": 190.7,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.21 F.Paste (pad)",
+    "x": 171.0,
+    "y": 190.7,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U1.83 F.Paste (pad)",
+    "x": 103.6,
+    "y": 130.5,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.62 F.Paste (pad)",
+    "x": 179.2,
+    "y": 185.3023,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.74 F.Paste (pad)",
+    "x": 179.2,
+    "y": 175.507,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.75 F.Paste (pad)",
+    "x": 179.2,
+    "y": 174.4186,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.60 F.Paste (pad)",
+    "x": 179.2,
+    "y": 186.3907,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.84 F.Paste (pad)",
+    "x": 179.2,
+    "y": 170.0651,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.58 F.Paste (pad)",
+    "x": 179.2,
+    "y": 187.4791,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.208 F.Paste (pad)",
+    "x": 179.2,
+    "y": 122.1767,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.150 F.Paste (pad)",
+    "x": 197.2,
+    "y": 147.2093,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.157 F.Paste (pad)",
+    "x": 197.2,
+    "y": 142.8558,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.148 F.Paste (pad)",
+    "x": 197.2,
+    "y": 148.2977,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.155 F.Paste (pad)",
+    "x": 197.2,
+    "y": 143.9442,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.161 F.Paste (pad)",
+    "x": 197.2,
+    "y": 140.6791,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U1.189 F.Paste (pad)",
+    "x": 138.45,
+    "y": 116.0899,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.159 F.Paste (pad)",
+    "x": 197.2,
+    "y": 141.7674,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U1.193 F.Paste (pad)",
+    "x": 138.45,
+    "y": 114.2722,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.172 F.Paste (pad)",
+    "x": 197.2,
+    "y": 134.1488,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.179 F.Paste (pad)",
+    "x": 197.2,
+    "y": 129.7953,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.170 F.Paste (pad)",
+    "x": 197.2,
+    "y": 135.2372,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.32 F.Paste (pad)",
+    "x": 193.1067,
+    "y": 190.7,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U1.201 F.Paste (pad)",
+    "x": 138.45,
+    "y": 110.6367,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.183 F.Paste (pad)",
+    "x": 197.2,
+    "y": 127.6186,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.190 F.Paste (pad)",
+    "x": 197.2,
+    "y": 123.2651,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.181 F.Paste (pad)",
+    "x": 197.2,
+    "y": 128.707,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.188 F.Paste (pad)",
+    "x": 197.2,
+    "y": 124.3535,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.242 F.Paste (pad)",
+    "x": 197.2,
+    "y": 109.1163,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.104 F.Paste (pad)",
+    "x": 197.2,
+    "y": 163.5349,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.249 F.Paste (pad)",
+    "x": 197.2,
+    "y": 104.7628,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.240 F.Paste (pad)",
+    "x": 197.2,
+    "y": 110.2047,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.102 F.Paste (pad)",
+    "x": 197.2,
+    "y": 164.6233,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.247 F.Paste (pad)",
+    "x": 197.2,
+    "y": 105.8512,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J2.108 F.Paste (pad)",
+    "x": 197.2,
+    "y": 161.3581,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "L3.2 F.Paste (pad)",
+    "x": 66.6,
+    "y": 108.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "L5.2 F.Paste (pad)",
+    "x": 56.6,
+    "y": 119.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U1.288 F.Paste (pad)",
+    "x": 114.7,
+    "y": 93.05,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U3.5 F.Paste (pad)",
+    "x": 82.4,
+    "y": 112.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U2.AA22 F.Paste (pad)",
+    "x": 104.475,
+    "y": 152.7967,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U3.6 F.Paste (pad)",
+    "x": 82.4,
+    "y": 112.9,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "C20.1 F.Paste (pad)",
+    "x": 19.225,
+    "y": 44.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U6.41 F.Paste (pad)",
+    "x": 46.4375,
+    "y": 101.75,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "R20.2 F.Paste (pad)",
+    "x": 158.51,
+    "y": 93.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U10.5 F.Paste (pad)",
+    "x": 40.525,
+    "y": 59.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "R4.2 F.Paste (pad)",
+    "x": 27.735,
+    "y": 35.93,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U6.27 F.Paste (pad)",
+    "x": 43.25,
+    "y": 106.4375,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U6.51 F.Paste (pad)",
+    "x": 44.75,
+    "y": 97.5625,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U19.2 F.Paste (pad)",
+    "x": 143.525,
+    "y": 59.5,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J4.22 F.Paste (pad)",
+    "x": 158.2,
+    "y": 138.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "L1.1 F.Paste (pad)",
+    "x": 44.6125,
+    "y": 84.2,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U6.10 F.Paste (pad)",
+    "x": 37.5625,
+    "y": 102.75,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U19.10 F.Paste (pad)",
+    "x": 146.475,
+    "y": 59.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "R19.2 F.Paste (pad)",
+    "x": 116.51,
+    "y": 78.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "C60.1 F.Paste (pad)",
+    "x": 135.225,
+    "y": 80.0,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U15.3 F.Paste (pad)",
+    "x": 86.4,
+    "y": 92.75,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "U14.3 F.Paste (pad)",
+    "x": 74.5,
+    "y": 92.8,
+    "why": "at the spot of an input via, kept as the input had it"
+   },
+   {
+    "site": "J1.221 F.Paste (pad)",
+    "x": 162.8,
+    "y": 148.2977,
+    "why": "at the spot of an input via, kept as the input had it"
+   }
+  ],
+  "note": "via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel"
+ },
+ "improvement_gate": {
+  "lost": [],
+  "gained": [
+   "net_250",
+   "net_272",
+   "net_285"
+  ],
+  "lost_zone": [],
+  "gained_zone": [],
+  "worsened": [],
+  "fragmented": [],
+  "disconnected_pads_before": 621,
+  "disconnected_pads_after": 618,
+  "joins_needed_before": 609,
+  "joins_needed_after": 606,
+  "joins_compared": 445,
+  "nets_compared": 445,
+  "verdict": "accept"
+ }
+}
