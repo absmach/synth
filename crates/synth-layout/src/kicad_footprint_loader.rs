@@ -397,7 +397,18 @@ const INSTANCE_OVERRIDES: &[&str] = &[
     // doesn't need them on instances.
     "descr",
     "tags",
+    // What an older KiCad wrote on a placed footprint: its place in the
+    // schematic and when it was last touched. A footprint taken from a board
+    // carries them, and they are one part's, not the footprint's.
+    "path",
+    "tstamp",
+    "tedit",
 ];
+
+/// The kinds of `fp_text` an older KiCad used for what are now the
+/// `Reference` and `Value` properties. KiCad still reads them as such, so one
+/// left in the body renames every part that uses the footprint.
+const TEXT_OVERRIDES: &[&str] = &["reference", "value"];
 
 /// Property names that the PCB instance always overrides.
 const PROPERTY_OVERRIDES: &[&str] = &[
@@ -516,6 +527,12 @@ fn should_keep_block(block: &str) -> bool {
         .unwrap_or("");
     if INSTANCE_OVERRIDES.contains(&head) {
         return false;
+    }
+    if head == "fp_text" {
+        let kind = block["(fp_text".len()..].split_whitespace().next();
+        if kind.is_some_and(|kind| TEXT_OVERRIDES.contains(&kind)) {
+            return false;
+        }
     }
     if head == "property" {
         let after = &block["(property".len()..];
@@ -1469,6 +1486,31 @@ fn default_synth_dims(pin_count: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A footprint taken from a board an older KiCad wrote carries the name,
+    /// value and schematic link of the one part it was read from. Placed for
+    /// another part it must carry none of them: KiCad reads the old name
+    /// text as the part's name, and a board had 69 resistors called R41.
+    #[test]
+    fn an_older_footprint_does_not_bring_the_name_of_the_part_it_came_from() {
+        let body = r#"
+    (tstamp 00000000-0000-0000-0000-00005afbf58a)
+    (tedit 5B301BBD)
+    (path "/00000000-0000-0000-0000-000058d6547c/00000000-0000-0000-0000-0000591e1845")
+    (attr smd)
+    (fp_text reference "R41" (at 0 1.5) (layer "F.SilkS"))
+    (fp_text value "549" (at 0 -1.5) (layer "F.Fab") hide)
+    (fp_text user "${REFERENCE}" (at 0 0) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.9 0.95) (layers "F.Cu" "F.Paste" "F.Mask"))
+"#;
+        let kept = filter_overrides(body);
+        for gone in ["R41", "549", "tstamp", "tedit", "(path"] {
+            assert!(!kept.contains(gone), "{gone} survived: {kept}");
+        }
+        for stays in ["(attr smd)", "${REFERENCE}", "(pad \"1\""] {
+            assert!(kept.contains(stays), "{stays} was dropped: {kept}");
+        }
+    }
 
     #[test]
     fn footprints_are_found_by_kicads_own_variable_and_in_a_flatpak() {
