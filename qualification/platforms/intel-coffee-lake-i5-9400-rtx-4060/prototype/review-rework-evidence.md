@@ -216,3 +216,10 @@ passed KRT's improvement gate with no lost nets. Its checkpoint
 has 5,707 track segments and 1,357 vias, and independent connectivity reports
 270 unrouted nets. Four open DIMM signals remain from this range (`net_15`, `net_16`,
 `net_178`, `net_179`); all existing copper remains connected.
+
+The third CPU batch (`net_20*` through `net_24*`) closed 35/55 nets and was
+accepted by KRT with no lost connections. The checkpoint
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_200_249_checkpoint.kicad_pcb`
+has 6,716 track segments and 1,751 vias; independent connectivity reports
+235 unrouted nets. The remaining opens in this group terminate at J1/J2 DIMM
+and J3 graphics-slot pads and are retained for targeted escape repair.
