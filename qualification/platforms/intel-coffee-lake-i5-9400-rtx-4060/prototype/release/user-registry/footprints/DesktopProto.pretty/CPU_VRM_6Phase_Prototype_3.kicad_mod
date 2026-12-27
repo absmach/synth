@@ -1,0 +1,192 @@
+(footprint "CPU_VRM_6Phase_Prototype_3"
+	(version 20240108)
+	(generator "synth-import-kicad")
+(layer "F.Cu")
+
+
+		(property "Reference" "U3"
+			(at 0 -4.87 0)
+			(layer "F.SilkS")
+			(uuid "4b5a0819-a578-519c-a9db-2f733673a632")
+			(effects
+				(font
+					(size 0.8 0.8)
+					(thickness 0.18)
+				)
+			)
+		)
+		(property "Value" "Six-rail CPU VRM prototype"
+			(at 0 7.25 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "6d244759-89fc-5106-9d2e-903f6871cd83")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "33e65587-02c1-5cc2-afc5-4b8c58d43f68")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "8f146373-9c15-5a76-970c-aaefb99c1817")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "PROTOTYPE"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "ac615944-442a-50d7-909c-427076818c58")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "6b2e6438-f79a-5fdd-b116-1c40901b7602")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(attr smd)
+		(duplicate_pad_numbers_are_jumpers no)
+		(fp_rect
+			(start -7 -4)
+			(end 7 4)
+			(stroke
+				(width 0.05)
+				(type default)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "37c0985c-bde7-54c5-90a6-e2e0887cdecf")
+		)
+		(fp_rect
+			(start -6.5 -3.5)
+			(end 6.5 3.5)
+			(stroke
+				(width 0.15)
+				(type default)
+			)
+			(fill no)
+			(layer "F.Fab")
+			(uuid "3870d1fc-cee0-5593-a36c-1298d18cf00d")
+		)
+		(pad "1" smd rect
+			(at -5 -1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "5595bbd7-6a07-5302-824a-0ca492e88b99")
+		)
+		(pad "2" smd rect
+			(at -3 -1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "e6ddae2c-448f-57ea-8523-d58d612dc860")
+		)
+		(pad "3" smd rect
+			(at -1 -1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "6b8b1721-3388-5e61-9b22-50c4718df5fa")
+		)
+		(pad "4" smd rect
+			(at 1 -1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "d85de1ed-9ddb-5bfc-baa2-fde784e757ae")
+		)
+		(pad "5" smd rect
+			(at 3 -1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "e9fc9930-cd43-5935-b002-e5a6032416a4")
+		)
+		(pad "6" smd rect
+			(at 5 -1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "fc2e0bac-e7a0-5730-b84e-7bb5c349bc8f")
+		)
+		(pad "7" smd rect
+			(at -5 1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "ac5feb56-8cab-5b9b-88f4-d7400cfba05e")
+		)
+		(pad "8" smd rect
+			(at -3 1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "9da4d86e-245f-5ce0-9637-c79b45b47bb2")
+		)
+		(pad "9" smd rect
+			(at -1 1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "77f31d72-febc-5743-9d9a-1a8f4b946f7f")
+		)
+		(pad "10" smd rect
+			(at 1 1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "ce893b97-b765-5bc4-9188-cc668a35e034")
+		)
+		(pad "11" smd rect
+			(at 3 1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "328d6d9c-c88e-5c9d-9890-7ae555fb79c0")
+		)
+		(pad "12" smd rect
+			(at 5 1)
+			(size 0.8 0.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "1cdc31fa-0f2b-58d4-b304-e51e00b76aab")
+		)
+		(embedded_fonts no)
+		(model "${KIPRJMOD}/3dmodels/DesktopProto.3dshapes/CPU_VRM_6Phase_Prototype.wrl"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+)

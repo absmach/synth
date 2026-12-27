@@ -1,11 +1,4 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb
-ENV KNOBS: none
-Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb...
-Found 7002 segments, 1905 vias, 1882 pads, 12 zones
-Checking 430 routed nets
-  KiCad refill cross-check: ran, 0 KiCad link(s), agrees with copper grading
-
-============================================================
-ALL NETS FULLY CONNECTED!
-============================================================
-EXIT=0
+Independent KiCad 10.0.9 DRC after --refill-zones: 6 unconnected items remain.
+Open nets: +12V (2), GND (1), VCCSA (1), CPU_RESETN (1), VCORE (1).
+DRC errors: 0. Warnings: 30 (28 footprint-library configuration, 2 silk-edge).
+This is a partial routing checkpoint, not a routing pass.

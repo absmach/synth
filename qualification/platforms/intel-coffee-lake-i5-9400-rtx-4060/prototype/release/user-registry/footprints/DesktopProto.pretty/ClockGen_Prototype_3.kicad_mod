@@ -1,0 +1,169 @@
+(footprint "ClockGen_Prototype_3"
+	(version 20240108)
+	(generator "synth-import-kicad")
+(layer "F.Cu")
+
+
+		(property "Reference" "U4"
+			(at 0 -3.87 0)
+			(layer "F.SilkS")
+			(uuid "8d0d169b-345e-5570-a27d-da3a64af658d")
+			(effects
+				(font
+					(size 0.8 0.8)
+					(thickness 0.18)
+				)
+			)
+		)
+		(property "Value" "Desktop clock generator prototype"
+			(at 0 6.25 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "8edbdf52-e1c7-548b-88cd-93a6ac85d862")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "9dcdc25d-af47-5c0e-be63-ab86f06e99f0")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "f2cd09bf-035f-5416-8e0d-a9bb9cd35f82")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "PROTOTYPE"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "52c94a35-bb1f-5a43-ab25-9e9714c8881d")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "00fd550a-5f21-557f-b6ba-e74ee1494bd8")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(attr smd)
+		(duplicate_pad_numbers_are_jumpers no)
+		(fp_rect
+			(start -4.5 -3)
+			(end 4.5 3)
+			(stroke
+				(width 0.05)
+				(type default)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "5aa2d8b0-c45a-5905-87ce-4b68776c4fa4")
+		)
+		(fp_rect
+			(start -4 -2.5)
+			(end 4 2.5)
+			(stroke
+				(width 0.15)
+				(type default)
+			)
+			(fill no)
+			(layer "F.Fab")
+			(uuid "af80f2fe-ff93-5b04-ac34-5f6144a54239")
+		)
+		(pad "1" smd rect
+			(at -3 -0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "3c7cb206-479b-5310-acf1-499bfd626151")
+		)
+		(pad "2" smd rect
+			(at -1.5 -0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "d4f7e9ca-7298-5965-b9bb-16c081f4600b")
+		)
+		(pad "3" smd rect
+			(at 0 -0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "a555296b-1f15-528a-aa8a-b9a1cdfb96f0")
+		)
+		(pad "4" smd rect
+			(at 1.5 -0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "3f3fc1bc-2f46-57cd-b961-01b004efe38c")
+		)
+		(pad "5" smd rect
+			(at 3 -0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "fd00eea3-0c10-5ab1-9f8e-2a74713307fe")
+		)
+		(pad "6" smd rect
+			(at -3 0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "ca5d4291-dc20-519d-8b95-52fcb3d14bdd")
+		)
+		(pad "7" smd rect
+			(at -1.5 0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "e6d0a236-d581-5fe2-a47b-aab8707a3970")
+		)
+		(pad "8" smd rect
+			(at 0 0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "821dc358-1488-5a80-bdb7-647f0983d370")
+		)
+		(pad "9" smd rect
+			(at 1.5 0.75)
+			(size 0.65 0.65)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "0c1390b8-e015-52e5-bc81-fc8d38752298")
+		)
+		(embedded_fonts no)
+		(model "${KIPRJMOD}/3dmodels/DesktopProto.3dshapes/ClockGen_Prototype.wrl"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+)

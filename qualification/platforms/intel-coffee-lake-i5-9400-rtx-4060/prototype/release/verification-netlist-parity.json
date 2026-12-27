@@ -1,8 +1,5 @@
 {
-  "pass": true,
-  "synth_net_count": 434,
-  "synth_connected_pin_endpoints": 1138,
-  "pcb_connected_pads": 1138,
-  "missing_in_pcb": [],
-  "extra_in_pcb": []
+  "status": "not rerun",
+  "reason": "The canonical board now has 36 components and 336 nets; prior parity evidence is stale.",
+  "board": "i5_9400_b360_microatx_prototype.kicad_pcb"
 }

@@ -1,28 +1,31 @@
 {
-  "checkpoint": "pass58",
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "targeted_nets": 3,
-  "routed_nets": 3,
-  "failed_nets": [],
-  "multipoint_pads_connected": 18,
-  "multipoint_pads_total": 18,
-  "improvement": "accepted; 0 lost, 3 gained",
-  "ground_pour_note": "2 disconnected GND components remain after pass58 signal routing; final GND stitch required",
-  "geometry": {
-    "copper_layers": 12,
-    "signal_track_mm": 0.1,
-    "clearance_mm": 0.1,
-    "standard_via_mm": 0.25,
-    "standard_drill_mm": 0.1,
-    "microvia_mm": 0.2,
-    "microvia_drill_mm": 0.1,
-    "microvia_span": "F.Cu-In1.Cu",
-    "fab_tier": "advanced"
+  "checkpoint": "passives-12layer-hdi-ground-stitches",
+  "components": 36,
+  "nets": 336,
+  "copper_layers": 12,
+  "preserved_copper_source": "this same-board 12-layer candidate",
+  "microvia_stitches": {
+    "net": "GND",
+    "count": 26,
+    "diameter_mm": 0.25,
+    "drill_mm": 0.1,
+    "span": "F.Cu-In1.Cu or B.Cu-In10.Cu",
+    "via_in_pad_process_requirement": "declared in Synth source; via fill/cap is a required fabrication process"
   },
-  "independent_connectivity": {
-    "unrouted_nets": 1,
-    "issues": 2,
-    "gnd_disconnected_components": 2
+  "independent_kicad_drc": {
+    "version": "10.0.9",
+    "refill_zones": true,
+    "unconnected_items": 6,
+    "warnings": 30,
+    "errors": 0
   },
-  "router_disconnected_pads_after": 82
+  "remaining_open_items_by_net": {
+    "+12V": 2,
+    "GND": 1,
+    "VCCSA": 1,
+    "CPU_RESETN": 1,
+    "VCORE": 1
+  },
+  "status": "partial; routing not complete"
 }

@@ -1,0 +1,16 @@
+id = "imported_mountinghole_mountinghole_2_5mm"
+kind = "mounting_hole"
+description = "Imported from KiCad footprint MountingHole:MountingHole_2.5mm; pins are named by pad number and are unverified until reviewed"
+kicad_footprint = "MountingHole:MountingHole_2.5mm"
+
+[footprint_dimensions]
+width_mm = 5
+height_mm = 5
+courtyard_margin_mm = 0.25
+center_offset_x_mm = 0
+center_offset_y_mm = 0
+
+[provenance]
+source = "imported"
+generator = "synth-import-kicad 0.1"
+reviewed_by = ""

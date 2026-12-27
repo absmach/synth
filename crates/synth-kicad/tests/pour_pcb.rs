@@ -155,10 +155,10 @@ fn a_board_without_a_pour_has_no_zone_on_that_net() {
     assert!(zones_on(&exported(&source), "HI").is_empty());
 }
 
-/// A plane joins a surface-mount pad solidly and a plated hole by spokes: a
-/// solid plane on every layer draws the heat out of a pin being soldered.
+/// A plane thermally joins both surface-mount pads and plated holes. Limiting
+/// the zone to through-hole pads leaves every SMD ground terminal open.
 #[test]
-fn a_ground_plane_gives_plated_holes_spokes() {
+fn a_ground_plane_joins_surface_mount_and_plated_hole_pads() {
     let text = exported(
         r#"board "b" {
   layers 4
@@ -175,7 +175,7 @@ fn a_ground_plane_gives_plated_holes_spokes() {
     assert!(!zones.is_empty(), "{text}");
     for zone in &zones {
         let flat = zone.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(flat.contains("(connect_pads thru_hole_only"), "{zone}");
+        assert!(flat.contains("(connect_pads yes"), "{zone}");
         assert!(flat.contains("(thermal_bridge_width 0.5)"), "{zone}");
     }
 }

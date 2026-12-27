@@ -1,0 +1,845 @@
+// Imported from `/home/sammyk/Documents/synth-eu/synth/qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb` by `synth import kicad`.
+// 36 components, 336 nets. The import report names everything it could not carry across.
+board "i5_9400_b360_microatx_prototype_passives_bottom_candidate" {
+  layers 12
+  manufacturer "jlc-hdi"
+  requires via_in_pad
+  minimum { trace_width 0.10mm clearance 0.10mm via_diameter 0.25mm via_drill 0.10mm }
+
+  stackup {
+    copper 0.035mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.35mm er 4.6 material "core"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.018mm
+    insulator 0.1mm er 4.1 material "prepreg"
+    copper 0.035mm
+  }
+
+  netclass "Default" {
+    trace_width 0.2mm
+    clearance 0.1mm
+    via_diameter 0.6mm
+    via_drill 0.3mm
+  }
+
+  netclass "PROTO_GND" {
+    trace_width 0.6mm
+    clearance 0.1mm
+    via_diameter 0.46mm
+    via_drill 0.2mm
+  }
+
+  netclass "PROTO_PWR" {
+    trace_width 0.6mm
+    clearance 0.1mm
+    via_diameter 0.46mm
+    via_drill 0.2mm
+  }
+
+  netclass "PROTO_SIG" {
+    trace_width 0.1mm
+    clearance 0.1mm
+    via_diameter 0.46mm
+    via_drill 0.2mm
+  }
+
+  netclass "Power" {
+    trace_width 0.5mm
+    clearance 0.1mm
+    via_diameter 0.8mm
+    via_drill 0.4mm
+  }
+
+  netclass "GROUND" {
+    trace_width 0.2mm
+    clearance 0.1mm
+    via_diameter 0.46mm
+    via_drill 0.2mm
+    plane "In1.Cu" "In10.Cu"
+  }
+
+  keepout imported_keepout_1 {
+    at 237.49mm 237.49mm
+    radius 4mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  keepout imported_keepout_2 {
+    at 237.49mm 33.02mm
+    radius 4mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  keepout imported_keepout_3 {
+    at 34.29mm 10.16mm
+    radius 4mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  keepout imported_keepout_4 {
+    at 80.01mm 10.16mm
+    radius 4mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  component J10: connector "imported_desktopproto_eps12v_8_prototype_3" value "CPU EPS12V 8-pin" mpn "PROTOTYPE"
+
+  component J13: connector "usb_a_stacked_cui_uj2_adh_th" value "Rear USB 2.0"
+
+  component U3: ic "imported_desktopproto_cpu_vrm_6phase_prototype_3" value "Six-rail CPU VRM prototype" mpn "PROTOTYPE"
+
+  component J9: connector "imported_desktopproto_atx_24_prototype_3" value "ATX 24-pin" mpn "PROTOTYPE"
+
+  component J5: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 0" mpn "PROTOTYPE"
+
+  component H4: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+
+  component J1: connector "imported_desktopproto_ddr4_udimm_288_concept_3" value "DDR4 UDIMM A" mpn "PROTOTYPE"
+
+  component J7: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 2" mpn "PROTOTYPE"
+
+  component J2: connector "imported_desktopproto_ddr4_udimm_288_concept_3" value "DDR4 UDIMM B" mpn "PROTOTYPE"
+
+  component J11: connector "header_1x4" value "CPU fan"
+
+  component J12: connector "header_2x10" value "Front panel and USB header"
+
+  component H3: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+
+  component H2: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+
+  component U2: ic "imported_desktopproto_b360_fcbga645_prototype_3" value "Intel B360 PCH (prototype)" mpn "FH82B360"
+
+  component J8: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 3" mpn "PROTOTYPE"
+
+  component J6: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 1" mpn "PROTOTYPE"
+
+  component J3: connector "imported_desktopproto_pcie_x16_164_prototype_3" value "PCIe 3.0 x16 GPU slot" mpn "PROTOTYPE"
+
+  component J4: connector "imported_desktopproto_m2_keym_75_prototype_3" value "M.2 Key-M NVMe" mpn "PROTOTYPE"
+
+  component U4: ic "imported_desktopproto_clockgen_prototype_3" value "Desktop clock generator prototype" mpn "PROTOTYPE"
+
+  component U1: ic "imported_desktopproto_lga1151_concept_37p5mm_3" value "Intel Core i5-9400 (prototype)" mpn "CM8068403875504 / SRELV"
+
+  component U5: ic "imported_package_so_soic_8_5_3x5_3mm_p1_27mm" value "W25Q128JV BIOS SPI flash" lcsc_pn "C97521" mpn "W25Q128JVSIQ"
+
+  component H1: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+
+  component C7: capacitor "imported_c_0603_1608metric" value "100nF B360 PCH VCCSA decoupler"
+
+  component R2: resistor "imported_r_0603_1608metric" value "10k CPU reset pull-up"
+
+  component C2: capacitor "imported_c_0603_1608metric" value "100nF CPU VCCGT decoupler"
+
+  component C4: capacitor "imported_c_0603_1608metric" value "100nF CPU VCCIO decoupler"
+
+  component R1: resistor "imported_r_0603_1608metric" value "10k BIOS chip-select pull-up"
+
+  component C12: capacitor "imported_c_0603_1608metric" value "1uF DDR4 1V2 bulk capacitor"
+
+  component C9: capacitor "imported_c_0603_1608metric" value "100nF BIOS flash decoupler"
+
+  component C5: capacitor "imported_c_0603_1608metric" value "100nF CPU VDDQ decoupler"
+
+  component C10: capacitor "imported_c_0603_1608metric" value "1uF rear USB VBUS decoupler"
+
+  component C8: capacitor "imported_c_0603_1608metric" value "100nF clock generator decoupler"
+
+  component C1: capacitor "imported_c_0603_1608metric" value "100nF CPU VCORE decoupler"
+
+  component C3: capacitor "imported_c_0603_1608metric" value "100nF CPU VCCSA decoupler"
+
+  component C6: capacitor "imported_c_0603_1608metric" value "1uF B360 PCH 3V3 decoupler"
+
+  component C11: capacitor "imported_c_0603_1608metric" value "10uF ATX 12V input bulk capacitor"
+
+  net "+12V" class "Power" { C11.p1, J10.p1, J10.p3, J10.p5, J10.p7, J9.p10, J9.p11, J9.p12, U3.p1 }
+
+  net "+3V3" class "Power" { C6.p1, C8.p1, C9.p1, J4.p22, J9.p1, J9.p2, R1.p2, U2.BC49, U2.BE48, U5.p8 }
+
+  net "CPU_RESETN" class "Default" { J12.p1, J3.p67, R2.p1, U1.p293, U2.AG5 }
+
+  net "DIMM_1V2" class "Default" { C12.p1, J1.p112, J2.p112 }
+
+  power "GND" 0v class "GROUND" { C1.p2, C10.p2, C11.p2, C12.p2, C2.p2, C3.p2, C4.p2, C5.p2, C6.p2, C7.p2, C8.p2, C9.p2, J1.p113, J10.p2, J10.p4, J10.p6, J10.p8, J13.gnd1, J13.gnd2, J13.shield, J2.p113, J3.p72, J4.p23, J9.p3, J9.p5, J9.p7, U1.p292, U2.A2, U3.p2, U4.p8, U5.p4 }
+
+  net "USB_PWR" class "Default" { C10.p1, J13.vbus1, J13.vbus2, J9.p4 }
+
+  net "VCCGT" class "Default" { C2.p1, U1.p288, U3.p4 }
+
+  net "VCCIO" class "Default" { C4.p1, U1.p290, U3.p6 }
+
+  net "VCCSA" class "Default" { C3.p1, C7.p1, R2.p2, U1.p289, U2.AA22, U3.p5 }
+
+  net "VCORE" class "Default" { C1.p1, U1.p287, U3.p3 }
+
+  net "VDDQ" class "Default" { C5.p1, U1.p291, U3.p7 }
+
+  net "net_0" class "Default" { J1.p1, U1.p69 }
+
+  net "net_1" class "Default" { J1.p2, U1.p70 }
+
+  net "net_10" class "Default" { J1.p11, U1.p79 }
+
+  net "net_100" class "Default" { J1.p101, U1.p169 }
+
+  net "net_101" class "Default" { J1.p102, U1.p170 }
+
+  net "net_102" class "Default" { J1.p103, U1.p171 }
+
+  net "net_103" class "Default" { J1.p104, U1.p172 }
+
+  net "net_104" class "Default" { J1.p105, U1.p173 }
+
+  net "net_105" class "Default" { J1.p106, U1.p174 }
+
+  net "net_106" class "Default" { J1.p107, U1.p175 }
+
+  net "net_107" class "Default" { J1.p108, U1.p176 }
+
+  net "net_108" class "Default" { J1.p109, U1.p177 }
+
+  net "net_109" class "Default" { J2.p1, U1.p178 }
+
+  net "net_11" class "Default" { J1.p12, U1.p80 }
+
+  net "net_110" class "Default" { J2.p2, U1.p179 }
+
+  net "net_111" class "Default" { J2.p3, U1.p180 }
+
+  net "net_112" class "Default" { J2.p4, U1.p181 }
+
+  net "net_113" class "Default" { J2.p5, U1.p182 }
+
+  net "net_114" class "Default" { J2.p6, U1.p183 }
+
+  net "net_115" class "Default" { J2.p7, U1.p184 }
+
+  net "net_116" class "Default" { J2.p8, U1.p185 }
+
+  net "net_117" class "Default" { J2.p9, U1.p186 }
+
+  net "net_118" class "Default" { J2.p10, U1.p187 }
+
+  net "net_119" class "Default" { J2.p11, U1.p188 }
+
+  net "net_12" class "Default" { J1.p13, U1.p81 }
+
+  net "net_120" class "Default" { J2.p12, U1.p189 }
+
+  net "net_121" class "Default" { J2.p13, U1.p190 }
+
+  net "net_122" class "Default" { J2.p14, U1.p191 }
+
+  net "net_123" class "Default" { J2.p15, U1.p192 }
+
+  net "net_124" class "Default" { J2.p16, U1.p193 }
+
+  net "net_125" class "Default" { J2.p17, U1.p194 }
+
+  net "net_126" class "Default" { J2.p18, U1.p195 }
+
+  net "net_127" class "Default" { J2.p19, U1.p196 }
+
+  net "net_128" class "Default" { J2.p20, U1.p197 }
+
+  net "net_129" class "Default" { J2.p21, U1.p198 }
+
+  net "net_13" class "Default" { J1.p14, U1.p82 }
+
+  net "net_130" class "Default" { J2.p22, U1.p199 }
+
+  net "net_131" class "Default" { J2.p23, U1.p200 }
+
+  net "net_132" class "Default" { J2.p24, U1.p201 }
+
+  net "net_133" class "Default" { J2.p25, U1.p202 }
+
+  net "net_134" class "Default" { J2.p26, U1.p203 }
+
+  net "net_135" class "Default" { J2.p27, U1.p204 }
+
+  net "net_136" class "Default" { J2.p28, U1.p205 }
+
+  net "net_137" class "Default" { J2.p29, U1.p206 }
+
+  net "net_138" class "Default" { J2.p30, U1.p207 }
+
+  net "net_139" class "Default" { J2.p31, U1.p208 }
+
+  net "net_14" class "Default" { J1.p15, U1.p83 }
+
+  net "net_140" class "Default" { J2.p32, U1.p209 }
+
+  net "net_141" class "Default" { J2.p33, U1.p210 }
+
+  net "net_142" class "Default" { J2.p34, U1.p211 }
+
+  net "net_143" class "Default" { J2.p35, U1.p212 }
+
+  net "net_144" class "Default" { J2.p36, U1.p213 }
+
+  net "net_145" class "Default" { J2.p37, U1.p214 }
+
+  net "net_146" class "Default" { J2.p38, U1.p215 }
+
+  net "net_147" class "Default" { J2.p39, U1.p216 }
+
+  net "net_148" class "Default" { J2.p40, U1.p217 }
+
+  net "net_149" class "Default" { J2.p41, U1.p218 }
+
+  net "net_15" class "Default" { J1.p16, U1.p84 }
+
+  net "net_150" class "Default" { J2.p42, U1.p219 }
+
+  net "net_151" class "Default" { J2.p43, U1.p220 }
+
+  net "net_152" class "Default" { J2.p44, U1.p221 }
+
+  net "net_153" class "Default" { J2.p45, U1.p222 }
+
+  net "net_154" class "Default" { J2.p46, U1.p223 }
+
+  net "net_155" class "Default" { J2.p47, U1.p224 }
+
+  net "net_156" class "Default" { J2.p48, U1.p225 }
+
+  net "net_157" class "Default" { J2.p49, U1.p226 }
+
+  net "net_158" class "Default" { J2.p50, U1.p227 }
+
+  net "net_159" class "Default" { J2.p51, U1.p228 }
+
+  net "net_16" class "Default" { J1.p17, U1.p85 }
+
+  net "net_160" class "Default" { J2.p52, U1.p229 }
+
+  net "net_161" class "Default" { J2.p53, U1.p230 }
+
+  net "net_162" class "Default" { J2.p54, U1.p231 }
+
+  net "net_163" class "Default" { J2.p55, U1.p232 }
+
+  net "net_164" class "Default" { J2.p56, U1.p233 }
+
+  net "net_165" class "Default" { J2.p57, U1.p234 }
+
+  net "net_166" class "Default" { J2.p58, U1.p235 }
+
+  net "net_167" class "Default" { J2.p59, U1.p236 }
+
+  net "net_168" class "Default" { J2.p60, U1.p237 }
+
+  net "net_169" class "Default" { J2.p61, U1.p238 }
+
+  net "net_17" class "Default" { J1.p18, U1.p86 }
+
+  net "net_170" class "Default" { J2.p62, U1.p239 }
+
+  net "net_171" class "Default" { J2.p63, U1.p240 }
+
+  net "net_172" class "Default" { J2.p64, U1.p241 }
+
+  net "net_173" class "Default" { J2.p65, U1.p242 }
+
+  net "net_174" class "Default" { J2.p66, U1.p243 }
+
+  net "net_175" class "Default" { J2.p67, U1.p244 }
+
+  net "net_176" class "Default" { J2.p68, U1.p245 }
+
+  net "net_177" class "Default" { J2.p69, U1.p246 }
+
+  net "net_178" class "Default" { J2.p70, U1.p247 }
+
+  net "net_179" class "Default" { J2.p71, U1.p248 }
+
+  net "net_18" class "Default" { J1.p19, U1.p87 }
+
+  net "net_180" class "Default" { J2.p72, U1.p249 }
+
+  net "net_181" class "Default" { J2.p73, U1.p250 }
+
+  net "net_182" class "Default" { J2.p74, U1.p251 }
+
+  net "net_183" class "Default" { J2.p75, U1.p252 }
+
+  net "net_184" class "Default" { J2.p76, U1.p253 }
+
+  net "net_185" class "Default" { J2.p77, U1.p254 }
+
+  net "net_186" class "Default" { J2.p78, U1.p255 }
+
+  net "net_187" class "Default" { J2.p79, U1.p256 }
+
+  net "net_188" class "Default" { J2.p80, U1.p257 }
+
+  net "net_189" class "Default" { J2.p81, U1.p258 }
+
+  net "net_19" class "Default" { J1.p20, U1.p88 }
+
+  net "net_190" class "Default" { J2.p82, U1.p259 }
+
+  net "net_191" class "Default" { J2.p83, U1.p260 }
+
+  net "net_192" class "Default" { J2.p84, U1.p261 }
+
+  net "net_193" class "Default" { J2.p85, U1.p262 }
+
+  net "net_194" class "Default" { J2.p86, U1.p263 }
+
+  net "net_195" class "Default" { J2.p87, U1.p264 }
+
+  net "net_196" class "Default" { J2.p88, U1.p265 }
+
+  net "net_197" class "Default" { J2.p89, U1.p266 }
+
+  net "net_198" class "Default" { J2.p90, U1.p267 }
+
+  net "net_199" class "Default" { J2.p91, U1.p268 }
+
+  net "net_2" class "Default" { J1.p3, U1.p71 }
+
+  net "net_20" class "Default" { J1.p21, U1.p89 }
+
+  net "net_200" class "Default" { J2.p92, U1.p269 }
+
+  net "net_201" class "Default" { J2.p93, U1.p270 }
+
+  net "net_202" class "Default" { J2.p94, U1.p271 }
+
+  net "net_203" class "Default" { J2.p95, U1.p272 }
+
+  net "net_204" class "Default" { J2.p96, U1.p273 }
+
+  net "net_205" class "Default" { J2.p97, U1.p274 }
+
+  net "net_206" class "Default" { J2.p98, U1.p275 }
+
+  net "net_207" class "Default" { J2.p99, U1.p276 }
+
+  net "net_208" class "Default" { J2.p100, U1.p277 }
+
+  net "net_209" class "Default" { J2.p101, U1.p278 }
+
+  net "net_21" class "Default" { J1.p22, U1.p90 }
+
+  net "net_210" class "Default" { J2.p102, U1.p279 }
+
+  net "net_211" class "Default" { J2.p103, U1.p280 }
+
+  net "net_212" class "Default" { J2.p104, U1.p281 }
+
+  net "net_213" class "Default" { J2.p105, U1.p282 }
+
+  net "net_214" class "Default" { J2.p106, U1.p283 }
+
+  net "net_215" class "Default" { J2.p107, U1.p284 }
+
+  net "net_216" class "Default" { J2.p108, U1.p285 }
+
+  net "net_217" class "Default" { J2.p109, U1.p286 }
+
+  net "net_218" class "Default" { J3.p1, U1.p1 }
+
+  net "net_219" class "Default" { J3.p3, U1.p3 }
+
+  net "net_22" class "Default" { J1.p23, U1.p91 }
+
+  net "net_220" class "Default" { J3.p2, U1.p2 }
+
+  net "net_221" class "Default" { J3.p4, U1.p4 }
+
+  net "net_222" class "Default" { J3.p5, U1.p5 }
+
+  net "net_223" class "Default" { J3.p7, U1.p7 }
+
+  net "net_224" class "Default" { J3.p6, U1.p6 }
+
+  net "net_225" class "Default" { J3.p8, U1.p8 }
+
+  net "net_226" class "Default" { J3.p9, U1.p9 }
+
+  net "net_227" class "Default" { J3.p11, U1.p11 }
+
+  net "net_228" class "Default" { J3.p10, U1.p10 }
+
+  net "net_229" class "Default" { J3.p12, U1.p12 }
+
+  net "net_23" class "Default" { J1.p24, U1.p92 }
+
+  net "net_230" class "Default" { J3.p13, U1.p13 }
+
+  net "net_231" class "Default" { J3.p15, U1.p15 }
+
+  net "net_232" class "Default" { J3.p14, U1.p14 }
+
+  net "net_233" class "Default" { J3.p16, U1.p16 }
+
+  net "net_234" class "Default" { J3.p17, U1.p17 }
+
+  net "net_235" class "Default" { J3.p19, U1.p19 }
+
+  net "net_236" class "Default" { J3.p18, U1.p18 }
+
+  net "net_237" class "Default" { J3.p20, U1.p20 }
+
+  net "net_238" class "Default" { J3.p21, U1.p21 }
+
+  net "net_239" class "Default" { J3.p23, U1.p23 }
+
+  net "net_24" class "Default" { J1.p25, U1.p93 }
+
+  net "net_240" class "Default" { J3.p22, U1.p22 }
+
+  net "net_241" class "Default" { J3.p24, U1.p24 }
+
+  net "net_242" class "Default" { J3.p25, U1.p25 }
+
+  net "net_243" class "Default" { J3.p27, U1.p27 }
+
+  net "net_244" class "Default" { J3.p26, U1.p26 }
+
+  net "net_245" class "Default" { J3.p28, U1.p28 }
+
+  net "net_246" class "Default" { J3.p29, U1.p29 }
+
+  net "net_247" class "Default" { J3.p31, U1.p31 }
+
+  net "net_248" class "Default" { J3.p30, U1.p30 }
+
+  net "net_249" class "Default" { J3.p32, U1.p32 }
+
+  net "net_25" class "Default" { J1.p26, U1.p94 }
+
+  net "net_250" class "Default" { J3.p33, U1.p33 }
+
+  net "net_251" class "Default" { J3.p35, U1.p35 }
+
+  net "net_252" class "Default" { J3.p34, U1.p34 }
+
+  net "net_253" class "Default" { J3.p36, U1.p36 }
+
+  net "net_254" class "Default" { J3.p37, U1.p37 }
+
+  net "net_255" class "Default" { J3.p39, U1.p39 }
+
+  net "net_256" class "Default" { J3.p38, U1.p38 }
+
+  net "net_257" class "Default" { J3.p40, U1.p40 }
+
+  net "net_258" class "Default" { J3.p41, U1.p41 }
+
+  net "net_259" class "Default" { J3.p43, U1.p43 }
+
+  net "net_26" class "Default" { J1.p27, U1.p95 }
+
+  net "net_260" class "Default" { J3.p42, U1.p42 }
+
+  net "net_261" class "Default" { J3.p44, U1.p44 }
+
+  net "net_262" class "Default" { J3.p45, U1.p45 }
+
+  net "net_263" class "Default" { J3.p47, U1.p47 }
+
+  net "net_264" class "Default" { J3.p46, U1.p46 }
+
+  net "net_265" class "Default" { J3.p48, U1.p48 }
+
+  net "net_266" class "Default" { J3.p49, U1.p49 }
+
+  net "net_267" class "Default" { J3.p51, U1.p51 }
+
+  net "net_268" class "Default" { J3.p50, U1.p50 }
+
+  net "net_269" class "Default" { J3.p52, U1.p52 }
+
+  net "net_27" class "Default" { J1.p28, U1.p96 }
+
+  net "net_270" class "Default" { J3.p53, U1.p53 }
+
+  net "net_271" class "Default" { J3.p55, U1.p55 }
+
+  net "net_272" class "Default" { J3.p54, U1.p54 }
+
+  net "net_273" class "Default" { J3.p56, U1.p56 }
+
+  net "net_274" class "Default" { J3.p57, U1.p57 }
+
+  net "net_275" class "Default" { J3.p59, U1.p59 }
+
+  net "net_276" class "Default" { J3.p58, U1.p58 }
+
+  net "net_277" class "Default" { J3.p60, U1.p60 }
+
+  net "net_278" class "Default" { J3.p61, U1.p61 }
+
+  net "net_279" class "Default" { J3.p63, U1.p63 }
+
+  net "net_28" class "Default" { J1.p29, U1.p97 }
+
+  net "net_280" class "Default" { J3.p62, U1.p62 }
+
+  net "net_281" class "Default" { J3.p64, U1.p64 }
+
+  net "net_282" class "Default" { U1.p295, U4.p2 }
+
+  net "net_283" class "Default" { U1.p296, U4.p3 }
+
+  net "net_284" class "Default" { U2.A6, U4.p6 }
+
+  net "net_285" class "Default" { J3.p65, U4.p4 }
+
+  net "net_286" class "Default" { J3.p66, U4.p5 }
+
+  net "net_288" class "Default" { U1.p65, U2.J35 }
+
+  net "net_289" class "Default" { U1.p67, U2.B33 }
+
+  net "net_29" class "Default" { J1.p30, U1.p98 }
+
+  net "net_290" class "Default" { J4.p1, U2.B17 }
+
+  net "net_291" class "Default" { J4.p9, U2.F16 }
+
+  net "net_292" class "Default" { U1.p66, U2.K34 }
+
+  net "net_293" class "Default" { U1.p68, U2.C33 }
+
+  net "net_294" class "Default" { J4.p2, U2.A17 }
+
+  net "net_295" class "Default" { J4.p10, U2.G17 }
+
+  net "net_296" class "Default" { J5.p1, U2.C36 }
+
+  net "net_297" class "Default" { J5.p3, U2.F39 }
+
+  net "net_298" class "Default" { J5.p2, U2.B36 }
+
+  net "net_299" class "Default" { J5.p4, U2.G38 }
+
+  net "net_3" class "Default" { J1.p4, U1.p72 }
+
+  net "net_30" class "Default" { J1.p31, U1.p99 }
+
+  net "net_300" class "Default" { J6.p1, U2.C40 }
+
+  net "net_301" class "Default" { J6.p3, U2.E45 }
+
+  net "net_302" class "Default" { J6.p2, U2.B40 }
+
+  net "net_303" class "Default" { J6.p4, U2.F44 }
+
+  net "net_304" class "Default" { J7.p1, U2.C41 }
+
+  net "net_305" class "Default" { J7.p3, U2.M40 }
+
+  net "net_306" class "Default" { J7.p2, U2.B41 }
+
+  net "net_307" class "Default" { J7.p4, U2.L41 }
+
+  net "net_308" class "Default" { J8.p1, U2.B42 }
+
+  net "net_309" class "Default" { J8.p3, U2.K44 }
+
+  net "net_31" class "Default" { J1.p32, U1.p100 }
+
+  net "net_310" class "Default" { J8.p2, U2.A42 }
+
+  net "net_311" class "Default" { J8.p4, U2.K43 }
+
+  net "net_312" class "Default" { R1.p1, U2.AY47, U5.p1 }
+
+  net "net_313" class "Default" { U2.AW47, U5.p6 }
+
+  net "net_314" class "Default" { U2.AU41, U5.p5 }
+
+  net "net_315" class "Default" { U2.BA45, U5.p2 }
+
+  net "net_316" class "Default" { U2.AY48, U5.p3 }
+
+  net "net_317" class "Default" { U2.BA46, U5.p7 }
+
+  net "net_318" class "Default" { U1.p297, U3.p8 }
+
+  net "net_319" class "Default" { U1.p298, U3.p9 }
+
+  net "net_32" class "Default" { J1.p33, U1.p101 }
+
+  net "net_320" class "Default" { U1.p294, U3.p11 }
+
+  net "net_321" class "Default" { J9.p16, U3.p10 }
+
+  net "net_322" class "Default" { J11.p1, U1.p301 }
+
+  net "net_323" class "Default" { J11.p2, U1.p302 }
+
+  net "net_324" class "Default" { J13.d1_plus, U2.J2 }
+
+  net "net_325" class "Default" { J13.d1_minus, U2.J3 }
+
+  net "net_33" class "Default" { J1.p34, U1.p102 }
+
+  net "net_34" class "Default" { J1.p35, U1.p103 }
+
+  net "net_35" class "Default" { J1.p36, U1.p104 }
+
+  net "net_36" class "Default" { J1.p37, U1.p105 }
+
+  net "net_37" class "Default" { J1.p38, U1.p106 }
+
+  net "net_38" class "Default" { J1.p39, U1.p107 }
+
+  net "net_39" class "Default" { J1.p40, U1.p108 }
+
+  net "net_4" class "Default" { J1.p5, U1.p73 }
+
+  net "net_40" class "Default" { J1.p41, U1.p109 }
+
+  net "net_41" class "Default" { J1.p42, U1.p110 }
+
+  net "net_42" class "Default" { J1.p43, U1.p111 }
+
+  net "net_43" class "Default" { J1.p44, U1.p112 }
+
+  net "net_44" class "Default" { J1.p45, U1.p113 }
+
+  net "net_45" class "Default" { J1.p46, U1.p114 }
+
+  net "net_46" class "Default" { J1.p47, U1.p115 }
+
+  net "net_47" class "Default" { J1.p48, U1.p116 }
+
+  net "net_48" class "Default" { J1.p49, U1.p117 }
+
+  net "net_49" class "Default" { J1.p50, U1.p118 }
+
+  net "net_5" class "Default" { J1.p6, U1.p74 }
+
+  net "net_50" class "Default" { J1.p51, U1.p119 }
+
+  net "net_51" class "Default" { J1.p52, U1.p120 }
+
+  net "net_52" class "Default" { J1.p53, U1.p121 }
+
+  net "net_53" class "Default" { J1.p54, U1.p122 }
+
+  net "net_54" class "Default" { J1.p55, U1.p123 }
+
+  net "net_55" class "Default" { J1.p56, U1.p124 }
+
+  net "net_56" class "Default" { J1.p57, U1.p125 }
+
+  net "net_57" class "Default" { J1.p58, U1.p126 }
+
+  net "net_58" class "Default" { J1.p59, U1.p127 }
+
+  net "net_59" class "Default" { J1.p60, U1.p128 }
+
+  net "net_6" class "Default" { J1.p7, U1.p75 }
+
+  net "net_60" class "Default" { J1.p61, U1.p129 }
+
+  net "net_61" class "Default" { J1.p62, U1.p130 }
+
+  net "net_62" class "Default" { J1.p63, U1.p131 }
+
+  net "net_63" class "Default" { J1.p64, U1.p132 }
+
+  net "net_64" class "Default" { J1.p65, U1.p133 }
+
+  net "net_65" class "Default" { J1.p66, U1.p134 }
+
+  net "net_66" class "Default" { J1.p67, U1.p135 }
+
+  net "net_67" class "Default" { J1.p68, U1.p136 }
+
+  net "net_68" class "Default" { J1.p69, U1.p137 }
+
+  net "net_69" class "Default" { J1.p70, U1.p138 }
+
+  net "net_7" class "Default" { J1.p8, U1.p76 }
+
+  net "net_70" class "Default" { J1.p71, U1.p139 }
+
+  net "net_71" class "Default" { J1.p72, U1.p140 }
+
+  net "net_72" class "Default" { J1.p73, U1.p141 }
+
+  net "net_73" class "Default" { J1.p74, U1.p142 }
+
+  net "net_74" class "Default" { J1.p75, U1.p143 }
+
+  net "net_75" class "Default" { J1.p76, U1.p144 }
+
+  net "net_76" class "Default" { J1.p77, U1.p145 }
+
+  net "net_77" class "Default" { J1.p78, U1.p146 }
+
+  net "net_78" class "Default" { J1.p79, U1.p147 }
+
+  net "net_79" class "Default" { J1.p80, U1.p148 }
+
+  net "net_8" class "Default" { J1.p9, U1.p77 }
+
+  net "net_80" class "Default" { J1.p81, U1.p149 }
+
+  net "net_81" class "Default" { J1.p82, U1.p150 }
+
+  net "net_82" class "Default" { J1.p83, U1.p151 }
+
+  net "net_83" class "Default" { J1.p84, U1.p152 }
+
+  net "net_84" class "Default" { J1.p85, U1.p153 }
+
+  net "net_85" class "Default" { J1.p86, U1.p154 }
+
+  net "net_86" class "Default" { J1.p87, U1.p155 }
+
+  net "net_87" class "Default" { J1.p88, U1.p156 }
+
+  net "net_88" class "Default" { J1.p89, U1.p157 }
+
+  net "net_89" class "Default" { J1.p90, U1.p158 }
+
+  net "net_9" class "Default" { J1.p10, U1.p78 }
+
+  net "net_90" class "Default" { J1.p91, U1.p159 }
+
+  net "net_91" class "Default" { J1.p92, U1.p160 }
+
+  net "net_92" class "Default" { J1.p93, U1.p161 }
+
+  net "net_93" class "Default" { J1.p94, U1.p162 }
+
+  net "net_94" class "Default" { J1.p95, U1.p163 }
+
+  net "net_95" class "Default" { J1.p96, U1.p164 }
+
+  net "net_96" class "Default" { J1.p97, U1.p165 }
+
+  net "net_97" class "Default" { J1.p98, U1.p166 }
+
+  net "net_98" class "Default" { J1.p99, U1.p167 }
+
+  net "net_99" class "Default" { J1.p100, U1.p168 }
+}

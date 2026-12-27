@@ -1,0 +1,326 @@
+id = "imported_desktopproto_b360_fcbga645_prototype_3"
+kind = "ic"
+description = "Imported from KiCad footprint DesktopProto:B360_FCBGA645_Prototype_3; pins are named by pad number and are unverified until reviewed"
+kicad_footprint = "DesktopProto:B360_FCBGA645_Prototype_3"
+
+[footprint_dimensions]
+width_mm = 33.35
+height_mm = 32.05
+courtyard_margin_mm = 0.25
+center_offset_x_mm = 0
+center_offset_y_mm = 0
+
+[provenance]
+source = "imported"
+generator = "synth-import-kicad 0.1"
+reviewed_by = ""
+
+[[pins]]
+name = "A17"
+number = "A17"
+electrical_type = "passive"
+
+[[pins]]
+name = "A2"
+number = "A2"
+electrical_type = "passive"
+
+[[pins]]
+name = "A42"
+number = "A42"
+electrical_type = "passive"
+
+[[pins]]
+name = "A6"
+number = "A6"
+electrical_type = "passive"
+
+[[pins]]
+name = "AA22"
+number = "AA22"
+electrical_type = "passive"
+
+[[pins]]
+name = "AG5"
+number = "AG5"
+electrical_type = "passive"
+
+[[pins]]
+name = "AU41"
+number = "AU41"
+electrical_type = "passive"
+
+[[pins]]
+name = "AW47"
+number = "AW47"
+electrical_type = "passive"
+
+[[pins]]
+name = "AY47"
+number = "AY47"
+electrical_type = "passive"
+
+[[pins]]
+name = "AY48"
+number = "AY48"
+electrical_type = "passive"
+
+[[pins]]
+name = "B17"
+number = "B17"
+electrical_type = "passive"
+
+[[pins]]
+name = "B18"
+number = "B18"
+electrical_type = "passive"
+
+[[pins]]
+name = "B19"
+number = "B19"
+electrical_type = "passive"
+
+[[pins]]
+name = "B33"
+number = "B33"
+electrical_type = "passive"
+
+[[pins]]
+name = "B36"
+number = "B36"
+electrical_type = "passive"
+
+[[pins]]
+name = "B40"
+number = "B40"
+electrical_type = "passive"
+
+[[pins]]
+name = "B41"
+number = "B41"
+electrical_type = "passive"
+
+[[pins]]
+name = "B42"
+number = "B42"
+electrical_type = "passive"
+
+[[pins]]
+name = "B6"
+number = "B6"
+electrical_type = "passive"
+
+[[pins]]
+name = "BA45"
+number = "BA45"
+electrical_type = "passive"
+
+[[pins]]
+name = "BA46"
+number = "BA46"
+electrical_type = "passive"
+
+[[pins]]
+name = "BC49"
+number = "BC49"
+electrical_type = "passive"
+
+[[pins]]
+name = "BE48"
+number = "BE48"
+electrical_type = "passive"
+
+[[pins]]
+name = "C19"
+number = "C19"
+electrical_type = "passive"
+
+[[pins]]
+name = "C20"
+number = "C20"
+electrical_type = "passive"
+
+[[pins]]
+name = "C33"
+number = "C33"
+electrical_type = "passive"
+
+[[pins]]
+name = "C36"
+number = "C36"
+electrical_type = "passive"
+
+[[pins]]
+name = "C39"
+number = "C39"
+electrical_type = "passive"
+
+[[pins]]
+name = "C40"
+number = "C40"
+electrical_type = "passive"
+
+[[pins]]
+name = "C41"
+number = "C41"
+electrical_type = "passive"
+
+[[pins]]
+name = "C42"
+number = "C42"
+electrical_type = "passive"
+
+[[pins]]
+name = "D20"
+number = "D20"
+electrical_type = "passive"
+
+[[pins]]
+name = "D39"
+number = "D39"
+electrical_type = "passive"
+
+[[pins]]
+name = "D42"
+number = "D42"
+electrical_type = "passive"
+
+[[pins]]
+name = "E45"
+number = "E45"
+electrical_type = "passive"
+
+[[pins]]
+name = "F16"
+number = "F16"
+electrical_type = "passive"
+
+[[pins]]
+name = "F34"
+number = "F34"
+electrical_type = "passive"
+
+[[pins]]
+name = "F39"
+number = "F39"
+electrical_type = "passive"
+
+[[pins]]
+name = "F44"
+number = "F44"
+electrical_type = "passive"
+
+[[pins]]
+name = "G17"
+number = "G17"
+electrical_type = "passive"
+
+[[pins]]
+name = "G33"
+number = "G33"
+electrical_type = "passive"
+
+[[pins]]
+name = "G38"
+number = "G38"
+electrical_type = "passive"
+
+[[pins]]
+name = "H42"
+number = "H42"
+electrical_type = "passive"
+
+[[pins]]
+name = "J18"
+number = "J18"
+electrical_type = "passive"
+
+[[pins]]
+name = "J2"
+number = "J2"
+electrical_type = "passive"
+
+[[pins]]
+name = "J3"
+number = "J3"
+electrical_type = "passive"
+
+[[pins]]
+name = "J35"
+number = "J35"
+electrical_type = "passive"
+
+[[pins]]
+name = "K18"
+number = "K18"
+electrical_type = "passive"
+
+[[pins]]
+name = "K3"
+number = "K3"
+electrical_type = "passive"
+
+[[pins]]
+name = "K34"
+number = "K34"
+electrical_type = "passive"
+
+[[pins]]
+name = "K43"
+number = "K43"
+electrical_type = "passive"
+
+[[pins]]
+name = "K44"
+number = "K44"
+electrical_type = "passive"
+
+[[pins]]
+name = "L41"
+number = "L41"
+electrical_type = "passive"
+
+[[pins]]
+name = "L9"
+number = "L9"
+electrical_type = "passive"
+
+[[pins]]
+name = "M40"
+number = "M40"
+electrical_type = "passive"
+
+[[pins]]
+name = "N15"
+number = "N15"
+electrical_type = "passive"
+
+[[pins]]
+name = "N18"
+number = "N18"
+electrical_type = "passive"
+
+[[pins]]
+name = "P21"
+number = "P21"
+electrical_type = "passive"
+
+[[pins]]
+name = "P41"
+number = "P41"
+electrical_type = "passive"
+
+[[pins]]
+name = "R18"
+number = "R18"
+electrical_type = "passive"
+
+[[pins]]
+name = "R21"
+number = "R21"
+electrical_type = "passive"
+
+[[pins]]
+name = "R40"
+number = "R40"
+electrical_type = "passive"

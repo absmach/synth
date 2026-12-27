@@ -379,12 +379,21 @@ pub fn build_pcb_with(
         .collect();
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
-        if imported.is_some() {
-            break;
+        let layers = declared_plane_layers(board, *net_id).unwrap_or_else(|| gnd_layers.clone());
+        if imported.is_some_and(|zones| {
+            layers.iter().all(|layer| {
+                zones.contains(&(net_name.to_string(), (*layer).to_string()))
+            })
+        }) {
+            continue;
         }
         let region = ground_zone_region(board, placement, board_edge, *net_id, &plane_nets);
-        let layers = declared_plane_layers(board, *net_id).unwrap_or_else(|| gnd_layers.clone());
         for layer in &layers {
+            if imported.is_some_and(|zones| {
+                zones.contains(&(net_name.to_string(), (*layer).to_string()))
+            }) {
+                continue;
+            }
             // The first plane keeps the layer-only key so single-ground uuids stay unchanged.
             let zone_key = if plane_index == 0 {
                 (*layer).to_string()
@@ -414,7 +423,10 @@ pub fn build_pcb_with(
         // Each ground fences only the corners inside its own pour region: a corner via
         // in another split ground's half is a dangling island of the wrong net.
         // One layer of ground has nothing to be tied to.
-        if board.layers >= 4 && layers.len() > 1 {
+        let imported_ground_zone = imported.is_some_and(|zones| {
+            zones.iter().any(|(name, _)| name == net_name)
+        });
+        if board.layers >= 4 && layers.len() > 1 && !imported_ground_zone {
             let inset = mm_to_nm(1.5);
             let holes: Vec<(Point, i64)> = board
                 .components
@@ -952,12 +964,21 @@ fn ground_plane_layers(layer_count: u32, hdi: bool) -> Vec<&'static str> {
         // are the ground planes. Flooding all four inner layers would leave the
         // fine-pitch escapes nowhere to go. Any other 6-layer board keeps the
         // established behaviour: ground on every layer.
-        6 | 8 if hdi => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
+        6 if hdi => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
         6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
         // An HDI 8-layer board (absmach/synth#432) shares the 6-layer split
         // above: In1/In4 are ground, and In2/In3/In5/In6 stay free for
-        // signals. Any other 8-layer board floods every layer, as a 6-layer
-        // one does.
+        // signals. Larger HDI stacks keep the faces, In1 and the central inner
+        // layer as reference planes, leaving the other inners free for dense
+        // signal routing. A non-HDI stack still floods every layer.
+        8..=32 if hdi => {
+            let center = Layer::INNER
+                .get((layer_count.saturating_sub(2) / 2) as usize)
+                .copied()
+                .map(Layer::name)
+                .unwrap_or("In1.Cu");
+            vec!["F.Cu", "In1.Cu", center, "B.Cu"]
+        }
         8..=32 => copper_layers(layer_count),
         _ => vec!["F.Cu", "B.Cu"],
     }
@@ -3968,16 +3989,17 @@ const SPOKE_MM: (f64, f64) = (0.5, 1.0);
 /// How a zone meets the pads on its own net.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ZoneJoins {
-    /// Solid copper on every pad.
+    /// KiCad thermal joins on surface-mount and plated through-hole pads.
     Solid,
-    /// Solid on surface-mount pads, four spokes of this width on plated holes.
+    /// A plane's thermal spoke width for all pads on its net.
     HoleSpokes(f64),
 }
 
-/// How a plane meets its pads. A pin in a plated hole is soldered by hand or
-/// by wave, and a solid plane on every layer draws the heat away before the
-/// solder fills the hole. A spoke is half as wide as the net's own tracks, so
-/// the two KiCad asks for on each plane carry what one track does.
+/// How a plane meets its pads. Use thermal joins on both surface-mount and
+/// plated through-hole pads: `thru_hole_only` leaves every SMD ground pad
+/// isolated from the plane, which breaks decouplers and IC ground connections.
+/// A spoke is half as wide as the net's own tracks, clamped so it also fits
+/// between closely spaced connector pins.
 fn plane_joins(board: &Board, net: synth_ir::NetId) -> ZoneJoins {
     let width = board
         .net(net)
@@ -7977,6 +7999,15 @@ mod tests {
         assert_eq!(ground_plane_layers(8, false), copper_layers(8));
         assert_eq!(copper_layers(8).len(), 8);
         assert_eq!(inner_plane_layers(8).len(), 6);
+    }
+
+    #[test]
+    fn twelve_layer_hdi_keeps_signal_inners_free() {
+        assert_eq!(
+            ground_plane_layers(12, true),
+            vec!["F.Cu", "In1.Cu", "In6.Cu", "B.Cu"]
+        );
+        assert_eq!(ground_plane_layers(12, false), copper_layers(12));
     }
 
     #[test]

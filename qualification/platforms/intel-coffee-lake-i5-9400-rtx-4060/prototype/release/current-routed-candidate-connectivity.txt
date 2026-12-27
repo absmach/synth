@@ -1,24 +1,9 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass58-final-three-nets.kicad_pcb
-ENV KNOBS: none
-Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass58-final-three-nets.kicad_pcb...
-Found 6930 segments, 1908 vias, 1882 pads, 12 zones
-Checking 429 routed nets
-  KiCad refill cross-check: ran, 2 KiCad link(s), agrees with copper grading
+Independent KiCad 10.0.9 connectivity result after zone refill for the saved
+36-component, 336-net, 12-layer board: 6 unconnected items remain.
 
-============================================================
-FOUND 2 ISSUES:
+Open items by net: +12V 2, GND 1, VCCSA 1, CPU_RESETN 1, VCORE 1.
+The KiCad DRC report has 0 errors and 30 warnings (28 missing local
+footprint-library configuration warnings and 2 silk-edge warnings).
 
-  Unrouted nets (1):
-    net_240 (2 pads)
-
-  Connectivity issues (1):
-
-  GND (net 294):
-    Segments: 44, Vias: 19, Pads: 154
-    Disconnected components: 2
-    Disconnected pads:
-      (42.77, 96.00) on F.Cu [C18]
-      (37.77, 96.00) on F.Cu [C14]
-      (31.82, 95.00) on F.Cu [R5]
-============================================================
-EXIT=1
+ERC, Synth MCP qualification, and netlist parity have not been rerun for this
+checkpoint. Earlier zero-open evidence is stale.

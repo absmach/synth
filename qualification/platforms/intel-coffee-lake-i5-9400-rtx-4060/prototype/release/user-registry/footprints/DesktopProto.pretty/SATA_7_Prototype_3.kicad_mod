@@ -1,0 +1,162 @@
+(footprint "SATA_7_Prototype_3"
+	(version 20240108)
+	(generator "synth-import-kicad")
+(layer "F.Cu")
+
+
+		(property "Reference" "J5"
+			(at 6.37 0 0)
+			(layer "F.SilkS")
+			(uuid "11b138f5-f4e0-54a6-b3c1-759b3be258b4")
+			(effects
+				(font
+					(size 0.8 0.8)
+					(thickness 0.18)
+				)
+			)
+		)
+		(property "Value" "SATA 0"
+			(at 8.75 0 270)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "94bc591b-a0f2-56b0-a08d-737c93cb98e6")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "24e35c19-49f3-5a9b-8061-370a2ffa78d7")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "152915e9-0e11-5c20-900c-80cdd07c5c99")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "PROTOTYPE"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "7c515d00-d77f-5b86-82db-d6bf37c0e755")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "859de6ed-ba9c-5f46-89cc-810ced469dd7")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(attr smd)
+		(duplicate_pad_numbers_are_jumpers no)
+		(fp_rect
+			(start -5.5 -3)
+			(end 5.5 3)
+			(stroke
+				(width 0.05)
+				(type default)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "583aa984-6076-5b7e-a3df-fdb0f11329d2")
+		)
+		(fp_rect
+			(start -5 -2.5)
+			(end 5 2.5)
+			(stroke
+				(width 0.15)
+				(type default)
+			)
+			(fill no)
+			(layer "F.Fab")
+			(uuid "f3a81279-3669-5052-9617-188f689dea24")
+		)
+		(pad "1" smd roundrect
+			(at -3.81 0 0)
+			(size 0.7 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+
+			(uuid "2c3d417e-c075-55a3-8b2a-a721d73f03ae")
+		)
+		(pad "2" smd roundrect
+			(at -2.54 0 0)
+			(size 0.7 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+
+			(uuid "0b87a4f5-fe12-5bff-98f2-47fbd716770e")
+		)
+		(pad "3" smd roundrect
+			(at -1.27 0 0)
+			(size 0.7 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+
+			(uuid "d4c427c2-2c78-5221-a175-b212e40f0ced")
+		)
+		(pad "4" smd roundrect
+			(at 0 0 0)
+			(size 0.7 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+
+			(uuid "4c2be376-efce-547e-9dd7-ba2852ffd4de")
+		)
+		(pad "5" smd roundrect
+			(at 1.27 0 0)
+			(size 0.7 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(uuid "6ae7dec9-fdc2-5462-8ab5-25a2be3500f9")
+		)
+		(pad "6" smd roundrect
+			(at 2.54 0 0)
+			(size 0.7 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(uuid "ea0bf96f-3ceb-5f29-a70c-2d7e2ff52077")
+		)
+		(pad "7" smd roundrect
+			(at 3.81 0 0)
+			(size 0.7 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(uuid "d8798f8d-7bd5-5b96-a7fc-f0ec06f1734b")
+		)
+		(embedded_fonts no)
+		(model "${KIPRJMOD}/3dmodels/DesktopProto.3dshapes/SATA_7_Prototype.wrl"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+)

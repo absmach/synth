@@ -1,0 +1,1456 @@
+id = "imported_desktopproto_ddr4_udimm_288_concept_3"
+kind = "connector"
+description = "Imported from KiCad footprint DesktopProto:DDR4_UDIMM_288_Concept_3; pins are named by pad number and are unverified until reviewed"
+kicad_footprint = "DesktopProto:DDR4_UDIMM_288_Concept_3"
+
+[footprint_dimensions]
+width_mm = 132.5
+height_mm = 9.5
+courtyard_margin_mm = 0.25
+center_offset_x_mm = 0
+center_offset_y_mm = 0
+
+[provenance]
+source = "imported"
+generator = "synth-import-kicad 0.1"
+reviewed_by = ""
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p10"
+number = "10"
+electrical_type = "passive"
+
+[[pins]]
+name = "p100"
+number = "100"
+electrical_type = "passive"
+
+[[pins]]
+name = "p101"
+number = "101"
+electrical_type = "passive"
+
+[[pins]]
+name = "p102"
+number = "102"
+electrical_type = "passive"
+
+[[pins]]
+name = "p103"
+number = "103"
+electrical_type = "passive"
+
+[[pins]]
+name = "p104"
+number = "104"
+electrical_type = "passive"
+
+[[pins]]
+name = "p105"
+number = "105"
+electrical_type = "passive"
+
+[[pins]]
+name = "p106"
+number = "106"
+electrical_type = "passive"
+
+[[pins]]
+name = "p107"
+number = "107"
+electrical_type = "passive"
+
+[[pins]]
+name = "p108"
+number = "108"
+electrical_type = "passive"
+
+[[pins]]
+name = "p109"
+number = "109"
+electrical_type = "passive"
+
+[[pins]]
+name = "p11"
+number = "11"
+electrical_type = "passive"
+
+[[pins]]
+name = "p110"
+number = "110"
+electrical_type = "passive"
+
+[[pins]]
+name = "p111"
+number = "111"
+electrical_type = "passive"
+
+[[pins]]
+name = "p112"
+number = "112"
+electrical_type = "passive"
+
+[[pins]]
+name = "p113"
+number = "113"
+electrical_type = "passive"
+
+[[pins]]
+name = "p114"
+number = "114"
+electrical_type = "passive"
+
+[[pins]]
+name = "p115"
+number = "115"
+electrical_type = "passive"
+
+[[pins]]
+name = "p116"
+number = "116"
+electrical_type = "passive"
+
+[[pins]]
+name = "p117"
+number = "117"
+electrical_type = "passive"
+
+[[pins]]
+name = "p118"
+number = "118"
+electrical_type = "passive"
+
+[[pins]]
+name = "p119"
+number = "119"
+electrical_type = "passive"
+
+[[pins]]
+name = "p12"
+number = "12"
+electrical_type = "passive"
+
+[[pins]]
+name = "p120"
+number = "120"
+electrical_type = "passive"
+
+[[pins]]
+name = "p121"
+number = "121"
+electrical_type = "passive"
+
+[[pins]]
+name = "p122"
+number = "122"
+electrical_type = "passive"
+
+[[pins]]
+name = "p123"
+number = "123"
+electrical_type = "passive"
+
+[[pins]]
+name = "p124"
+number = "124"
+electrical_type = "passive"
+
+[[pins]]
+name = "p125"
+number = "125"
+electrical_type = "passive"
+
+[[pins]]
+name = "p126"
+number = "126"
+electrical_type = "passive"
+
+[[pins]]
+name = "p127"
+number = "127"
+electrical_type = "passive"
+
+[[pins]]
+name = "p128"
+number = "128"
+electrical_type = "passive"
+
+[[pins]]
+name = "p129"
+number = "129"
+electrical_type = "passive"
+
+[[pins]]
+name = "p13"
+number = "13"
+electrical_type = "passive"
+
+[[pins]]
+name = "p130"
+number = "130"
+electrical_type = "passive"
+
+[[pins]]
+name = "p131"
+number = "131"
+electrical_type = "passive"
+
+[[pins]]
+name = "p132"
+number = "132"
+electrical_type = "passive"
+
+[[pins]]
+name = "p133"
+number = "133"
+electrical_type = "passive"
+
+[[pins]]
+name = "p134"
+number = "134"
+electrical_type = "passive"
+
+[[pins]]
+name = "p135"
+number = "135"
+electrical_type = "passive"
+
+[[pins]]
+name = "p136"
+number = "136"
+electrical_type = "passive"
+
+[[pins]]
+name = "p137"
+number = "137"
+electrical_type = "passive"
+
+[[pins]]
+name = "p138"
+number = "138"
+electrical_type = "passive"
+
+[[pins]]
+name = "p139"
+number = "139"
+electrical_type = "passive"
+
+[[pins]]
+name = "p14"
+number = "14"
+electrical_type = "passive"
+
+[[pins]]
+name = "p140"
+number = "140"
+electrical_type = "passive"
+
+[[pins]]
+name = "p141"
+number = "141"
+electrical_type = "passive"
+
+[[pins]]
+name = "p142"
+number = "142"
+electrical_type = "passive"
+
+[[pins]]
+name = "p143"
+number = "143"
+electrical_type = "passive"
+
+[[pins]]
+name = "p144"
+number = "144"
+electrical_type = "passive"
+
+[[pins]]
+name = "p145"
+number = "145"
+electrical_type = "passive"
+
+[[pins]]
+name = "p146"
+number = "146"
+electrical_type = "passive"
+
+[[pins]]
+name = "p147"
+number = "147"
+electrical_type = "passive"
+
+[[pins]]
+name = "p148"
+number = "148"
+electrical_type = "passive"
+
+[[pins]]
+name = "p149"
+number = "149"
+electrical_type = "passive"
+
+[[pins]]
+name = "p15"
+number = "15"
+electrical_type = "passive"
+
+[[pins]]
+name = "p150"
+number = "150"
+electrical_type = "passive"
+
+[[pins]]
+name = "p151"
+number = "151"
+electrical_type = "passive"
+
+[[pins]]
+name = "p152"
+number = "152"
+electrical_type = "passive"
+
+[[pins]]
+name = "p153"
+number = "153"
+electrical_type = "passive"
+
+[[pins]]
+name = "p154"
+number = "154"
+electrical_type = "passive"
+
+[[pins]]
+name = "p155"
+number = "155"
+electrical_type = "passive"
+
+[[pins]]
+name = "p156"
+number = "156"
+electrical_type = "passive"
+
+[[pins]]
+name = "p157"
+number = "157"
+electrical_type = "passive"
+
+[[pins]]
+name = "p158"
+number = "158"
+electrical_type = "passive"
+
+[[pins]]
+name = "p159"
+number = "159"
+electrical_type = "passive"
+
+[[pins]]
+name = "p16"
+number = "16"
+electrical_type = "passive"
+
+[[pins]]
+name = "p160"
+number = "160"
+electrical_type = "passive"
+
+[[pins]]
+name = "p161"
+number = "161"
+electrical_type = "passive"
+
+[[pins]]
+name = "p162"
+number = "162"
+electrical_type = "passive"
+
+[[pins]]
+name = "p163"
+number = "163"
+electrical_type = "passive"
+
+[[pins]]
+name = "p164"
+number = "164"
+electrical_type = "passive"
+
+[[pins]]
+name = "p165"
+number = "165"
+electrical_type = "passive"
+
+[[pins]]
+name = "p166"
+number = "166"
+electrical_type = "passive"
+
+[[pins]]
+name = "p167"
+number = "167"
+electrical_type = "passive"
+
+[[pins]]
+name = "p168"
+number = "168"
+electrical_type = "passive"
+
+[[pins]]
+name = "p169"
+number = "169"
+electrical_type = "passive"
+
+[[pins]]
+name = "p17"
+number = "17"
+electrical_type = "passive"
+
+[[pins]]
+name = "p170"
+number = "170"
+electrical_type = "passive"
+
+[[pins]]
+name = "p171"
+number = "171"
+electrical_type = "passive"
+
+[[pins]]
+name = "p172"
+number = "172"
+electrical_type = "passive"
+
+[[pins]]
+name = "p173"
+number = "173"
+electrical_type = "passive"
+
+[[pins]]
+name = "p174"
+number = "174"
+electrical_type = "passive"
+
+[[pins]]
+name = "p175"
+number = "175"
+electrical_type = "passive"
+
+[[pins]]
+name = "p176"
+number = "176"
+electrical_type = "passive"
+
+[[pins]]
+name = "p177"
+number = "177"
+electrical_type = "passive"
+
+[[pins]]
+name = "p178"
+number = "178"
+electrical_type = "passive"
+
+[[pins]]
+name = "p179"
+number = "179"
+electrical_type = "passive"
+
+[[pins]]
+name = "p18"
+number = "18"
+electrical_type = "passive"
+
+[[pins]]
+name = "p180"
+number = "180"
+electrical_type = "passive"
+
+[[pins]]
+name = "p181"
+number = "181"
+electrical_type = "passive"
+
+[[pins]]
+name = "p182"
+number = "182"
+electrical_type = "passive"
+
+[[pins]]
+name = "p183"
+number = "183"
+electrical_type = "passive"
+
+[[pins]]
+name = "p184"
+number = "184"
+electrical_type = "passive"
+
+[[pins]]
+name = "p185"
+number = "185"
+electrical_type = "passive"
+
+[[pins]]
+name = "p186"
+number = "186"
+electrical_type = "passive"
+
+[[pins]]
+name = "p187"
+number = "187"
+electrical_type = "passive"
+
+[[pins]]
+name = "p188"
+number = "188"
+electrical_type = "passive"
+
+[[pins]]
+name = "p189"
+number = "189"
+electrical_type = "passive"
+
+[[pins]]
+name = "p19"
+number = "19"
+electrical_type = "passive"
+
+[[pins]]
+name = "p190"
+number = "190"
+electrical_type = "passive"
+
+[[pins]]
+name = "p191"
+number = "191"
+electrical_type = "passive"
+
+[[pins]]
+name = "p192"
+number = "192"
+electrical_type = "passive"
+
+[[pins]]
+name = "p193"
+number = "193"
+electrical_type = "passive"
+
+[[pins]]
+name = "p194"
+number = "194"
+electrical_type = "passive"
+
+[[pins]]
+name = "p195"
+number = "195"
+electrical_type = "passive"
+
+[[pins]]
+name = "p196"
+number = "196"
+electrical_type = "passive"
+
+[[pins]]
+name = "p197"
+number = "197"
+electrical_type = "passive"
+
+[[pins]]
+name = "p198"
+number = "198"
+electrical_type = "passive"
+
+[[pins]]
+name = "p199"
+number = "199"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[[pins]]
+name = "p20"
+number = "20"
+electrical_type = "passive"
+
+[[pins]]
+name = "p200"
+number = "200"
+electrical_type = "passive"
+
+[[pins]]
+name = "p201"
+number = "201"
+electrical_type = "passive"
+
+[[pins]]
+name = "p202"
+number = "202"
+electrical_type = "passive"
+
+[[pins]]
+name = "p203"
+number = "203"
+electrical_type = "passive"
+
+[[pins]]
+name = "p204"
+number = "204"
+electrical_type = "passive"
+
+[[pins]]
+name = "p205"
+number = "205"
+electrical_type = "passive"
+
+[[pins]]
+name = "p206"
+number = "206"
+electrical_type = "passive"
+
+[[pins]]
+name = "p207"
+number = "207"
+electrical_type = "passive"
+
+[[pins]]
+name = "p208"
+number = "208"
+electrical_type = "passive"
+
+[[pins]]
+name = "p209"
+number = "209"
+electrical_type = "passive"
+
+[[pins]]
+name = "p21"
+number = "21"
+electrical_type = "passive"
+
+[[pins]]
+name = "p210"
+number = "210"
+electrical_type = "passive"
+
+[[pins]]
+name = "p211"
+number = "211"
+electrical_type = "passive"
+
+[[pins]]
+name = "p212"
+number = "212"
+electrical_type = "passive"
+
+[[pins]]
+name = "p213"
+number = "213"
+electrical_type = "passive"
+
+[[pins]]
+name = "p214"
+number = "214"
+electrical_type = "passive"
+
+[[pins]]
+name = "p215"
+number = "215"
+electrical_type = "passive"
+
+[[pins]]
+name = "p216"
+number = "216"
+electrical_type = "passive"
+
+[[pins]]
+name = "p217"
+number = "217"
+electrical_type = "passive"
+
+[[pins]]
+name = "p218"
+number = "218"
+electrical_type = "passive"
+
+[[pins]]
+name = "p219"
+number = "219"
+electrical_type = "passive"
+
+[[pins]]
+name = "p22"
+number = "22"
+electrical_type = "passive"
+
+[[pins]]
+name = "p220"
+number = "220"
+electrical_type = "passive"
+
+[[pins]]
+name = "p221"
+number = "221"
+electrical_type = "passive"
+
+[[pins]]
+name = "p222"
+number = "222"
+electrical_type = "passive"
+
+[[pins]]
+name = "p223"
+number = "223"
+electrical_type = "passive"
+
+[[pins]]
+name = "p224"
+number = "224"
+electrical_type = "passive"
+
+[[pins]]
+name = "p225"
+number = "225"
+electrical_type = "passive"
+
+[[pins]]
+name = "p226"
+number = "226"
+electrical_type = "passive"
+
+[[pins]]
+name = "p227"
+number = "227"
+electrical_type = "passive"
+
+[[pins]]
+name = "p228"
+number = "228"
+electrical_type = "passive"
+
+[[pins]]
+name = "p229"
+number = "229"
+electrical_type = "passive"
+
+[[pins]]
+name = "p23"
+number = "23"
+electrical_type = "passive"
+
+[[pins]]
+name = "p230"
+number = "230"
+electrical_type = "passive"
+
+[[pins]]
+name = "p231"
+number = "231"
+electrical_type = "passive"
+
+[[pins]]
+name = "p232"
+number = "232"
+electrical_type = "passive"
+
+[[pins]]
+name = "p233"
+number = "233"
+electrical_type = "passive"
+
+[[pins]]
+name = "p234"
+number = "234"
+electrical_type = "passive"
+
+[[pins]]
+name = "p235"
+number = "235"
+electrical_type = "passive"
+
+[[pins]]
+name = "p236"
+number = "236"
+electrical_type = "passive"
+
+[[pins]]
+name = "p237"
+number = "237"
+electrical_type = "passive"
+
+[[pins]]
+name = "p238"
+number = "238"
+electrical_type = "passive"
+
+[[pins]]
+name = "p239"
+number = "239"
+electrical_type = "passive"
+
+[[pins]]
+name = "p24"
+number = "24"
+electrical_type = "passive"
+
+[[pins]]
+name = "p240"
+number = "240"
+electrical_type = "passive"
+
+[[pins]]
+name = "p241"
+number = "241"
+electrical_type = "passive"
+
+[[pins]]
+name = "p242"
+number = "242"
+electrical_type = "passive"
+
+[[pins]]
+name = "p243"
+number = "243"
+electrical_type = "passive"
+
+[[pins]]
+name = "p244"
+number = "244"
+electrical_type = "passive"
+
+[[pins]]
+name = "p245"
+number = "245"
+electrical_type = "passive"
+
+[[pins]]
+name = "p246"
+number = "246"
+electrical_type = "passive"
+
+[[pins]]
+name = "p247"
+number = "247"
+electrical_type = "passive"
+
+[[pins]]
+name = "p248"
+number = "248"
+electrical_type = "passive"
+
+[[pins]]
+name = "p249"
+number = "249"
+electrical_type = "passive"
+
+[[pins]]
+name = "p25"
+number = "25"
+electrical_type = "passive"
+
+[[pins]]
+name = "p250"
+number = "250"
+electrical_type = "passive"
+
+[[pins]]
+name = "p251"
+number = "251"
+electrical_type = "passive"
+
+[[pins]]
+name = "p252"
+number = "252"
+electrical_type = "passive"
+
+[[pins]]
+name = "p253"
+number = "253"
+electrical_type = "passive"
+
+[[pins]]
+name = "p254"
+number = "254"
+electrical_type = "passive"
+
+[[pins]]
+name = "p255"
+number = "255"
+electrical_type = "passive"
+
+[[pins]]
+name = "p256"
+number = "256"
+electrical_type = "passive"
+
+[[pins]]
+name = "p257"
+number = "257"
+electrical_type = "passive"
+
+[[pins]]
+name = "p258"
+number = "258"
+electrical_type = "passive"
+
+[[pins]]
+name = "p259"
+number = "259"
+electrical_type = "passive"
+
+[[pins]]
+name = "p26"
+number = "26"
+electrical_type = "passive"
+
+[[pins]]
+name = "p260"
+number = "260"
+electrical_type = "passive"
+
+[[pins]]
+name = "p261"
+number = "261"
+electrical_type = "passive"
+
+[[pins]]
+name = "p262"
+number = "262"
+electrical_type = "passive"
+
+[[pins]]
+name = "p263"
+number = "263"
+electrical_type = "passive"
+
+[[pins]]
+name = "p264"
+number = "264"
+electrical_type = "passive"
+
+[[pins]]
+name = "p265"
+number = "265"
+electrical_type = "passive"
+
+[[pins]]
+name = "p266"
+number = "266"
+electrical_type = "passive"
+
+[[pins]]
+name = "p267"
+number = "267"
+electrical_type = "passive"
+
+[[pins]]
+name = "p268"
+number = "268"
+electrical_type = "passive"
+
+[[pins]]
+name = "p269"
+number = "269"
+electrical_type = "passive"
+
+[[pins]]
+name = "p27"
+number = "27"
+electrical_type = "passive"
+
+[[pins]]
+name = "p270"
+number = "270"
+electrical_type = "passive"
+
+[[pins]]
+name = "p271"
+number = "271"
+electrical_type = "passive"
+
+[[pins]]
+name = "p272"
+number = "272"
+electrical_type = "passive"
+
+[[pins]]
+name = "p273"
+number = "273"
+electrical_type = "passive"
+
+[[pins]]
+name = "p274"
+number = "274"
+electrical_type = "passive"
+
+[[pins]]
+name = "p275"
+number = "275"
+electrical_type = "passive"
+
+[[pins]]
+name = "p276"
+number = "276"
+electrical_type = "passive"
+
+[[pins]]
+name = "p277"
+number = "277"
+electrical_type = "passive"
+
+[[pins]]
+name = "p278"
+number = "278"
+electrical_type = "passive"
+
+[[pins]]
+name = "p279"
+number = "279"
+electrical_type = "passive"
+
+[[pins]]
+name = "p28"
+number = "28"
+electrical_type = "passive"
+
+[[pins]]
+name = "p280"
+number = "280"
+electrical_type = "passive"
+
+[[pins]]
+name = "p281"
+number = "281"
+electrical_type = "passive"
+
+[[pins]]
+name = "p282"
+number = "282"
+electrical_type = "passive"
+
+[[pins]]
+name = "p283"
+number = "283"
+electrical_type = "passive"
+
+[[pins]]
+name = "p284"
+number = "284"
+electrical_type = "passive"
+
+[[pins]]
+name = "p285"
+number = "285"
+electrical_type = "passive"
+
+[[pins]]
+name = "p286"
+number = "286"
+electrical_type = "passive"
+
+[[pins]]
+name = "p287"
+number = "287"
+electrical_type = "passive"
+
+[[pins]]
+name = "p288"
+number = "288"
+electrical_type = "passive"
+
+[[pins]]
+name = "p29"
+number = "29"
+electrical_type = "passive"
+
+[[pins]]
+name = "p3"
+number = "3"
+electrical_type = "passive"
+
+[[pins]]
+name = "p30"
+number = "30"
+electrical_type = "passive"
+
+[[pins]]
+name = "p31"
+number = "31"
+electrical_type = "passive"
+
+[[pins]]
+name = "p32"
+number = "32"
+electrical_type = "passive"
+
+[[pins]]
+name = "p33"
+number = "33"
+electrical_type = "passive"
+
+[[pins]]
+name = "p34"
+number = "34"
+electrical_type = "passive"
+
+[[pins]]
+name = "p35"
+number = "35"
+electrical_type = "passive"
+
+[[pins]]
+name = "p36"
+number = "36"
+electrical_type = "passive"
+
+[[pins]]
+name = "p37"
+number = "37"
+electrical_type = "passive"
+
+[[pins]]
+name = "p38"
+number = "38"
+electrical_type = "passive"
+
+[[pins]]
+name = "p39"
+number = "39"
+electrical_type = "passive"
+
+[[pins]]
+name = "p4"
+number = "4"
+electrical_type = "passive"
+
+[[pins]]
+name = "p40"
+number = "40"
+electrical_type = "passive"
+
+[[pins]]
+name = "p41"
+number = "41"
+electrical_type = "passive"
+
+[[pins]]
+name = "p42"
+number = "42"
+electrical_type = "passive"
+
+[[pins]]
+name = "p43"
+number = "43"
+electrical_type = "passive"
+
+[[pins]]
+name = "p44"
+number = "44"
+electrical_type = "passive"
+
+[[pins]]
+name = "p45"
+number = "45"
+electrical_type = "passive"
+
+[[pins]]
+name = "p46"
+number = "46"
+electrical_type = "passive"
+
+[[pins]]
+name = "p47"
+number = "47"
+electrical_type = "passive"
+
+[[pins]]
+name = "p48"
+number = "48"
+electrical_type = "passive"
+
+[[pins]]
+name = "p49"
+number = "49"
+electrical_type = "passive"
+
+[[pins]]
+name = "p5"
+number = "5"
+electrical_type = "passive"
+
+[[pins]]
+name = "p50"
+number = "50"
+electrical_type = "passive"
+
+[[pins]]
+name = "p51"
+number = "51"
+electrical_type = "passive"
+
+[[pins]]
+name = "p52"
+number = "52"
+electrical_type = "passive"
+
+[[pins]]
+name = "p53"
+number = "53"
+electrical_type = "passive"
+
+[[pins]]
+name = "p54"
+number = "54"
+electrical_type = "passive"
+
+[[pins]]
+name = "p55"
+number = "55"
+electrical_type = "passive"
+
+[[pins]]
+name = "p56"
+number = "56"
+electrical_type = "passive"
+
+[[pins]]
+name = "p57"
+number = "57"
+electrical_type = "passive"
+
+[[pins]]
+name = "p58"
+number = "58"
+electrical_type = "passive"
+
+[[pins]]
+name = "p59"
+number = "59"
+electrical_type = "passive"
+
+[[pins]]
+name = "p6"
+number = "6"
+electrical_type = "passive"
+
+[[pins]]
+name = "p60"
+number = "60"
+electrical_type = "passive"
+
+[[pins]]
+name = "p61"
+number = "61"
+electrical_type = "passive"
+
+[[pins]]
+name = "p62"
+number = "62"
+electrical_type = "passive"
+
+[[pins]]
+name = "p63"
+number = "63"
+electrical_type = "passive"
+
+[[pins]]
+name = "p64"
+number = "64"
+electrical_type = "passive"
+
+[[pins]]
+name = "p65"
+number = "65"
+electrical_type = "passive"
+
+[[pins]]
+name = "p66"
+number = "66"
+electrical_type = "passive"
+
+[[pins]]
+name = "p67"
+number = "67"
+electrical_type = "passive"
+
+[[pins]]
+name = "p68"
+number = "68"
+electrical_type = "passive"
+
+[[pins]]
+name = "p69"
+number = "69"
+electrical_type = "passive"
+
+[[pins]]
+name = "p7"
+number = "7"
+electrical_type = "passive"
+
+[[pins]]
+name = "p70"
+number = "70"
+electrical_type = "passive"
+
+[[pins]]
+name = "p71"
+number = "71"
+electrical_type = "passive"
+
+[[pins]]
+name = "p72"
+number = "72"
+electrical_type = "passive"
+
+[[pins]]
+name = "p73"
+number = "73"
+electrical_type = "passive"
+
+[[pins]]
+name = "p74"
+number = "74"
+electrical_type = "passive"
+
+[[pins]]
+name = "p75"
+number = "75"
+electrical_type = "passive"
+
+[[pins]]
+name = "p76"
+number = "76"
+electrical_type = "passive"
+
+[[pins]]
+name = "p77"
+number = "77"
+electrical_type = "passive"
+
+[[pins]]
+name = "p78"
+number = "78"
+electrical_type = "passive"
+
+[[pins]]
+name = "p79"
+number = "79"
+electrical_type = "passive"
+
+[[pins]]
+name = "p8"
+number = "8"
+electrical_type = "passive"
+
+[[pins]]
+name = "p80"
+number = "80"
+electrical_type = "passive"
+
+[[pins]]
+name = "p81"
+number = "81"
+electrical_type = "passive"
+
+[[pins]]
+name = "p82"
+number = "82"
+electrical_type = "passive"
+
+[[pins]]
+name = "p83"
+number = "83"
+electrical_type = "passive"
+
+[[pins]]
+name = "p84"
+number = "84"
+electrical_type = "passive"
+
+[[pins]]
+name = "p85"
+number = "85"
+electrical_type = "passive"
+
+[[pins]]
+name = "p86"
+number = "86"
+electrical_type = "passive"
+
+[[pins]]
+name = "p87"
+number = "87"
+electrical_type = "passive"
+
+[[pins]]
+name = "p88"
+number = "88"
+electrical_type = "passive"
+
+[[pins]]
+name = "p89"
+number = "89"
+electrical_type = "passive"
+
+[[pins]]
+name = "p9"
+number = "9"
+electrical_type = "passive"
+
+[[pins]]
+name = "p90"
+number = "90"
+electrical_type = "passive"
+
+[[pins]]
+name = "p91"
+number = "91"
+electrical_type = "passive"
+
+[[pins]]
+name = "p92"
+number = "92"
+electrical_type = "passive"
+
+[[pins]]
+name = "p93"
+number = "93"
+electrical_type = "passive"
+
+[[pins]]
+name = "p94"
+number = "94"
+electrical_type = "passive"
+
+[[pins]]
+name = "p95"
+number = "95"
+electrical_type = "passive"
+
+[[pins]]
+name = "p96"
+number = "96"
+electrical_type = "passive"
+
+[[pins]]
+name = "p97"
+number = "97"
+electrical_type = "passive"
+
+[[pins]]
+name = "p98"
+number = "98"
+electrical_type = "passive"
+
+[[pins]]
+name = "p99"
+number = "99"
+electrical_type = "passive"

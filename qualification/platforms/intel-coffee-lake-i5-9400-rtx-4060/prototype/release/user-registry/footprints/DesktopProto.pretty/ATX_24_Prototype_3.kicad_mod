@@ -1,0 +1,263 @@
+(footprint "ATX_24_Prototype_3"
+	(version 20240108)
+	(generator "synth-import-kicad")
+(layer "F.Cu")
+
+
+		(property "Reference" "J9"
+			(at 26.37 0 0)
+			(layer "F.SilkS")
+			(uuid "c0de6d19-c349-5eef-8177-5bdf52047bcd")
+			(effects
+				(font
+					(size 0.8 0.8)
+					(thickness 0.18)
+				)
+			)
+		)
+		(property "Value" "ATX 24-pin"
+			(at 28.75 0 270)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "85c77a5b-5e20-52b5-9e37-2267f55a2691")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "9f9f5d0f-0749-57a3-818a-86359ecf0af8")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "929d5d76-4086-5da7-bef2-90c9f08cbd4f")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "PROTOTYPE"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "8b959139-a7d7-5a24-90c4-c800215bbe9e")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "38f596c7-69c1-5d7c-8e6d-dc4bee4ac9e5")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(attr smd)
+		(duplicate_pad_numbers_are_jumpers no)
+		(fp_rect
+			(start -25.5 -6.5)
+			(end 25.5 6.5)
+			(stroke
+				(width 0.05)
+				(type default)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+			(uuid "3a9f9ac4-dacd-59f9-9a16-798b82e495f7")
+		)
+		(fp_rect
+			(start -25 -6)
+			(end 25 6)
+			(stroke
+				(width 0.15)
+				(type default)
+			)
+			(fill no)
+			(layer "F.Fab")
+			(uuid "059c4663-2fde-54da-81bf-e4d097010673")
+		)
+		(pad "1" smd circle
+			(at -23.1 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "75d4ce3c-3145-516e-8b06-aab30e58bc62")
+		)
+		(pad "2" smd circle
+			(at -18.9 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "5ef13b4e-e25d-5cbd-8d02-2f97e9a917f8")
+		)
+		(pad "3" smd circle
+			(at -14.7 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "155e68d3-8cbd-5846-9ce6-5c4d250d9158")
+		)
+		(pad "4" smd circle
+			(at -10.5 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "59be2276-be7d-59b7-bf38-5356755ce31b")
+		)
+		(pad "5" smd circle
+			(at -6.3 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "351f79f4-c398-5f7a-b7b5-e9f634d04791")
+		)
+		(pad "6" smd circle
+			(at -2.1 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "eaee1f53-d73c-55fa-b93a-a09660291833")
+		)
+		(pad "7" smd circle
+			(at 2.1 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "a3b2756e-1732-56bd-9fb6-37c49f0c7f41")
+		)
+		(pad "8" smd circle
+			(at 6.3 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "322fc7e9-5e1b-566b-b7cb-6aae889f68cd")
+		)
+		(pad "9" smd circle
+			(at 10.5 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "c4afa704-b3fc-53dc-acfa-04ccbeccdd3a")
+		)
+		(pad "10" smd circle
+			(at 14.7 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "1ea020ee-9770-5297-8c89-80737882ad3f")
+		)
+		(pad "11" smd circle
+			(at 18.9 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "d19c341c-bba9-518b-82b9-912cef9a7e9b")
+		)
+		(pad "12" smd circle
+			(at 23.1 -2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "6ddc1a4c-d0c5-550c-b80a-30796551f591")
+		)
+		(pad "13" smd circle
+			(at -23.1 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "10e14294-4719-53c5-9345-fbc43e369e54")
+		)
+		(pad "14" smd circle
+			(at -18.9 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "b13305a3-0ff7-5b8d-9c62-5855d0a0fff4")
+		)
+		(pad "15" smd circle
+			(at -14.7 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "41c5ff07-9865-56cf-8da2-c99d0c54c503")
+		)
+		(pad "16" smd circle
+			(at -10.5 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+
+			(uuid "b70f86d2-ffd2-5346-81f9-ce0e64dd0eb9")
+		)
+		(pad "17" smd circle
+			(at -6.3 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "1831074f-4a98-5b61-98a6-175594f12dff")
+		)
+		(pad "18" smd circle
+			(at -2.1 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "f6752e3d-e83e-509d-b37d-16b035461742")
+		)
+		(pad "19" smd circle
+			(at 2.1 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "331dd8f7-3c56-5391-8524-a6c936510558")
+		)
+		(pad "20" smd circle
+			(at 6.3 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "9e8217fd-b058-5177-af9f-2158f1bae99b")
+		)
+		(pad "21" smd circle
+			(at 10.5 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "4c3bcc72-945e-5376-9722-649c6148d554")
+		)
+		(pad "22" smd circle
+			(at 14.7 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "b5a2641e-c0c7-559c-9682-3c142ed7717d")
+		)
+		(pad "23" smd circle
+			(at 18.9 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "78b5c7b2-61af-5134-894d-d2618f715e0a")
+		)
+		(pad "24" smd circle
+			(at 23.1 2.1 0)
+			(size 2.2 2.2)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(uuid "c650b8b3-e24d-5f8e-bf70-8e70a4a959ab")
+		)
+		(embedded_fonts no)
+		(model "${KIPRJMOD}/3dmodels/DesktopProto.3dshapes/ATX_24_Prototype.wrl"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+)

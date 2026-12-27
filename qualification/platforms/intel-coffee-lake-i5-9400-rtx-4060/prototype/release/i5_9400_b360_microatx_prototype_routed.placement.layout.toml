@@ -1,0 +1,357 @@
+fit_sheet = false
+forced_net_labels = []
+schema_version = 2
+
+[components.C1]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 96.0
+y = 100.0
+
+[components.C10]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 17.0
+y = 186.0
+
+[components.C11]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 174.0
+y = 17.0
+
+[components.C12]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 108.0
+y = 55.0
+
+[components.C2]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 82.0
+y = 103.0
+
+[components.C3]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 96.0
+y = 106.0
+
+[components.C4]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 96.0
+y = 109.0
+
+[components.C5]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 96.0
+y = 112.0
+
+[components.C6]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 138.0
+y = 160.0
+
+[components.C7]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 138.0
+y = 163.0
+
+[components.C8]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 157.0
+y = 161.0
+
+[components.C9]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 157.0
+y = 181.0
+
+[components.H1]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 34.29
+y = 10.16
+
+[components.H2]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 80.01
+y = 10.16
+
+[components.H3]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 237.49
+y = 33.02
+
+[components.H4]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 237.49
+y = 237.49
+
+[components.J1]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 105.0
+y = 32.0
+
+[components.J10]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 65.75
+y = 18.75
+
+[components.J11]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 55.0
+y = 224.0
+
+[components.J12]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 38
+y = 230
+
+[components.J13]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 16.4
+y = 169.5
+
+[components.J2]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 105.0
+y = 47.0
+
+[components.J3]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 120.0
+y = 220.0
+
+[components.J4]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 90
+source = "imported"
+x = 156.0
+y = 138.0
+
+[components.J5]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 90
+source = "imported"
+x = 227.0
+y = 75.0
+
+[components.J6]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 90
+source = "imported"
+x = 227.0
+y = 90.0
+
+[components.J7]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 90
+source = "imported"
+x = 227.0
+y = 105.0
+
+[components.J8]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 90
+source = "imported"
+x = 227.0
+y = 120.0
+
+[components.J9]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 90
+source = "imported"
+x = 229.0
+y = 178.0
+
+[components.R1]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 160.0
+y = 183.0
+
+[components.R2]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "hard"
+rotation = 180
+source = "imported"
+x = 138.0
+y = 168.0
+
+[components.U1]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 120.0
+y = 112.0
+
+[components.U2]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 120.0
+y = 165.0
+
+[components.U3]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 88.0
+y = 112.0
+
+[components.U4]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 150.0
+y = 164.0
+
+[components.U5]
+dx = 0.0
+dy = 0.0
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 151.0
+y = 182.0
+
+[[outline]]
+x = 244.0
+y = 244.0
+
+[[outline]]
+x = 0.0
+y = 244.0
+
+[[outline]]
+x = 0.0
+y = 0.0
+
+[[outline]]
+x = 244.0
+y = 0.0
