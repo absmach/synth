@@ -1079,8 +1079,58 @@ fn library_has_other_pads(footprint: &Footprint) -> bool {
         return false;
     };
     footprint_module(footprint, "").is_some_and(|module| {
-        pads_differ(&module, &library) || courtyards_differ(&module, &library)
+        pads_differ(&module, &library)
+            || courtyards_differ(&module, &library)
+            || own_rules(&module) != own_rules(&library)
     })
+}
+
+/// The settings a footprint or one of its pads can carry that change how
+/// the board is checked or made: a clearance of its own, the mask and paste
+/// margins, how it joins a pour.
+const OWN_RULES: &[&str] = &[
+    "clearance",
+    "solder_mask_margin",
+    "solder_paste_margin",
+    "solder_paste_margin_ratio",
+    "solder_paste_ratio",
+    "zone_connect",
+    "thermal_bridge_width",
+    "thermal_width",
+    "thermal_gap",
+];
+
+/// Every setting of [`OWN_RULES`] a footprint text carries, with its value,
+/// sorted, so two texts that set the same things compare equal however they
+/// are laid out.
+///
+/// A designer gives a fine-pitch package a clearance of its own (0.18 mm on
+/// a 0.4 mm QFN whose pads stand 0.2 mm apart) because the net class asks
+/// for more than the package can give. The library's footprint has no such
+/// line, and under it every power pin of the package is a clearance error
+/// against its neighbours.
+fn own_rules(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for head in OWN_RULES {
+        let opener = format!("({head}");
+        let mut from = 0;
+        while let Some(at) = text[from..].find(&opener) {
+            let start = from + at + opener.len();
+            from = start;
+            let rest = &text[start..];
+            // `(clearance` must be the whole head, and the value one atom.
+            if !rest.starts_with(char::is_whitespace) {
+                continue;
+            }
+            let Some(end) = rest.find(')') else { break };
+            let value = rest[..end].trim();
+            if !value.is_empty() && !value.contains(['(', '"']) {
+                found.push(format!("{head} {value}"));
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 /// Whether two footprint texts keep parts at different distances: the box
@@ -5398,5 +5448,33 @@ mod tests {
         );
         assert!(!super::courtyards_differ(&round("0 2"), &round("-2 0")));
         assert!(super::courtyards_differ(&round("0 2"), &round("0 2.5")));
+    }
+
+    /// A board's footprint with a clearance of its own is not the library's,
+    /// whose pads and courtyard are the same: under the library's every power
+    /// pin of a 0.4 mm QFN failed its net class's clearance to its neighbours.
+    #[test]
+    fn a_footprint_with_a_clearance_of_its_own_is_not_the_librarys() {
+        let library = "(footprint \"QFN\" (layer \"F.Cu\")\n (pad \"1\" smd rect (at 0 0) (size 0.9 0.2) (layers \"F.Cu\") (solder_mask_margin 0.05)))";
+        let board = "(footprint \"QFN\" (layer \"F.Cu\")\n\t(clearance 0.18)\n (pad \"1\" smd rect (at 0 0) (size 0.9 0.2) (layers \"F.Cu\")\n\t\t(solder_mask_margin 0.05)))";
+        assert_eq!(super::own_rules(library), ["solder_mask_margin 0.05"]);
+        assert_eq!(
+            super::own_rules(board),
+            ["clearance 0.18", "solder_mask_margin 0.05"]
+        );
+        // The same settings laid out another way are the same footprint.
+        assert_eq!(
+            super::own_rules(library),
+            super::own_rules(&library.replace(
+                " (solder_mask_margin 0.05)",
+                "\n(solder_mask_margin   0.05)"
+            ))
+        );
+        // A pour's `(clearance …)` inside a zone and a head that only starts
+        // the same way are read for what they are.
+        assert_eq!(
+            super::own_rules("(zone (connect_pads (clearance 0.5)) (clearance_extra 1))"),
+            ["clearance 0.5"]
+        );
     }
 }
