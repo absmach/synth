@@ -1,94 +1,74 @@
 {
-  "checkpoint": "pass32",
+  "checkpoint": "pass47",
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "routed_single_this_pass": [
-    "net_139",
-    "net_140",
-    "net_141",
-    "net_142",
-    "net_143",
-    "net_144",
-    "net_145",
-    "net_146",
-    "net_147",
-    "net_148",
-    "net_149",
-    "net_150",
-    "net_151",
-    "net_152",
-    "net_153",
-    "net_138"
+  "accepted_signal_nets_this_pass": [
+    "net_318",
+    "net_319",
+    "net_283",
+    "net_282",
+    "VCCIO",
+    "net_352",
+    "net_350",
+    "net_320",
+    "VDDQ",
+    "net_321",
+    "net_351",
+    "net_322",
+    "VCCSA",
+    "VCCGT",
+    "VCORE",
+    "CPU_RESETN"
   ],
-  "failed_single_this_pass": [],
+  "failed_signal_nets_this_pass": [],
+  "multipoint_pads_connected": 46,
+  "multipoint_pads_total": 46,
   "improvement_gate": {
     "lost": [],
     "gained": [
-      "net_138",
-      "net_139",
-      "net_140",
-      "net_141",
-      "net_142",
-      "net_143",
-      "net_144",
-      "net_145",
-      "net_146",
-      "net_147",
-      "net_148",
-      "net_149",
-      "net_150",
-      "net_151",
-      "net_152",
-      "net_153"
+      "CPU_RESETN",
+      "VCCGT",
+      "VCCIO",
+      "VCCSA",
+      "VCORE",
+      "VDDQ",
+      "net_282",
+      "net_283",
+      "net_318",
+      "net_319",
+      "net_320",
+      "net_321",
+      "net_322",
+      "net_350",
+      "net_351",
+      "net_352"
     ],
     "lost_zone": [],
     "gained_zone": [],
-    "worsened": [
-      [
-        "GND",
-        8,
-        9
-      ]
-    ],
-    "fragmented": [
-      [
-        "GND",
-        7,
-        9
-      ]
-    ],
-    "disconnected_pads_before": 363,
-    "disconnected_pads_after": 348,
-    "joins_needed_before": 361,
-    "joins_needed_after": 347,
+    "worsened": [],
+    "fragmented": [],
+    "disconnected_pads_before": 284,
+    "disconnected_pads_after": 240,
+    "joins_needed_before": 283,
+    "joins_needed_after": 239,
     "joins_compared": 430,
     "nets_compared": 430,
-    "excluded_plane_nets": [
-      "GND"
-    ],
-    "rejected_on_excluded_plane_nets_alone": false,
     "verdict": "accept"
   },
   "geometry": {
     "copper_layers": 12,
-    "track_mm": 0.1,
+    "signal_track_mm": 0.1,
     "clearance_mm": 0.1,
-    "via_mm": 0.25,
+    "standard_via_mm": 0.25,
     "drill_mm": 0.1,
+    "hdi_microvia_mm": 0.2,
     "fab_tier": "advanced"
   },
   "independent_connectivity": {
-    "open_nets": 196,
-    "issues": 197
+    "open_nets": 116,
+    "issues": 117
   },
   "independent_kicad_drc": {
-    "unconnected_items": 347,
-    "violations": 74
-  },
-  "known_zone_regression": [
-    [
-      "GND",
-      8,
-      9
-    ]
-  ]
+    "unconnected_items": 239,
+    "violations": 75
+  }
 }

@@ -1,0 +1,739 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/route.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass36-nets170-185.kicad_pcb --nets net_170 net_171 net_172 net_173 net_174 net_175 net_176 net_177 net_178 net_179 net_180 net_181 net_182 net_183 net_184 net_185 --ordering mps --track-width 0.1 --via-size 0.25 --via-drill 0.1 --clearance 0.1 --same-net-pad-clearance -1 --layers F.Cu In1.Cu In2.Cu In3.Cu In4.Cu In5.Cu In6.Cu In7.Cu In8.Cu In9.Cu In10.Cu B.Cu --fab-tier advanced --fab-overrides qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass15-krt-overrides.txt --strict-sizes --keep-input-copper --write-fill --stats --max-ripup 0 --json-out qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass36-nets170-185.json
+ENV KNOBS: none
+--clearance 0.1: the Default net class routes at it this run; other classes are honoured (pass --clearance-ceiling to cap every class).
+--hole-to-hole-clearance not given; using 0.2mm [board constraint].
+--board-edge-clearance not given; using 0.2mm [board constraint].
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb to expand net patterns...
+Routing 16 nets: ['net_170', 'net_171', 'net_172', 'net_173', 'net_174']...
+Netclass clearances for 430 net(s), honored in full (no --clearance-ceiling) (mm: [0.09]); cross-class max(A,B) respected.
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb...
+Using 12 routing layers: ['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'In5.Cu', 'In6.Cu', 'In7.Cu', 'In8.Cu', 'In9.Cu', 'In10.Cu', 'B.Cu']
+  Layer costs: F.Cu=1.0x, In1.Cu=1.0x, In2.Cu=1.0x, In3.Cu=1.0x, In4.Cu=1.0x, In5.Cu=1.0x, In6.Cu=1.0x, In7.Cu=1.0x, In8.Cu=1.0x, In9.Cu=1.0x, In10.Cu=1.0x, B.Cu=1.0x
+  U1: zone DISABLED -- bare ball(s) of selected net(s) inside it (net_170, net_172, net_173, net_174, net_175, net_176, ...) (#472)
+Auto-detected 1 BGA exclusion zone(s):
+  U2: (104.6, 149.6) to (136.1, 179.8), edge_tol=0.72mm
+  .kicad_dru rule 'manufacturer copper to board edge': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'manufacturer copper to hole': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to +3V3 hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole outer': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V edge inner': edge_clearance min 0.2 mm: the tracks and vias it binds are held to 0.2 mm from Edge.Cuts
+  .kicad_dru rule 'voltage +12V to +3V3 hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  .kicad_dru rule 'voltage +12V to GND hole inner': hole_clearance min 0.14 mm: routed tracks and vias are kept that far from the holes of other nets' vias and pads
+  RULE GUARD: 1 rule(s) KiCad grades that the router does not model (1 can add DRC errors):
+    .kicad_pro board setup: min_via_drill: not read
+  .kicad_dru: rule 'voltage +12V clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance outer': clearance 0.1mm scoped by net class / item type / net name on outer -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to +3V3 clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+  .kicad_dru: rule 'voltage +12V to GND clearance inner': clearance 0.1mm scoped by net class / item type / net name on inner -- handled by the scoped channel (#1491, #1897)
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance outer' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on outer -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+3V3' && B.NetName != 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to +3V3 clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == '+3V3'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+Class/type-scoped clearance rule from the board's .kicad_dru (#1491): 'voltage +12V to GND clearance inner' 0.1mm when "A.NetName == '+12V' && B.NetName == 'GND'" on inner -- replaces the class value; a relaxing one only as far as every routed net allows
+
+Using MPS ordering strategy...
+MPS: Using segment intersection method (no nets on BGA chips)
+MPS: 16 nets with 49 crossing conflicts detected
+MPS Round 1: 11 units: net_171, net_172, net_173, net_174, net_175, net_176, net_177, net_178, net_179, net_180, net_181
+MPS Round 2: 4 units: net_183, net_184, net_182, net_185
+MPS Round 3: 1 units: net_170
+Direct-first ordering (#472): 16 bare-ball net(s) moved to the front: net_171, net_172, net_173, net_174, net_175, net_176, net_177, net_178, ...
+
+Routing 16 single-ended net(s)...
+============================================================
+Building base obstacle map...
+215 unprotected pre-existing net(s) registered as main-pass rip candidates (<=30 seg/<=6 via, custody-backed; KICAD_RIP_PREEXISTING=0 disables)
+  [setup] rules, nets and layer setup: 2.6s (run clock 5s)
+Pour guard (#1260): GND pour on B.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on F.Cu is outside this run's nets, and no routed net has a pad inside 2 of its island(s) (60.8 mm^2) -- blocked, so no track cuts them (KICAD_POUR_GUARD=0 reverts)
+Pour guard (#1260): GND pour on F.Cu: islands left crossable -- 7 hold a routed net's terminal; 6 are below the minimum island area on one anchor
+Pour guard (#1260): GND pour on In1.Cu: islands left crossable -- 4 hold a routed net's terminal
+Pour guard (#1260): GND pour on In10.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In2.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In3.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In4.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In5.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In6.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In7.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In8.Cu: islands left crossable -- 1 hold a routed net's terminal
+Pour guard (#1260): GND pour on In9.Cu: islands left crossable -- 1 hold a routed net's terminal
+  [setup] pour guard (KiCad zone refill + island scan): 16.2s (run clock 21s)
+Copper-to-hole 0.25mm for NPTH holes (from the floor the board ORIGINALLY declared, which a later step's writeback relaxed in the project, above the 0.2mm fab floor); plated holes and vias: copper clearance
+Base obstacle map built in 16.96s
+Found 430 unrouted nets in PCB for stub proximity
+Pre-computing net obstacle cache...
+Net obstacle cache built in 1.40s (430 nets)
+  [setup] net obstacle cache: 1.4s (run clock 23s)
+Plane fragility: exact-fill geometry (29 filled island(s) from KiCad refill)
+Plane fragility field: 13078771 cells near the edges of 12 pour(s) (KICAD_PLANE_FRAGILITY_COST=2.0mm-equiv, DYNAMIC #466 (=0 via KICAD_PLANE_FRAGILITY_DYNAMIC reverts))
+  [setup] plane fragility field: 6.2s (run clock 30s)
+History congestion (#590) armed: +0.1mm-equiv per contest, cap 0.5, escalate 0.0, rip weight 1.0 (radius +0.25mm), frontier weight 0.25
+Setup done in 27.7s (run clock 30s); routing starts
+
+[1/16] Routing net_171 (id=242)
+  A* Search Statistics:
+    Cells expanded:  287,135 (popped from open set)
+    Cells pushed:    933,392 (added to open set)
+    Cells revisited: 383,296 (path improvements)
+    Duplicate skips: 269,599 (already in closed)
+    Path length:     971 grid steps
+    Path cost:       2,261,934
+    Via count:       6
+    Initial h:       1,912,836
+    Final g:         2,261,934
+    Open set size:   376,658 (at termination)
+    Closed set size: 287,134 (unique visited)
+    Heuristic ratio: 0.846 (h/g, admissible (underestimate))
+    Expansion ratio: 295.7x path length (very poor)
+    Revisit ratio:   1.335 (path improvements / expanded)
+    Skip ratio:      0.484 (duplicates / total pops)
+  SUCCESS: 80 segments, 6 vias, 566734 iterations, length=115.87mm (stubs=0.00mm) (1.30s)
+
+[2/16] Routing net_172 (id=243)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1200000 (base 200000)
+No route found after 1200000 iterations (forward), trying backward...
+No route found after 1410000 iterations (both directions)
+  FAILED: Could not find route (1.55s)
+  Backward direction failed fastest (205000 iterations, 9141 blocked cells)
+  Frontier blocked by 49 nets (5817 cells, 5817 unique; near: 0 src, 111 tgt)
+  Coverage: 5817/9141 frontier cells attributed to routed nets; 3324 static/unrippable
+  Top blockers:
+    1. net_47: 466 (8.0%), 466 uniq (100%)
+    2. net_147: 397 (6.8%), 397 uniq (100%)
+    3. net_122: 320 (5.5%), 320 uniq (100%)
+    4. net_18: 305 (5.2%), 305 uniq (100%)
+    5. net_148: 304 (5.2%), 304 uniq (100%)
+    6. net_167: 285 (4.9%), 285 uniq (100%)
+    7. net_90: 279 (4.8%), 279 uniq (100%)
+    8. net_127: 235 (4.0%), 235 uniq (100%)
+    9. net_46: 226 (3.9%), 226 uniq (100%)
+    10. net_13: 218 (3.7%), 218 uniq (100%)
+    ... and 39 more nets (2782 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.241 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_172 attached, so no rip authority or retry can reach it. Re-run the fanout for this net: bga_fanout.py, or for a QFN/QFP pad qfn_fanout.py --escape-method underpad (the stub escape skips interior pads, #1641), with a smaller --via-size if the via did not fit.
+  Hint: the blocking copper belongs to 7 pre-existing net(s) committed by an earlier run/step; 7 of them this run may not rip. Retry with --rip-existing-nets 'net_63' 'net_59' 'net_155' 'net_234' 'net_75' 'net_156' 'net_162' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. A rip lifts their tracks and vias only; their pads stay. If pads wall the failed pad, no rip frees it: check the pad first with py_tools/check_reachability.py <board> --pad <REF.PAD>, which sets the routing aside -- CAGED there is placement, not copper. 2 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them closer to the grid -- a rip at this grid does not move them.
+
+[3/16 (1 failed)] Routing net_173 (id=244)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+No route found after 200000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 610000 iterations (both directions)
+  FAILED: Could not find route (0.89s)
+  Forward direction failed fastest (205000 iterations, 6226 blocked cells)
+  Frontier blocked by 40 nets (3257 cells, 3257 unique; near: 331 src, 0 tgt)
+  Coverage: 3257/6226 frontier cells attributed to routed nets; 2969 static/unrippable
+  Top blockers:
+    1. net_228: 613 (18.8%), 613 uniq (100%)
+    2. net_96: 371 (11.4%), 371 uniq (100%)
+    3. net_88: 276 (8.5%), 276 uniq (100%)
+    4. net_267: 250 (7.7%), 250 uniq (100%), near: 45 src, 0 tgt
+    5. net_109: 195 (6.0%), 195 uniq (100%)
+    6. net_151: 149 (4.6%), 149 uniq (100%), near: 94 src, 0 tgt
+    7. net_249: 133 (4.1%), 133 uniq (100%)
+    8. net_140: 130 (4.0%), 130 uniq (100%)
+    9. net_272: 122 (3.7%), 122 uniq (100%), near: 71 src, 0 tgt
+    10. net_126: 117 (3.6%), 117 uniq (100%)
+    ... and 30 more nets (901 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.242 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_173 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Hint: the blocking copper belongs to 9 pre-existing net(s) committed by an earlier run/step; 9 of them this run may not rip. Retry with --rip-existing-nets 'net_152' 'net_162' 'net_237' 'net_155' 'net_154' 'net_142' 'net_75' 'net_63' 'net_64' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[4/16 (2 failed)] Routing net_174 (id=245)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 400000 (base 200000)  [x2]
+No route found after 400000 iterations (forward), trying backward...
+No route found after 810000 iterations (both directions)
+  FAILED: Could not find route (1.07s)
+  Forward direction failed fastest (405000 iterations, 10000 blocked cells)
+  Frontier blocked by 65 nets (5498 cells, 5498 unique; near: 256 src, 0 tgt)
+  Coverage: 5498/10000 frontier cells attributed to routed nets; 4502 static/unrippable
+  Top blockers:
+    1. net_228: 604 (11.0%), 604 uniq (100%)
+    2. net_88: 387 (7.0%), 387 uniq (100%)
+    3. net_96: 366 (6.7%), 366 uniq (100%)
+    4. net_109: 348 (6.3%), 348 uniq (100%)
+    5. net_267: 222 (4.0%), 222 uniq (100%), near: 8 src, 0 tgt
+    6. net_146: 220 (4.0%), 220 uniq (100%)
+    7. net_117: 186 (3.4%), 186 uniq (100%)
+    8. net_101: 182 (3.3%), 182 uniq (100%)
+    9. net_144: 163 (3.0%), 163 uniq (100%)
+    10. net_153: 138 (2.5%), 138 uniq (100%), near: 31 src, 0 tgt
+    ... and 55 more nets (2682 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.243 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_174 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Hint: the blocking copper belongs to 8 pre-existing net(s) committed by an earlier run/step; 8 of them this run may not rip. Retry with --rip-existing-nets 'net_163' 'net_237' 'net_155' 'net_142' 'net_136' 'net_154' 'net_75' 'net_64' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[5/16 (3 failed)] Routing net_175 (id=246)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 400000 iterations (forward), trying backward...
+No route found after 610000 iterations (both directions)
+  FAILED: Could not find route (0.90s)
+  Backward direction failed fastest (205000 iterations, 6493 blocked cells)
+  Frontier blocked by 40 nets (3618 cells, 3618 unique; near: 0 src, 99 tgt)
+  Coverage: 3618/6493 frontier cells attributed to routed nets; 2875 static/unrippable
+  Top blockers:
+    1. net_90: 279 (7.7%), 279 uniq (100%)
+    2. net_167: 271 (7.5%), 271 uniq (100%)
+    3. net_46: 226 (6.2%), 226 uniq (100%)
+    4. net_146: 225 (6.2%), 225 uniq (100%)
+    5. net_147: 221 (6.1%), 221 uniq (100%)
+    6. net_65: 179 (4.9%), 179 uniq (100%)
+    7. net_159: 179 (4.9%), 179 uniq (100%)
+    8. net_47: 161 (4.4%), 161 uniq (100%)
+    9. net_153: 158 (4.4%), 158 uniq (100%)
+    10. net_18: 147 (4.1%), 147 uniq (100%)
+    ... and 30 more nets (1572 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.244 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_175 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Retry with --rip-existing-nets 'net_72' 'net_75' 'net_64' 'net_155' 'net_107' 'net_234' 'net_164' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[6/16 (4 failed)] Routing net_176 (id=247)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 400000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 800000 (base 200000)
+No route found after 1210000 iterations (both directions)
+  FAILED: Could not find route (1.27s)
+  Forward direction failed fastest (405000 iterations, 10000 blocked cells)
+  Frontier blocked by 59 nets (6087 cells, 6087 unique; near: 84 src, 0 tgt)
+  Coverage: 6087/10000 frontier cells attributed to routed nets; 3913 static/unrippable
+  Top blockers:
+    1. net_228: 585 (9.6%), 585 uniq (100%)
+    2. net_88: 437 (7.2%), 437 uniq (100%)
+    3. net_109: 427 (7.0%), 427 uniq (100%)
+    4. net_117: 400 (6.6%), 400 uniq (100%)
+    5. net_96: 362 (5.9%), 362 uniq (100%)
+    6. net_113: 273 (4.5%), 273 uniq (100%)
+    7. net_267: 258 (4.2%), 258 uniq (100%)
+    8. net_144: 201 (3.3%), 201 uniq (100%)
+    9. net_22: 186 (3.1%), 186 uniq (100%)
+    10. net_101: 180 (3.0%), 180 uniq (100%)
+    ... and 49 more nets (2778 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.245 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_176 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Retry with --rip-existing-nets 'net_270' 'net_155' 'net_237' 'net_136' 'net_154' 'net_156' 'net_72' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. 2 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them on grid in x -- a rip at this grid does not move them.  [rationale as above]
+
+[7/16 (5 failed)] Routing net_177 (id=248)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+No route found after 200000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 610000 iterations (both directions)
+  FAILED: Could not find route (0.85s)
+  Forward direction failed fastest (205000 iterations, 5761 blocked cells)
+  Frontier blocked by 42 nets (3696 cells, 3696 unique; near: 38 src, 0 tgt)
+  Coverage: 3696/5761 frontier cells attributed to routed nets; 2065 static/unrippable
+  Top blockers:
+    1. net_228: 599 (16.2%), 599 uniq (100%)
+    2. net_109: 421 (11.4%), 421 uniq (100%)
+    3. net_96: 371 (10.0%), 371 uniq (100%)
+    4. net_88: 325 (8.8%), 325 uniq (100%)
+    5. net_267: 201 (5.4%), 201 uniq (100%)
+    6. net_117: 160 (4.3%), 160 uniq (100%)
+    7. net_101: 158 (4.3%), 158 uniq (100%)
+    8. net_113: 152 (4.1%), 152 uniq (100%)
+    9. net_22: 120 (3.2%), 120 uniq (100%)
+    10. net_146: 109 (2.9%), 109 uniq (100%), near: 21 src, 0 tgt
+    ... and 32 more nets (1080 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.246 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_177 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Retry with --rip-existing-nets 'net_157' 'net_156' 'net_155' 'net_237' 'net_136' 'net_142' 'net_72' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[8/16 (6 failed)] Routing net_178 (id=249)
+  A* Search Statistics:
+    Cells expanded:  184,448 (popped from open set)
+    Cells pushed:    841,910 (added to open set)
+    Cells revisited: 325,069 (path improvements)
+    Duplicate skips: 181,612 (already in closed)
+    Path length:     971 grid steps
+    Path cost:       1,863,385
+    Via count:       3
+    Initial h:       2,087,089
+    Final g:         1,863,385
+    Open set size:   475,850 (at termination)
+    Closed set size: 184,447 (unique visited)
+    Heuristic ratio: 1.120 (h/g, weighted A* (h_weight ~1.1))
+    Expansion ratio: 190.0x path length (very poor)
+    Revisit ratio:   1.762 (path improvements / expanded)
+    Skip ratio:      0.496 (duplicates / total pops)
+  SUCCESS: 44 segments, 3 vias, 776060 iterations, length=123.62mm (stubs=0.00mm) (1.27s)
+
+[9/16 (6 failed)] Routing net_179 (id=250)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 400000 iterations (forward), trying backward...
+No route found after 610000 iterations (both directions)
+  FAILED: Could not find route (0.95s)
+  Backward direction failed fastest (205000 iterations, 6017 blocked cells)
+  Frontier blocked by 38 nets (3520 cells, 3520 unique; near: 0 src, 188 tgt)
+  Coverage: 3520/6017 frontier cells attributed to routed nets; 2497 static/unrippable
+  Top blockers:
+    1. net_46: 552 (15.7%), 552 uniq (100%)
+    2. net_7: 403 (11.4%), 403 uniq (100%)
+    3. net_79: 336 (9.5%), 336 uniq (100%), near: 0 src, 94 tgt
+    4. net_167: 259 (7.4%), 259 uniq (100%)
+    5. net_18: 241 (6.8%), 241 uniq (100%)
+    6. net_90: 240 (6.8%), 240 uniq (100%)
+    7. net_6: 239 (6.8%), 239 uniq (100%)
+    8. net_138: 162 (4.6%), 162 uniq (100%)
+    9. net_89: 134 (3.8%), 134 uniq (100%)
+    10. net_101: 118 (3.4%), 118 uniq (100%)
+    ... and 28 more nets (836 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.248 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_179 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Hint: the blocking copper belongs to 6 pre-existing net(s) committed by an earlier run/step; 6 of them this run may not rip. Retry with --rip-existing-nets 'net_82' 'net_72' 'net_155' 'net_107' 'net_114' 'net_91' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[10/16 (7 failed)] Routing net_180 (id=251)
+  A* Search Statistics:
+    Cells expanded:  176,542 (popped from open set)
+    Cells pushed:    631,286 (added to open set)
+    Cells revisited: 239,804 (path improvements)
+    Duplicate skips: 143,059 (already in closed)
+    Path length:     874 grid steps
+    Path cost:       1,849,118
+    Via count:       5
+    Initial h:       2,130,890
+    Final g:         1,849,118
+    Open set size:   311,685 (at termination)
+    Closed set size: 176,541 (unique visited)
+    Heuristic ratio: 1.152 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 202.0x path length (very poor)
+    Revisit ratio:   1.358 (path improvements / expanded)
+    Skip ratio:      0.448 (duplicates / total pops)
+  SUCCESS: 32 segments, 5 vias, 329601 iterations, length=106.75mm (stubs=0.00mm) (1.00s)
+
+[11/16 (7 failed)] Routing net_181 (id=252)
+  A* Search Statistics:
+    Cells expanded:  91,644 (popped from open set)
+    Cells pushed:    376,128 (added to open set)
+    Cells revisited: 153,735 (path improvements)
+    Duplicate skips: 83,607 (already in closed)
+    Path length:     839 grid steps
+    Path cost:       1,801,790
+    Via count:       5
+    Initial h:       2,158,504
+    Final g:         1,801,790
+    Open set size:   200,877 (at termination)
+    Closed set size: 91,643 (unique visited)
+    Heuristic ratio: 1.198 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 109.2x path length (very poor)
+    Revisit ratio:   1.678 (path improvements / expanded)
+    Skip ratio:      0.477 (duplicates / total pops)
+  SUCCESS: 29 segments, 5 vias, 185251 iterations, length=102.76mm (stubs=0.00mm) (0.77s)
+
+[12/16 (7 failed)] Routing net_183 (id=254)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+No route found after 200000 iterations (forward), trying backward...
+No route found after 410000 iterations (both directions)
+  FAILED: Could not find route (0.84s)
+  Forward direction failed fastest (205000 iterations, 5838 blocked cells)
+  Frontier blocked by 33 nets (2860 cells, 2860 unique; near: 567 src, 0 tgt)
+  Coverage: 2860/5838 frontier cells attributed to routed nets; 2978 static/unrippable
+  Top blockers:
+    1. net_228: 638 (22.3%), 638 uniq (100%), near: 27 src, 0 tgt
+    2. net_96: 306 (10.7%), 306 uniq (100%)
+    3. net_109: 195 (6.8%), 195 uniq (100%)
+    4. net_151: 152 (5.3%), 152 uniq (100%), near: 149 src, 0 tgt
+    5. net_249: 150 (5.2%), 150 uniq (100%), near: 53 src, 0 tgt
+    6. net_260: 130 (4.5%), 130 uniq (100%), near: 101 src, 0 tgt
+    7. net_140: 123 (4.3%), 123 uniq (100%), near: 11 src, 0 tgt
+    8. net_272: 115 (4.0%), 115 uniq (100%), near: 85 src, 0 tgt
+    9. net_150: 107 (3.7%), 107 uniq (100%)
+    10. net_141: 95 (3.3%), 95 uniq (100%)
+    ... and 23 more nets (849 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.252 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_183 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Retry with --rip-existing-nets 'net_162' 'net_152' 'net_155' 'net_237' 'net_163' 'net_142' 'net_87' 'net_91' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[13/16 (8 failed)] Routing net_184 (id=255)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+No route found after 200000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 610000 iterations (both directions)
+  FAILED: Could not find route (0.93s)
+  Forward direction failed fastest (205000 iterations, 5456 blocked cells)
+  Frontier blocked by 30 nets (2716 cells, 2716 unique; near: 313 src, 0 tgt)
+  Coverage: 2716/5456 frontier cells attributed to routed nets; 2740 static/unrippable
+  Top blockers:
+    1. net_228: 613 (22.6%), 613 uniq (100%)
+    2. net_96: 371 (13.7%), 371 uniq (100%)
+    3. net_109: 195 (7.2%), 195 uniq (100%)
+    4. net_151: 132 (4.9%), 132 uniq (100%), near: 78 src, 0 tgt
+    5. net_272: 116 (4.3%), 116 uniq (100%), near: 53 src, 0 tgt
+    6. net_260: 114 (4.2%), 114 uniq (100%), near: 76 src, 0 tgt
+    7. net_249: 113 (4.2%), 113 uniq (100%)
+    8. net_101: 99 (3.6%), 99 uniq (100%)
+    9. net_269: 92 (3.4%), 92 uniq (100%), near: 63 src, 0 tgt
+    10. net_140: 89 (3.3%), 89 uniq (100%)
+    ... and 20 more nets (782 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.253 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_184 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Retry with --rip-existing-nets 'net_237' 'net_155' 'net_154' 'net_162' 'net_152' 'net_142' 'net_87' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[14/16 (9 failed)] Routing net_182 (id=253)
+  A* Search Statistics:
+    Cells expanded:  324,457 (popped from open set)
+    Cells pushed:    1,156,047 (added to open set)
+    Cells revisited: 417,092 (path improvements)
+    Duplicate skips: 272,155 (already in closed)
+    Path length:     991 grid steps
+    Path cost:       2,226,212
+    Via count:       7
+    Initial h:       1,902,113
+    Final g:         2,226,212
+    Open set size:   559,435 (at termination)
+    Closed set size: 324,456 (unique visited)
+    Heuristic ratio: 0.854 (h/g, admissible (underestimate))
+    Expansion ratio: 327.4x path length (very poor)
+    Revisit ratio:   1.286 (path improvements / expanded)
+    Skip ratio:      0.456 (duplicates / total pops)
+  SUCCESS: 71 segments, 7 vias, 606612 iterations, length=121.95mm (stubs=0.00mm) (1.52s)
+
+[15/16 (9 failed)] Routing net_185 (id=256)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 600000 (base 200000)
+No route found after 600000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 1010000 iterations (both directions)
+  FAILED: Could not find route (1.32s)
+  Backward direction failed fastest (405000 iterations, 8355 blocked cells)
+  Frontier blocked by 46 nets (4935 cells, 4935 unique; near: 0 src, 8 tgt)
+  Coverage: 4935/8355 frontier cells attributed to routed nets; 3420 static/unrippable
+  Top blockers:
+    1. net_159: 433 (8.8%), 433 uniq (100%)
+    2. net_146: 387 (7.8%), 387 uniq (100%)
+    3. net_167: 345 (7.0%), 345 uniq (100%)
+    4. net_147: 287 (5.8%), 287 uniq (100%)
+    5. net_90: 279 (5.7%), 279 uniq (100%)
+    6. net_138: 238 (4.8%), 238 uniq (100%)
+    7. net_46: 226 (4.6%), 226 uniq (100%)
+    8. net_65: 219 (4.4%), 219 uniq (100%)
+    9. net_148: 210 (4.3%), 210 uniq (100%)
+    10. net_47: 201 (4.1%), 201 uniq (100%)
+    ... and 36 more nets (2110 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.254 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_185 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Retry with --rip-existing-nets 'net_87' 'net_91' 'net_155' 'net_107' 'net_234' 'net_114' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[16/16 (10 failed)] Routing net_170 (id=241)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+No route found after 200000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 400000 (base 200000)
+No route found after 610000 iterations (both directions)
+  FAILED: Could not find route (0.94s)
+  Forward direction failed fastest (205000 iterations, 3270 blocked cells)
+  Frontier blocked by 40 nets (1848 cells, 1848 unique; near: 62 src, 0 tgt)
+  Coverage: 1848/3270 frontier cells attributed to routed nets; 1422 static/unrippable
+  Top blockers:
+    1. net_109: 256 (13.9%), 256 uniq (100%)
+    2. net_108: 228 (12.3%), 228 uniq (100%)
+    3. net_46: 134 (7.3%), 134 uniq (100%)
+    4. net_113: 116 (6.3%), 116 uniq (100%)
+    5. net_94: 110 (6.0%), 110 uniq (100%)
+    6. net_86: 108 (5.8%), 108 uniq (100%)
+    7. net_147: 103 (5.6%), 103 uniq (100%)
+    8. net_148: 102 (5.5%), 102 uniq (100%), near: 22 src, 0 tgt
+    9. net_169: 95 (5.1%), 95 uniq (100%), near: 10 src, 0 tgt
+    10. net_117: 87 (4.7%), 87 uniq (100%)
+    ... and 30 more nets (509 cells)
+  ROUTE FAILED - no rippable blockers found
+  Hint: pad U1.239 is a fanout-dropped ball (no escape stub) -- it sits inside U1's pad field with no copper of net_170 attached, so no rip authority or retry can reach it.  [rationale as above]
+  Retry with --rip-existing-nets 'net_237' 'net_136' 'net_114' 'net_270' 'net_75' 'net_119' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+Sync pcb_data: 3942 -> 3686 (kept stubs) -> 3942 (after adding 256)
+
+Own-requirement retry (#1618): 11 net(s) left open, retried with foreign copper priced at their own clearance requirement
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 59969 iterations, path length: 834
+  A* Search Statistics:
+    Cells expanded:  25,840 (popped from open set)
+    Cells pushed:    192,042 (added to open set)
+    Cells revisited: 26,558 (path improvements)
+    Duplicate skips: 24,129 (already in closed)
+    Path length:     834 grid steps
+    Path cost:       1,540,710
+    Via count:       4
+    Initial h:       2,222,549
+    Final g:         1,540,710
+    Open set size:   142,073 (at termination)
+    Closed set size: 25,839 (unique visited)
+    Heuristic ratio: 1.443 (h/g, weighted A* (h_weight ~1.4))
+    Expansion ratio: 31.0x path length (very poor)
+    Revisit ratio:   1.028 (path improvements / expanded)
+    Skip ratio:      0.483 (duplicates / total pops)
+    gap 1/8 (136.459, 124.802) -> (95.550, 45.100), 89.59 mm: joined (2 -> 1 parts); 1 search(es), 59969 iterations, 0.1s
+    own-requirement retry: net_170 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+No route found after 200000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 258444 (base 200000)
+Route found in 468444 iterations, path length: 837
+  A* Search Statistics:
+    Cells expanded:  116,287 (popped from open set)
+    Cells pushed:    577,086 (added to open set)
+    Cells revisited: 230,727 (path improvements)
+    Duplicate skips: 142,157 (already in closed)
+    Path length:     837 grid steps
+    Path cost:       1,496,040
+    Via count:       6
+    Initial h:       1,938,545
+    Final g:         1,496,040
+    Open set size:   318,642 (at termination)
+    Closed set size: 116,286 (unique visited)
+    Heuristic ratio: 1.296 (h/g, weighted A* (h_weight ~1.3))
+    Expansion ratio: 138.9x path length (very poor)
+    Revisit ratio:   1.984 (path improvements / expanded)
+    Skip ratio:      0.550 (duplicates / total pops)
+    gap 1/8 (106.284, 125.716) -> (97.350, 45.100), 81.11 mm: joined (2 -> 1 parts); 1 search(es), 468444 iterations, 0.2s
+    own-requirement retry: net_172 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 300704 (base 200000)
+Route found in 310704 iterations, path length: 842
+  A* Search Statistics:
+    Cells expanded:  143,791 (popped from open set)
+    Cells pushed:    626,131 (added to open set)
+    Cells revisited: 202,942 (path improvements)
+    Duplicate skips: 156,913 (already in closed)
+    Path length:     842 grid steps
+    Path cost:       1,716,560
+    Via count:       6
+    Initial h:       1,965,207
+    Final g:         1,716,560
+    Open set size:   325,427 (at termination)
+    Closed set size: 143,790 (unique visited)
+    Heuristic ratio: 1.145 (h/g, weighted A* (h_weight ~1.1))
+    Expansion ratio: 170.8x path length (very poor)
+    Revisit ratio:   1.411 (path improvements / expanded)
+    Skip ratio:      0.522 (duplicates / total pops)
+    gap 1/8 (109.942, 125.716) -> (98.250, 45.100), 81.46 mm: joined (2 -> 1 parts); 1 search(es), 310704 iterations, 0.2s
+    own-requirement retry: net_173 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 293620 (base 200000)
+Route found in 303620 iterations, path length: 836
+  A* Search Statistics:
+    Cells expanded:  138,387 (popped from open set)
+    Cells pushed:    616,928 (added to open set)
+    Cells revisited: 214,607 (path improvements)
+    Duplicate skips: 155,233 (already in closed)
+    Path length:     836 grid steps
+    Path cost:       1,723,570
+    Via count:       8
+    Initial h:       1,982,347
+    Final g:         1,723,570
+    Open set size:   323,308 (at termination)
+    Closed set size: 138,386 (unique visited)
+    Heuristic ratio: 1.150 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 165.5x path length (very poor)
+    Revisit ratio:   1.551 (path improvements / expanded)
+    Skip ratio:      0.529 (duplicates / total pops)
+    gap 1/8 (112.685, 125.716) -> (99.150, 45.100), 81.74 mm: joined (2 -> 1 parts); 1 search(es), 303620 iterations, 0.2s
+    own-requirement retry: net_174 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 248230 (base 200000)
+Route found in 258230 iterations, path length: 821
+  A* Search Statistics:
+    Cells expanded:  121,244 (popped from open set)
+    Cells pushed:    547,445 (added to open set)
+    Cells revisited: 179,355 (path improvements)
+    Duplicate skips: 126,986 (already in closed)
+    Path length:     821 grid steps
+    Path cost:       1,866,078
+    Via count:       8
+    Initial h:       2,009,008
+    Final g:         1,866,078
+    Open set size:   299,215 (at termination)
+    Closed set size: 121,243 (unique visited)
+    Heuristic ratio: 1.077 (h/g, weighted A* (h_weight ~1.1))
+    Expansion ratio: 147.7x path length (very poor)
+    Revisit ratio:   1.479 (path improvements / expanded)
+    Skip ratio:      0.512 (duplicates / total pops)
+    gap 1/8 (116.342, 125.716) -> (100.050, 45.100), 82.25 mm: joined (2 -> 1 parts); 1 search(es), 258230 iterations, 0.2s
+    own-requirement retry: net_175 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 278985 (base 200000)
+Route found in 288985 iterations, path length: 876
+  A* Search Statistics:
+    Cells expanded:  133,573 (popped from open set)
+    Cells pushed:    599,227 (added to open set)
+    Cells revisited: 197,741 (path improvements)
+    Duplicate skips: 145,412 (already in closed)
+    Path length:     876 grid steps
+    Path cost:       1,792,142
+    Via count:       7
+    Initial h:       2,034,718
+    Final g:         1,792,142
+    Open set size:   320,242 (at termination)
+    Closed set size: 133,572 (unique visited)
+    Heuristic ratio: 1.135 (h/g, weighted A* (h_weight ~1.1))
+    Expansion ratio: 152.5x path length (very poor)
+    Revisit ratio:   1.480 (path improvements / expanded)
+    Skip ratio:      0.521 (duplicates / total pops)
+    gap 1/8 (120.000, 125.716) -> (100.950, 45.100), 82.84 mm: joined (2 -> 1 parts); 1 search(es), 288985 iterations, 0.2s
+    own-requirement retry: net_176 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 252289 (base 200000)
+Route found in 262289 iterations, path length: 863
+  A* Search Statistics:
+    Cells expanded:  121,184 (popped from open set)
+    Cells pushed:    541,680 (added to open set)
+    Cells revisited: 165,749 (path improvements)
+    Duplicate skips: 131,105 (already in closed)
+    Path length:     863 grid steps
+    Path cost:       1,779,110
+    Via count:       7
+    Initial h:       2,062,331
+    Final g:         1,779,110
+    Open set size:   289,391 (at termination)
+    Closed set size: 121,183 (unique visited)
+    Heuristic ratio: 1.159 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 140.4x path length (very poor)
+    Revisit ratio:   1.368 (path improvements / expanded)
+    Skip ratio:      0.520 (duplicates / total pops)
+    gap 1/8 (123.658, 125.716) -> (101.850, 45.100), 83.51 mm: joined (2 -> 1 parts); 1 search(es), 262289 iterations, 0.2s
+    own-requirement retry: net_177 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 94298 iterations, path length: 838
+  A* Search Statistics:
+    Cells expanded:  45,987 (popped from open set)
+    Cells pushed:    299,108 (added to open set)
+    Cells revisited: 42,113 (path improvements)
+    Duplicate skips: 38,311 (already in closed)
+    Path length:     838 grid steps
+    Path cost:       1,485,892
+    Via count:       4
+    Initial h:       2,106,133
+    Final g:         1,485,892
+    Open set size:   214,810 (at termination)
+    Closed set size: 45,986 (unique visited)
+    Heuristic ratio: 1.417 (h/g, weighted A* (h_weight ~1.4))
+    Expansion ratio: 54.9x path length (very poor)
+    Revisit ratio:   0.916 (path improvements / expanded)
+    Skip ratio:      0.454 (duplicates / total pops)
+    gap 1/8 (130.058, 125.716) -> (103.650, 45.100), 84.83 mm: joined (2 -> 1 parts); 1 search(es), 94298 iterations, 0.1s
+    own-requirement retry: net_179 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 172615 iterations, path length: 887
+  A* Search Statistics:
+    Cells expanded:  76,920 (popped from open set)
+    Cells pushed:    360,794 (added to open set)
+    Cells revisited: 103,045 (path improvements)
+    Duplicate skips: 85,695 (already in closed)
+    Path length:     887 grid steps
+    Path cost:       1,332,122
+    Via count:       3
+    Initial h:       1,874,500
+    Final g:         1,332,122
+    Open set size:   198,179 (at termination)
+    Closed set size: 76,919 (unique visited)
+    Heuristic ratio: 1.407 (h/g, weighted A* (h_weight ~1.4))
+    Expansion ratio: 86.7x path length (very poor)
+    Revisit ratio:   1.340 (path improvements / expanded)
+    Skip ratio:      0.527 (duplicates / total pops)
+    gap 1/8 (107.198, 126.630) -> (107.250, 45.100), 81.53 mm: joined (2 -> 1 parts); 1 search(es), 172615 iterations, 0.1s
+    own-requirement retry: net_183 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 166929 iterations, path length: 826
+  A* Search Statistics:
+    Cells expanded:  73,470 (popped from open set)
+    Cells pushed:    327,290 (added to open set)
+    Cells revisited: 102,992 (path improvements)
+    Duplicate skips: 83,459 (already in closed)
+    Path length:     826 grid steps
+    Path cost:       1,416,294
+    Via count:       6
+    Initial h:       1,890,687
+    Final g:         1,416,294
+    Open set size:   170,361 (at termination)
+    Closed set size: 73,469 (unique visited)
+    Heuristic ratio: 1.335 (h/g, weighted A* (h_weight ~1.3))
+    Expansion ratio: 88.9x path length (very poor)
+    Revisit ratio:   1.402 (path improvements / expanded)
+    Skip ratio:      0.532 (duplicates / total pops)
+    gap 1/8 (109.942, 126.630) -> (108.150, 45.100), 81.55 mm: joined (2 -> 1 parts); 1 search(es), 166929 iterations, 0.1s
+    own-requirement retry: net_184 recovered (2 -> 1 parts)
+  obstacles: built in 1.1s (board edge 0.6s)
+Probe: forward=5000, backward=5000 iters, trying forward with full iterations...
+Route found in 168948 iterations, path length: 850
+  A* Search Statistics:
+    Cells expanded:  77,507 (popped from open set)
+    Cells pushed:    337,631 (added to open set)
+    Cells revisited: 105,537 (path improvements)
+    Duplicate skips: 81,441 (already in closed)
+    Path length:     850 grid steps
+    Path cost:       1,542,574
+    Via count:       7
+    Initial h:       1,918,301
+    Final g:         1,542,574
+    Open set size:   178,683 (at termination)
+    Closed set size: 77,506 (unique visited)
+    Heuristic ratio: 1.244 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 91.2x path length (very poor)
+    Revisit ratio:   1.362 (path improvements / expanded)
+    Skip ratio:      0.512 (duplicates / total pops)
+    gap 1/8 (113.599, 126.630) -> (109.050, 45.100), 81.66 mm: joined (2 -> 1 parts); 1 search(es), 168948 iterations, 0.1s
+    own-requirement retry: net_185 recovered (2 -> 1 parts)
+Own-requirement retry: 11 recovered, 0 unrecovered (13.6s)
+Cycle prune: removed 1 redundant loop segment(s) across 1 net(s)
+Octolinear smoothing: collapsed 105 staircase span(s) on 16 net(s), -63.46 mm of copper (#536)
+Merged 5 collinear joint(s) on 5 net(s): -5 redundant segment(s) (#811)
+
+============================================================
+Routing complete
+============================================================
+  Single-ended:  16/16 routed
+  Total vias:    92
+  Search time:   17.37s (net search only, not the whole run)
+  Iterations:    10,974,258
+  Fragility refresh (#466): 6 windows, 3.61s total
+  History congestion (#590): 11 contest + 0 rip + 11 blocked-frontier event(s) over 35603 cell(s), peak 0.50mm-equiv (inc 0.1mm, cap 0.5, escalate 0.0, rip weight 1.0, frontier weight 0.25), 0.02s of field upkeep
+  .kicad_dru rule 'manufacturer copper to board edge' (edge_clearance min 0.2 mm): this step's 389 track(s), 92 via(s) it binds keep it (closest 43.25 mm)
+JSON_SUMMARY: {"routed_single": ["net_171", "net_172", "net_173", "net_174", "net_175", "net_176", "net_177", "net_178", "net_179", "net_180", "net_181", "net_183", "net_184", "net_182", "net_185", "net_170"], "failed_single": [], "open_single": [], "failed_multipoint": [], "multipoint_nets": 0, "multipoint_pads_connected": 0, "multipoint_pads_total": 0, "multipoint_edges_routed": 0, "multipoint_edges_failed": 0, "ripup_success_pairs": [], "rerouted_pairs": [], "single_ended_target_swaps": [], "layer_swaps": 0, "successful": 16, "failed": 0, "total_time": 17.37, "total_iterations": 10974258, "total_vias": 92, "cleanup_disconnected": [], "min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 0, "nets": [], "narrowed": [], "min_delivered": {}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced", "unsupported_rules": [], "edge_rules": [{"rule": "manufacturer copper to board edge", "min": 0.2, "tracks": 389, "vias": 92, "closer": 0, "closest": 43.25}], "scoped_clearance": {"rules": ["voltage +12V clearance outer", "voltage +12V to +3V3 clearance outer", "voltage +12V to GND clearance outer", "voltage +12V clearance inner", "voltage +12V to +3V3 clearance inner", "voltage +12V to GND clearance inner"], "held_up": []}}, "plane_fragility": {"source": "kicad_refill", "islands": 29, "refill_status": "ok", "why": "the KiCad refill succeeded (memo hit)", "machine_dependent": false}, "pour_guard": {"source": "kicad_refill", "why": "", "pours": [{"net": "GND", "layer": "B.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "F.Cu", "blocked_islands": 2, "blocked_mm2": 60.8, "crossable_islands": 7, "minor_islands": 6}, {"net": "GND", "layer": "In1.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 4, "minor_islands": 0}, {"net": "GND", "layer": "In10.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In2.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In3.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In4.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In5.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In6.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In7.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In8.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}, {"net": "GND", "layer": "In9.Cu", "blocked_islands": 0, "blocked_mm2": 0, "crossable_islands": 1, "minor_islands": 0}]}, "own_requirement_retry": {"net_170": "recovered", "net_172": "recovered", "net_173": "recovered", "net_174": "recovered", "net_175": "recovered", "net_176": "recovered", "net_177": "recovered", "net_179": "recovered", "net_183": "recovered", "net_184": "recovered", "net_185": "recovered"}, "oracle_check": "disabled", "pad_pairs_connected": 16, "pad_pairs_total": 16, "rule_area_keepouts": [], "scope": "run", "env_knobs": {}}
+
+Writing output to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass36-nets170-185.kicad_pcb...
+Successfully wrote qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass36-nets170-185.kicad_pcb
+  Plane finalize: zone net(s) GND are OUTSIDE this route's --nets scope -- excluded from the finalize BY PLAN. Since #562 a pour alone connects nothing: unless a later route step covers these nets, their pads ship disconnected.
+  Strict collapse (#1063, end of run): removed 49 redundant segment(s) on 16 net(s)
+
+  FAB NOTE (route): 195 via(s) in a pad or paste opening [J1.10 F.Paste (pad), J1.105 F.Paste (pad), J1.108 F.Paste (pad), J1.11 F.Paste (pad), J1.12 F.Paste (pad), J1.13 F.Paste (pad), J1.14 F.Paste (pad), J1.16 F.Paste (pad), +187 more] -- 11 stamped (capping yes) (filling yes), 184 already filled+capped. via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel.
+VIA_IN_PAD_JSON: {"count": 195, "sites": ["J1.10 F.Paste (pad)", "J1.105 F.Paste (pad)", "J1.108 F.Paste (pad)", "J1.11 F.Paste (pad)", "J1.12 F.Paste (pad)", "J1.13 F.Paste (pad)", "J1.14 F.Paste (pad)", "J1.16 F.Paste (pad)", "J1.19 F.Paste (pad)", "J1.2 F.Paste (pad)", "J1.20 F.Paste (pad)", "J1.23 F.Paste (pad)", "J1.25 F.Paste (pad)", "J1.27 F.Paste (pad)", "J1.28 F.Paste (pad)", "J1.29 F.Paste (pad)", "J1.31 F.Paste (pad)", "J1.32 F.Paste (pad)", "J1.34 F.Paste (pad)", "J1.35 F.Paste (pad)", "J1.36 F.Paste (pad)", "J1.4 F.Paste (pad)", "J1.40 F.Paste (pad)", "J1.42 F.Paste (pad)", "J1.43 F.Paste (pad)", "J1.44 F.Paste (pad)", "J1.45 F.Paste (pad)", "J1.46 F.Paste (pad)", "J1.47 F.Paste (pad)", "J1.49 F.Paste (pad)", "J1.50 F.Paste (pad)", "J1.51 F.Paste (pad)", "J1.52 F.Paste (pad)", "J1.53 F.Paste (pad)", "J1.55 F.Paste (pad)", "J1.58 F.Paste (pad)", "J1.69 F.Paste (pad)", "J1.73 F.Paste (pad)", "J1.74 F.Paste (pad)", "J1.77 F.Paste (pad)", "J1.79 F.Paste (pad)", "J1.9 F.Paste (pad)", "J1.94 F.Paste (pad)", "J1.95 F.Paste (pad)", "J1.97 F.Paste (pad)", "J2.10 F.Paste (pad)", "J2.11 F.Paste (pad)", "J2.17 F.Paste (pad)", "J2.20 F.Paste (pad)", "J2.28 F.Paste (pad)", "J2.29 F.Paste (pad)", "J2.33 F.Paste (pad)", "J2.34 F.Paste (pad)", "J2.36 F.Paste (pad)", "J2.37 F.Paste (pad)", "J2.39 F.Paste (pad)", "J2.40 F.Paste (pad)", "J2.44 F.Paste (pad)", "J2.48 F.Paste (pad)", "J2.49 F.Paste (pad)", "J2.55 F.Paste (pad)", "J2.56 F.Paste (pad)", "J2.61 F.Paste (pad)", "J2.65 F.Paste (pad)", "J2.66 F.Paste (pad)", "J2.68 F.Paste (pad)", "J2.69 F.Paste (pad)", "J2.74 F.Paste (pad)", "J2.75 F.Paste (pad)", "J3.10 F.Paste (pad)", "J3.15 F.Paste (pad)", "J3.2 F.Paste (pad)", "J3.23 F.Paste (pad)", "J3.25 F.Paste (pad)", "J3.26 F.Paste (pad)", "J3.27 F.Paste (pad)", "J3.32 F.Paste (pad)", "J3.34 F.Paste (pad)", "J3.36 F.Paste (pad)", "J3.40 F.Paste (pad)", "J3.41 F.Paste (pad)", "J3.42 F.Paste (pad)", "J3.43 F.Paste (pad)", "J3.44 F.Paste (pad)", "J3.45 F.Paste (pad)", "J3.46 F.Paste (pad)", "J3.48 F.Paste (pad)", "J3.49 F.Paste (pad)", "J3.50 F.Paste (pad)", "J3.55 F.Paste (pad)", "J3.56 F.Paste (pad)", "J3.57 F.Paste (pad)", "J3.62 F.Paste (pad)", "J3.63 F.Paste (pad)", "J3.8 F.Paste (pad)", "J3.9 F.Paste (pad)", "L6.1 F.Paste (pad)", "U1.101 F.Paste (pad)", "U1.102 F.Paste (pad)", "U1.107 F.Paste (pad)", "U1.111 F.Paste (pad)", "U1.112 F.Paste (pad)", "U1.115 F.Paste (pad)", "U1.116 F.Paste (pad)", "U1.117 F.Paste (pad)", "U1.120 F.Paste (pad)", "U1.126 F.Paste (pad)", "U1.127 F.Paste (pad)", "U1.128 F.Paste (pad)", "U1.130 F.Paste (pad)", "U1.131 F.Paste (pad)", "U1.132 F.Paste (pad)", "U1.135 F.Paste (pad)", "U1.136 F.Paste (pad)", "U1.137 F.Paste (pad)", "U1.139 F.Paste (pad)", "U1.14 F.Paste (pad)", "U1.140 F.Paste (pad)", "U1.141 F.Paste (pad)", "U1.142 F.Paste (pad)", "U1.145 F.Paste (pad)", "U1.146 F.Paste (pad)", "U1.149 F.Paste (pad)", "U1.15 F.Paste (pad)", "U1.150 F.Paste (pad)", "U1.153 F.Paste (pad)", "U1.164 F.Paste (pad)", "U1.167 F.Paste (pad)", "U1.168 F.Paste (pad)", "U1.169 F.Paste (pad)", "U1.173 F.Paste (pad)", "U1.18 F.Paste (pad)", "U1.180 F.Paste (pad)", "U1.181 F.Paste (pad)", "U1.183 F.Paste (pad)", "U1.184 F.Paste (pad)", "U1.189 F.Paste (pad)", "U1.19 F.Paste (pad)", "U1.190 F.Paste (pad)", "U1.198 F.Paste (pad)", "U1.20 F.Paste (pad)", "U1.200 F.Paste (pad)", "U1.203 F.Paste (pad)", "U1.204 F.Paste (pad)", "U1.208 F.Paste (pad)", "U1.218 F.Paste (pad)", "U1.220 F.Paste (pad)", "U1.23 F.Paste (pad)", "U1.230 F.Paste (pad)", "U1.24 F.Paste (pad)", "U1.241 F.Paste (pad)", "U1.247 F.Paste (pad)", "U1.249 F.Paste (pad)", "U1.25 F.Paste (pad)", "U1.250 F.Paste (pad)", "U1.252 F.Paste (pad)", "U1.27 F.Paste (pad)", "U1.28 F.Paste (pad)", "U1.30 F.Paste (pad)", "U1.32 F.Paste (pad)", "U1.33 F.Paste (pad)", "U1.36 F.Paste (pad)", "U1.38 F.Paste (pad)", "U1.39 F.Paste (pad)", "U1.4 F.Paste (pad)", "U1.40 F.Paste (pad)", "U1.41 F.Paste (pad)", "U1.43 F.Paste (pad)", "U1.44 F.Paste (pad)", "U1.5 F.Paste (pad)", "U1.50 F.Paste (pad)", "U1.51 F.Paste (pad)", "U1.54 F.Paste (pad)", "U1.55 F.Paste (pad)", "U1.56 F.Paste (pad)", "U1.58 F.Paste (pad)", "U1.59 F.Paste (pad)", "U1.6 F.Paste (pad)", "U1.60 F.Paste (pad)", "U1.61 F.Paste (pad)", "U1.63 F.Paste (pad)", "U1.64 F.Paste (pad)", "U1.65 F.Paste (pad)", "U1.71 F.Paste (pad)", "U1.74 F.Paste (pad)", "U1.85 F.Paste (pad)", "U1.86 F.Paste (pad)", "U1.87 F.Paste (pad)", "U1.93 F.Paste (pad)", "U1.97 F.Paste (pad)", "U10.7 F.Paste (pad)", "U10.8 F.Paste (pad)", "U10.9 F.Paste (pad)", "U2.C33 F.Paste (pad)", "U2.J35 F.Paste (pad)"], "stamped": 11, "restored": 0, "protected": 184, "unstampable": 0, "site_created": 0, "unprotected": [], "note": "via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel"}
+JSON_SHIPPED_RULES: {"min_clearance_used": 0.1, "design_rules": {"escalation_policy": "fab", "fab_tier": "advanced", "board_floors": {"clearance": 0.09, "track_width": 0.09, "via_diameter": 0.2, "via_drill": 0.1, "hole_to_hole": 0.2, "annular": 0.05, "board_edge": 0.2}, "count": 0, "nets": [], "narrowed": [], "min_delivered": {}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced"}, "step_rules": {"edge_rules": [{"rule": "manufacturer copper to board edge", "min": 0.2, "tracks": 340, "vias": 92, "closer": 0, "closest": 43.25}]}}
+JSON_REGRADE: {"board": "file", "graded_nets": 16, "seconds": 11.79, "routed_single": ["net_171", "net_172", "net_173", "net_174", "net_175", "net_176", "net_177", "net_178", "net_179", "net_180", "net_181", "net_183", "net_184", "net_182", "net_185", "net_170"], "failed_single": [], "open_single": [], "failed_multipoint": [], "multipoint_pads_total": 0, "multipoint_pads_connected": 0, "successful": 16, "failed": 0, "unowned_broken": [], "recovered": [], "pad_pairs": {}, "broken_by_run": [], "pour_fill": {"graded_on": "kicad_refill", "islands": {"GND on B.Cu": 1, "GND on F.Cu": 15, "GND on In1.Cu": 4, "GND on In10.Cu": 1, "GND on In2.Cu": 1, "GND on In3.Cu": 1, "GND on In4.Cu": 1, "GND on In5.Cu": 1, "GND on In6.Cu": 1, "GND on In7.Cu": 1, "GND on In8.Cu": 1, "GND on In9.Cu": 1}, "poured_nothing": []}}
+
+============================================================
+Run complete -- whole run, re-graded on the written board (16 net(s), 11.8s)
+============================================================
+  Single-ended:  16/16 routed
+  Keep-out rule areas: no forbidden copper inside an area on the shipped board
+JSON_SHIPPED_AUDIT: {"rule_area_keepouts": []}
+  route summary written to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass36-nets170-185.json
+JSON_IMPROVEMENT_GATE: {"lost": [], "gained": ["net_170", "net_171", "net_172", "net_173", "net_174", "net_175", "net_176", "net_177", "net_178", "net_179", "net_180", "net_181", "net_182", "net_183", "net_184", "net_185"], "lost_zone": [], "gained_zone": [], "worsened": [], "fragmented": [], "disconnected_pads_before": 332, "disconnected_pads_after": 316, "joins_needed_before": 331, "joins_needed_after": 315, "joins_compared": 430, "nets_compared": 430, "verdict": "accept"}
+JSON_SUMMARY_MIN: {"escalations": 0, "failed": 0, "failed_single": [], "finalize_excluded_nets": ["GND"], "main_loop_time_s": 17.37, "min_clearance_used": 0.1, "multipoint_deficit": 0, "open_single": [], "pad_pairs_open": {"count": 0, "nets": []}, "regraded_nets": 16, "routed": 16, "scope": "merged", "terminal_restores_broken": [], "vias": 92}
+  Copper-to-hole floor this step's copper holds: 0.182843 mm -- it held 0.25 mm and its own copper sits 0.182843 mm from a foreign hole (#1369)
+  DRC settings already consistent (qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass36-nets170-185.kicad_pro)
+  FAB FLOOR RELAXED -- the output project declares a smaller minimum than the board originally did:
+    via diameter: 0.2 mm, unchanged by this step but still below the board's ORIGINAL 0.46mm; 1069 of 1078 object(s) on this board are below the ORIGINAL 0.46mm
+    via annular ring: 0.05 mm, unchanged by this step but still below the board's ORIGINAL 0.1mm; 1069 of 1078 object(s) on this board are below the ORIGINAL 0.1mm
+    hole diameter: 0.1 mm, unchanged by this step but still below the board's ORIGINAL 0.2mm
+    copper-to-hole clearance: 0.09 mm, unchanged by this step but still below the board's ORIGINAL 0.25mm; the router holds it at NPTH walls only -- plated holes and vias sit at copper clearance, which re-routing does not change
+    Every checker (check_drc, board_score, KiCad's own DRC) grades against the NEW value, so this copper will read clean. Confirm your fab supports it; if the original number was a real process limit, re-route at that floor rather than shipping this project.
+  Copper-to-hole floor stays 0.09 mm, below the 0.182843 mm this step's copper holds: a routing step never raises a floor, so the lower value an earlier step wrote stands
+  Route-step trade recorded for the next step's gate: lost 0, gained 16 (accept)
+  --write-fill: wrote 29 filled_polygon block(s); the deliverable no longer reads phantom plane opens until refilled
+  --strict-sizes: Design rules [--escalation fab, --fab-tier advanced]: 1 via(s) below the copper-to-hole ring (hole clearance 0.25 mm, held only to 0.1828 mm at the clearance). Details: JSON_SUMMARY design_rules.
+Wall time: 145.8s (whole run)
+EXIT=3

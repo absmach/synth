@@ -1,0 +1,6 @@
+via_diameter = 0.2000
+via_drill = 0.1000
+track_width = 0.1000
+clearance = 0.1000
+annular = 0.0500
+board_edge = 0.2000

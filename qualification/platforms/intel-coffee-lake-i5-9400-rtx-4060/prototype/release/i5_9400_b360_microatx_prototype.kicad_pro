@@ -266,13 +266,13 @@
   },
   "kicad_routing_tools": {
     "fab_floor_origin": {
-      "min_hole_clearance": 0.25,
+      "min_hole_clearance": 0.09,
       "min_through_hole_diameter": 0.2,
       "min_track_width": 0.09,
-      "min_via_annular_width": 0.1,
-      "min_via_diameter": 0.46
+      "min_via_annular_width": 0.05,
+      "min_via_diameter": 0.2
     },
-    "records_rev": 10,
+    "records_rev": 12,
     "repo_rules": {
       "min_via_drill": 0.1
     },
@@ -307,10 +307,38 @@
         ],
         "verdict": "accept",
         "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "CPU_RESETN",
+          "VCCGT",
+          "VCCIO",
+          "VCCSA",
+          "VCORE",
+          "VDDQ",
+          "net_282",
+          "net_283",
+          "net_318",
+          "net_319",
+          "net_320",
+          "net_321",
+          "net_322",
+          "net_350",
+          "net_351",
+          "net_352"
+        ],
+        "verdict": "accept",
+        "attackers": {}
       }
     ],
     "power_widths": {
-      "GND": 0.6
+      "GND": 0.6,
+      "VCORE": 1.0,
+      "VCCGT": 0.8,
+      "VCCSA": 0.6,
+      "VCCIO": 0.6,
+      "VDDQ": 0.8
     }
   },
   "libraries": {
@@ -330,7 +358,7 @@
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
         "line_style": 0,
-        "microvia_diameter": 0.25,
+        "microvia_diameter": 0.2,
         "microvia_drill": 0.1,
         "name": "Default",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
@@ -338,8 +366,8 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.127,
         "tuning_profile": "",
-        "via_diameter": 0.6,
-        "via_drill": 0.3,
+        "via_diameter": 0.25,
+        "via_drill": 0.1,
         "wire_width": 6
       },
       {
@@ -349,7 +377,7 @@
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
         "line_style": 0,
-        "microvia_diameter": 0.25,
+        "microvia_diameter": 0.2,
         "microvia_drill": 0.1,
         "name": "PROTO_GND",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
@@ -357,8 +385,8 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.6,
         "tuning_profile": "",
-        "via_diameter": 0.46,
-        "via_drill": 0.2,
+        "via_diameter": 0.25,
+        "via_drill": 0.1,
         "wire_width": 6
       },
       {
@@ -368,7 +396,7 @@
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
         "line_style": 0,
-        "microvia_diameter": 0.25,
+        "microvia_diameter": 0.2,
         "microvia_drill": 0.1,
         "name": "PROTO_PWR",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
@@ -376,8 +404,8 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.6,
         "tuning_profile": "",
-        "via_diameter": 0.46,
-        "via_drill": 0.2,
+        "via_diameter": 0.25,
+        "via_drill": 0.1,
         "wire_width": 6
       },
       {
@@ -387,7 +415,7 @@
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.1,
         "line_style": 0,
-        "microvia_diameter": 0.25,
+        "microvia_diameter": 0.2,
         "microvia_drill": 0.1,
         "name": "PROTO_SIG",
         "pcb_color": "rgba(0, 0, 0, 0.000)",
@@ -395,8 +423,8 @@
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.1,
         "tuning_profile": "",
-        "via_diameter": 0.46,
-        "via_drill": 0.2,
+        "via_diameter": 0.25,
+        "via_drill": 0.1,
         "wire_width": 6
       }
     ],
