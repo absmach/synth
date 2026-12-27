@@ -1,0 +1,46 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_300_349_checkpoint.kicad_pcb --nets "net_30*" "net_31*" "net_32*" "net_33*" "net_34*" --quiet
+ENV KNOBS: none
+Checking net_30*, net_31*, net_32*, net_33*, net_34* for connectivity... FAILED (10 issues)
+============================================================
+FOUND 10 ISSUES:
+
+  Unrouted nets (5):
+    net_31 (2 pads)
+    net_32 (2 pads)
+    net_33 (2 pads)
+    net_34 (2 pads)
+    net_320 (2 pads)
+
+  Connectivity issues (5):
+
+  net_31 (net 102):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (179.20, 124.35) on F.Cu [J1]
+
+  net_32 (net 103):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (179.20, 165.71) on F.Cu [J1]
+
+  net_33 (net 104):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (179.20, 109.12) on F.Cu [J1]
+
+  net_34 (net 105):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (179.20, 163.53) on F.Cu [J1]
+
+  net_320 (net 296):
+    Segments: 0, Vias: 0, Pads: 2
+    Disconnected components: 2
+    Disconnected pads:
+      (93.60, 110.20) on F.Cu [U3]
+============================================================
+EXIT=1

@@ -230,3 +230,10 @@ copper. The current checkpoint is
 `release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_250_299_retry_checkpoint.kicad_pcb`
 with 7,098 track segments and 1,937 vias. Twenty-five nets in this range
 remain open for later targeted routing.
+
+The `net_30*` through `net_34*` pass connected 11 additional nets and was
+accepted by KRT without losing existing connectivity. Its checkpoint
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_300_349_checkpoint.kicad_pcb`
+has 7,264 track segments and 2,005 vias; independent connectivity reports
+208 unrouted nets. Five opens in this numeric range remain, all with zero
+partial copper; no already-routed net is split.
