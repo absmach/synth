@@ -73,7 +73,9 @@ motherboard. The source itself still shows these omissions:
   warnings for that candidate. It is **not routed or promoted**: only one VDD
   contact and one VSS contact are currently mapped, and VPP, VTT, VDDSPD,
   multi-contact VDD/VSS, DM/DBI and SPD control still need their own net and
-  circuit work. The candidate and validation result are under
+  circuit work. The independent pin-map audit found 288 unique pad numbers,
+  112 logical mappings, and no mapping mismatches against the cited table.
+  The candidate and validation result are under
   `release/ddr4-pinmap-candidate/`.
 - +5VSB, PS_ON_N and PWR_OK each terminate at the ATX connector. There is no
   standby/Super-I/O power-control path, power-button circuit or reset

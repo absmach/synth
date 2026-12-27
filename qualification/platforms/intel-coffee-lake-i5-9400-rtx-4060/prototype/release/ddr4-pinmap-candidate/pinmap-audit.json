@@ -1,0 +1,10 @@
+{
+  "datasheet": "Micron MTA16ATF1G64AZ-2G1A1 Rev C 9/14 EN, Table 4",
+  "part_id": "ddr4_udimm_288_micron_x64_reference",
+  "declared_pad_count": 288,
+  "logical_pin_count": 112,
+  "unique_pad_numbers": 288,
+  "mapping_mismatches": [],
+  "status": "pass",
+  "known_incomplete": "Only one VDD and one VSS contact are assigned; VPP, VTT, VDDSPD and remaining VDD/VSS are not yet electrically mapped."
+}
