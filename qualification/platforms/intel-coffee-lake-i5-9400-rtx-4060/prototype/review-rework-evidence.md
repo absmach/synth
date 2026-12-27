@@ -285,3 +285,18 @@ microvias against a 0.30 mm board minimum), 499 clearances and several outline,
 edge-clearance, hole and footprint-library findings. Do not describe this as
 fabrication-ready. The latest copper is saved in-repository while the remaining
 DRC work is investigated; the original release PCB remains unchanged.
+
+## Best incremental clean-base route (current)
+
+The latest route work starts from a same-board copper preservation merge. The
+helper verified 186 unchanged nets and copied 2,929 track/via objects only
+where placement and pad geometry still match; report:
+`release/ddr4-pinmap-candidate/resume_batch_048_exact_baseline_copper.json`.
+Three incremental KRT passes added more clean copper. The latest board is
+`release/ddr4-pinmap-candidate/i5_9400_b360_microatx_best_incremental_checkpoint.kicad_pcb`.
+Independent KiCad DRC reports **305 unconnected items and 203 violations**
+(`resume_batch_055.drc.json`), so routing is still incomplete. This is a much
+cleaner candidate than the all-connected experiment: that experiment had 0
+unconnected items but 1,467 DRC violations, including 199 track crossings and
+199 shorts. The legacy 138-part PCB remains the only clean DRC board (0 DRC
+violations); the 175-part candidate still needs more routing and geometry work.
