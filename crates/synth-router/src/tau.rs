@@ -804,6 +804,15 @@ fn follow(
     ]);
     // Written as it comes in, so that a run can be looked at while it goes on.
     let mut log = fs::File::create(work.join("progress.jsonl")).map_err(io)?;
+    // Tau is told to finish while there is still time to write its board.
+    // Killed at the limit it leaves nothing, and an hour's copper is lost.
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    let (file, after) = (stop.clone(), wrap_up_after(timeout));
+    let timer = std::thread::spawn(move || {
+        if wait.recv_timeout(after) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            let _ = fs::write(file, "");
+        }
+    });
     let run = spawn(request, bin, &args, timeout, &mut |line| {
         if let Some(now) = line.strip_prefix("progress ") {
             let _ = writeln!(log, "{now}");
@@ -813,8 +822,18 @@ fn follow(
             // the search ends by its own limit as it always did.
             let _ = fs::write(&stop, "");
         }
-    })?;
-    Ok((run, follow))
+    });
+    drop(done);
+    let _ = timer.join();
+    Ok((run?, follow))
+}
+
+/// How long into its budget Tau is told to finish. What is left is for its
+/// last check by KiCad and for writing the board: a fifth of the budget, and
+/// no less than two minutes where the budget has them.
+fn wrap_up_after(budget: std::time::Duration) -> std::time::Duration {
+    let reserve = (budget / 5).max(std::time::Duration::from_secs(120));
+    budget.saturating_sub(reserve).max(budget / 2)
 }
 
 fn spawn(
@@ -1091,6 +1110,16 @@ pub(crate) fn route(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tau_is_told_to_finish_while_there_is_time_to_write_its_board() {
+        let secs = std::time::Duration::from_secs;
+        assert_eq!(wrap_up_after(secs(3600)), secs(2880));
+        // Two minutes at the least are kept for the last check.
+        assert_eq!(wrap_up_after(secs(400)), secs(280));
+        // A budget too short for that is split in half.
+        assert_eq!(wrap_up_after(secs(60)), secs(30));
+    }
+
     use super::*;
     use crate::process::Invocation;
 
