@@ -1,18 +1,24 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass57-chip-final-batch.kicad_pcb
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass58-final-three-nets.kicad_pcb
 ENV KNOBS: none
-Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass57-chip-final-batch.kicad_pcb...
-Found 6904 segments, 1903 vias, 1882 pads, 12 zones
-Checking 426 routed nets
-  KiCad refill cross-check: ran, 4 KiCad link(s), agrees with copper grading
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass58-final-three-nets.kicad_pcb...
+Found 6930 segments, 1908 vias, 1882 pads, 12 zones
+Checking 429 routed nets
+  KiCad refill cross-check: ran, 2 KiCad link(s), agrees with copper grading
 
 ============================================================
-FOUND 4 ISSUES:
+FOUND 2 ISSUES:
 
-  Unrouted nets (4):
+  Unrouted nets (1):
     net_240 (2 pads)
-    net_370 (2 pads)
-    AUDIO_REGREF (2 pads)
-    net_378 (2 pads)
 
+  Connectivity issues (1):
+
+  GND (net 294):
+    Segments: 44, Vias: 19, Pads: 154
+    Disconnected components: 2
+    Disconnected pads:
+      (42.77, 96.00) on F.Cu [C18]
+      (37.77, 96.00) on F.Cu [C14]
+      (31.82, 95.00) on F.Cu [R5]
 ============================================================
 EXIT=1
