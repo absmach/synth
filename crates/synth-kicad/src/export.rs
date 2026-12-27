@@ -2387,6 +2387,10 @@ fn overlaid_alternative_rules(pairs: &[(String, String)]) -> String {
     rules
 }
 
+/// How far under the fabricator's figure the rule for the ring of a part's
+/// hole is written, to absorb KiCad's own rounding of a ring at the limit.
+const RING_MEASURING_SLACK_NM: i64 = 500;
+
 /// The custom design rules the export writes to the board's `.kicad_dru`.
 #[must_use]
 pub fn kicad_design_rules(board: &Board) -> String {
@@ -2407,7 +2411,12 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
     // round a via. Board Setup has one ring minimum, which is the via's, so
     // the part hole's is a rule of its own.
     if profile.pth_annular_ring_nm() > profile.min_annular_ring_nm {
-        let ring = synth_geometry::nm_to_mm(profile.pth_annular_ring_nm());
+        // KiCad measures the ring of a pad that is turned or off the grid
+        // in floating point: a ring drawn at exactly 0.15 mm was found to be
+        // 0.149988 mm and refused. Half a micrometre is far under what a
+        // drill can hold and keeps a pad at the limit on the right side.
+        let ring =
+            synth_geometry::nm_to_mm(profile.pth_annular_ring_nm() - RING_MEASURING_SLACK_NM);
         let _ = writeln!(
             rules,
             "(rule \"manufacturer ring around a part's plated hole\"\n  (constraint annular_width (min {ring}mm))\n  (condition \"A.Pad_Type == 'Through-hole'\"))"
@@ -4422,13 +4431,13 @@ mod tests {
         };
         let two = rule(r#"board "b" { layers 2 }"#).expect("two-layer rule");
         assert!(
-            two.contains("(constraint annular_width (min 0.18mm))"),
+            two.contains("(constraint annular_width (min 0.1795mm))"),
             "{two}"
         );
         assert!(two.contains("A.Pad_Type == 'Through-hole'"), "{two}");
         let four = rule(r#"board "b" { layers 4 }"#).expect("four-layer rule");
         assert!(
-            four.contains("(constraint annular_width (min 0.15mm))"),
+            four.contains("(constraint annular_width (min 0.1495mm))"),
             "{four}"
         );
         assert_eq!(
