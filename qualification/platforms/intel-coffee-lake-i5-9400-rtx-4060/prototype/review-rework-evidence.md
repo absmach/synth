@@ -267,3 +267,21 @@ KiCad 10 DRC on that checkpoint still reports **47 GND unconnected items and
 via and crossing violations; this is not a clean or fabrication-ready board.
 No netlist parity or final Synth MCP qualification has been run on this
 checkpoint. Keep the original release PCB unchanged as the fallback.
+
+## All-net routing checkpoint (latest)
+
+An incremental 12-layer KRT route from the 175-footprint candidate closed the
+remaining GND breaks. Independent `check_connected.py` reports **all 445 nets
+fully connected** on
+`release/ddr4-pinmap-candidate/i5_9400_b360_microatx_all_nets_connected_checkpoint.kicad_pcb`.
+The route uses a B.Cu GND plane; the route log and JSON are saved alongside
+`resume_batch_037_u2_ground_rescue`.
+
+This checkpoint is not yet DRC-clean: KiCad 10 reports 0 unconnected items,
+but 1,467 DRC violations. The report is
+`release/ddr4-pinmap-candidate/resume_batch_037.drc.json`; its major classes
+include 199 track crossings, 199 shorts, 199 via-diameter violations (0.20 mm
+microvias against a 0.30 mm board minimum), 499 clearances and several outline,
+edge-clearance, hole and footprint-library findings. Do not describe this as
+fabrication-ready. The latest copper is saved in-repository while the remaining
+DRC work is investigated; the original release PCB remains unchanged.
