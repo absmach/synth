@@ -1,0 +1,2148 @@
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/route.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_pch_bga_escape_ordered_retry.kicad_pcb qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_100_149_checkpoint.kicad_pcb --nets "net_10*" "net_11*" "net_12*" "net_13*" "net_14*" --track-width 0.127 --clearance 0.127 --via-size 0.20 --via-drill 0.10 --via-span F.Cu In1.Cu --via-span-type micro --max-iterations 7000 --max-probe-iterations 2500 --max-ripup 8 --ripup-blocker-select mincut --mps-reverse-rounds --mps-layer-swap --keep-input-copper --fab-tier advanced --escalation off --stats --write-fill --json-out qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/te-cpu-nets-100-149-route.json --debug-memory
+ENV KNOBS: none
+--clearance 0.127: the Default net class routes at it this run; other classes are honoured (pass --clearance-ceiling to cap every class).
+--hole-to-hole-clearance not given; using 0.2mm [board constraint].
+--board-edge-clearance not given; using 0.2mm [board constraint].
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_pch_bga_escape_ordered_retry.kicad_pcb to expand net patterns...
+Using all 12 copper layers: F.Cu In1.Cu In2.Cu In3.Cu In4.Cu In5.Cu In6.Cu In7.Cu In8.Cu In9.Cu In10.Cu B.Cu (override with --layers)
+Pattern 'net_10*' matched 11 nets
+Pattern 'net_11*' matched 11 nets
+Pattern 'net_12*' matched 11 nets
+Pattern 'net_13*' matched 11 nets
+Pattern 'net_14*' matched 11 nets
+Routing 55 nets: ['net_10', 'net_100', 'net_101', 'net_102', 'net_103']...
+[MEMORY] Initial memory: 213.2 MB
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_pch_bga_escape_ordered_retry.kicad_pcb...
+Via span (#1842): micro vias F.Cu-In1.Cu; routing on F.Cu, In1.Cu only, and only copper on F.Cu, In1.Cu (and drilled pads) blocks a via site
+  93 existing track(s) and via(s) with copper outside the span are held in place for this step
+  micro via span: vias are allowed inside BGA pad fields (--no-bga-zones)
+Using 2 routing layers: ['F.Cu', 'In1.Cu']
+  Full-stack: appended 10 unrequested copper layer(s) as FORBIDDEN obstacles (no routing, vias respect their copper): In2.Cu, In3.Cu, In4.Cu, In5.Cu, In6.Cu, In7.Cu, In8.Cu, In9.Cu, In10.Cu, B.Cu
+  Layer costs: F.Cu=1.0x, In1.Cu=3.0x, In2.Cu=-1x, In3.Cu=-1x, In4.Cu=-1x, In5.Cu=-1x, In6.Cu=-1x, In7.Cu=-1x, In8.Cu=-1x, In9.Cu=-1x, In10.Cu=-1x, B.Cu=-1x
+BGA exclusion zones disabled (all)
+Rip-up blocker-select algorithm: mincut
+  .kicad_dru rule 'kicad_routing_tools micro vias': NOT honoured (annular_width: a via a step sizes itself holds it, an explicit via size and a last-resort descent need not, so this line is printed whatever the vias are; route.py and route_diff.py grade their own vias against it when they end, check_drc the board); KiCad will still enforce it
+  RULE GUARD: 2 rule(s) KiCad grades that the router does not model (1 can add DRC errors):
+    .kicad_dru rule 'kicad_routing_tools micro vias': annular_width: a via a step sizes itself holds it, an explicit via size and a last-resort descent need not, so this line is printed whatever the vias are; route.py and route_diff.py grade their own vias against it when they end, check_drc the board [relaxes only: the router stays stricter, no DRC risk]
+    .kicad_pro board setup: min_via_drill: not read
+
+Using MPS ordering strategy...
+MPS: Using segment intersection method (no nets on BGA chips)
+MPS: 55 nets with 423 crossing conflicts detected
+MPS: Reversing round order (routing most-conflicting groups first)
+MPS Round 6: 3 units: net_147, net_145, net_135
+MPS Round 5: 3 units: net_107, net_108, net_11
+MPS Round 4: 7 units: net_128, net_120, net_126, net_112, net_118, net_110, net_13
+MPS Round 3: 12 units: net_106, net_143, net_149, net_141, net_113, net_115, net_121, net_123, net_129, net_131, net_137, net_139
+MPS Round 2: 13 units: net_144, net_142, net_136, net_134, net_103, net_109, net_111, net_117, net_119, net_10, net_125, net_127, net_133
+MPS Round 1: 17 units: net_148, net_146, net_105, net_140, net_104, net_132, net_138, net_124, net_130, net_116, net_122, net_102, net_101, net_114, net_100, net_12, net_14
+
+MPS detected 6 rounds - attempting layer swaps to reduce crossings...
+Direct-first ordering (#472): 55 bare-ball net(s) moved to the front: net_147, net_145, net_135, net_107, net_108, net_11, net_128, net_120, ...
+
+Routing 55 single-ended net(s)...
+============================================================
+Building base obstacle map...
+24 unprotected pre-existing net(s) registered as main-pass rip candidates (<=30 seg/<=6 via, custody-backed; KICAD_RIP_PREEXISTING=0 disables)
+  [setup] rules, nets and layer setup: 2.3s (run clock 4s)
+Base obstacle map built in 0.58s
+[MEMORY] After base obstacle map: 307.5 MB (+94.4 MB)
+Found 445 unrouted nets in PCB for stub proximity
+Pre-computing net obstacle cache...
+Net obstacle cache built in 0.36s (445 nets)
+[MEMORY] After net obstacles cache: 335.5 MB (+122.4 MB)
+[MEMORY]   Cache estimated size: 15.3 MB for 445 nets
+[MEMORY] After working obstacle map: 350.8 MB (+137.6 MB)
+History congestion (#590) armed: +0.1mm-equiv per contest, cap 0.5, escalate 0.0, rip weight 1.0 (radius +0.25mm), frontier weight 0.25
+Setup done in 3.4s (run clock 5s); routing starts
+
+[1/55] Routing net_147 (id=218)
+[MEMORY] Route 1/55: 350.8 MB total, track_proximity_cache: 0.0 MB (0 nets)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.05s)
+  Forward direction failed fastest (9500 iterations, 154 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  Hint: search exhausted after only 19000 iterations with no rippable blockers - the start/target pads are boxed in by static obstacles (neighboring pads + clearance), not by congestion. For fine-pitch parts try a finer grid and/or smaller clearance/track, e.g. --grid-step 0.05 scoped to just the failing nets via --nets (board-global it is ~24M cells/layer and may exhaust memory) (current: grid 0.1, clearance 0.127, track 0.127 mm); 2 of its 2 pad(s) sit off the 0.1 mm grid, and --grid-step 0.05 puts them on grid in x
+  Hint: the blocking copper belongs to 2 pre-existing net(s) committed by an earlier run/step; 2 of them this run may not rip. Retry with --rip-existing-nets 'net_299' '+5V' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. A rip lifts their tracks and vias only; their pads stay. If pads wall the failed pad, no rip frees it: check the pad first with py_tools/check_reachability.py <board> --pad <REF.PAD>, which sets the routing aside -- CAGED there is placement, not copper. 2 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them on grid in x -- a rip at this grid does not move them.
+
+[2/55 (1 failed)] Routing net_145 (id=216)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 167 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  --grid-step 0.05 scoped to just the failing nets via --nets (board-global it is ~24M cells/layer and may exhaust memory) (current: grid 0.1, clearance 0.127, track 0.127 mm); 1 of its 2 pad(s) sit off the 0.1 mm grid, and --grid-step 0.05 puts them on grid in x  [rationale as above]
+  Hint: the blocking copper belongs to 1 pre-existing net(s) committed by an earlier run/step; 1 of them this run may not rip. Retry with --rip-existing-nets 'net_299' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. 1 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them on grid in x -- a rip at this grid does not move them.  [rationale as above]
+
+[3/55 (2 failed)] Routing net_135 (id=206)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 305 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[4/55 (3 failed)] Routing net_107 (id=178)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 162 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[5/55 (4 failed)] Routing net_108 (id=179)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 165 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' '+3V3' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[6/55 (5 failed)] Routing net_11 (id=82)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 361 blocked cells)
+  Frontier blocked by 1 nets (89 cells, 89 unique)
+  Coverage: 89/361 frontier cells attributed to routed nets; 272 static/unrippable
+  Top blockers:
+    1. net_292: 89 (100.0%), 89 uniq (100%)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  MINCUT probe: no path with rippable copper soft-costed (wall is static) -- falling back to count order
+  Ripping up net_292 to retry...
+      PRE-EXISTING rip: 'net_292' (earlier-step copper) removed -- queued for reroute this run; original restored if the reroute fails
+    Ripped net_292
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  RETRY FAILED (N=1)
+    Retry had 805 blocked cells
+  Re-analyzing 805 blocked cells from N=1 retry:
+    No previously-routed nets blocking (likely blocked by pads/stubs/zones)
+  No additional rippable blockers from retry analysis
+  All rip-up attempts failed: Restoring 1 net(s)
+  ROUTE FAILED - ripping 1 blocker net(s) (net_292) did not free a path
+  Hint: the blocking copper belongs to 5 pre-existing net(s) committed by an earlier run/step; 5 of them this run may not rip. Retry with --rip-existing-nets '+5V' 'net_293' 'net_289' 'DIMM_1V2' 'net_298' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip. 2 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them closer to the grid -- a rip at this grid does not move them.  [rationale as above]
+
+[7/55 (6 failed)] Routing net_128 (id=199)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.09s)
+  Forward direction failed fastest (9500 iterations, 170 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[8/55 (7 failed)] Routing net_120 (id=191)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 161 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'net_304' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[9/55 (8 failed)] Routing net_126 (id=197)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 156 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[10/55 (9 failed)] Routing net_112 (id=183)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 166 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  Hint: the blocking copper belongs to 3 pre-existing net(s) committed by an earlier run/step; 3 of them this run may not rip. Retry with --rip-existing-nets 'net_299' 'net_309' 'net_311' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[11/55 (10 failed)] Routing net_118 (id=189)
+[MEMORY] Route 11/55: 386.1 MB total, track_proximity_cache: 0.0 MB (1 nets)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 172 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'net_307' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[12/55 (11 failed)] Routing net_110 (id=181)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 174 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[13/55 (12 failed)] Routing net_13 (id=84)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 378 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: net_7 (U1), net_8 (U1), net_9 (U1); pre-existing tracks: +5V, CPU_RESETN, net_288 (+5 more)
+  ROUTE FAILED - no rippable blockers found
+  --grid-step 0.05 scoped to just the failing nets via --nets (board-global it is ~24M cells/layer and may exhaust memory) (current: grid 0.1, clearance 0.127, track 0.127 mm); 2 of its 2 pad(s) sit off the 0.1 mm grid, and --grid-step 0.05 puts them closer to the grid  [rationale as above]
+  Hint: the blocking copper belongs to 7 pre-existing net(s) committed by an earlier run/step; 7 of them this run may not rip. Retry with --rip-existing-nets '+5V' 'net_293' 'net_289' 'net_303' 'net_304' 'net_305' 'net_306' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[14/55 (13 failed)] Routing net_106 (id=177)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 210 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[15/55 (14 failed)] Routing net_143 (id=214)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 162 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[16/55 (15 failed)] Routing net_149 (id=220)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 146 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[17/55 (16 failed)] Routing net_141 (id=212)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 202 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[18/55 (17 failed)] Routing net_113 (id=184)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 233 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[19/55 (18 failed)] Routing net_115 (id=186)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 238 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[20/55 (19 failed)] Routing net_121 (id=192)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 262 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[21/55 (20 failed)] Routing net_123 (id=194)
+[MEMORY] Route 21/55: 388.2 MB total, track_proximity_cache: 0.0 MB (1 nets)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 282 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[22/55 (21 failed)] Routing net_129 (id=200)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 310 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  --grid-step 0.05 scoped to just the failing nets via --nets (board-global it is ~24M cells/layer and may exhaust memory) (current: grid 0.1, clearance 0.127, track 0.127 mm); 2 of its 2 pad(s) sit off the 0.1 mm grid, and --grid-step 0.05 puts them on grid in y  [rationale as above]
+  2 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them on grid in y -- a rip at this grid does not move them.  [rationale as above]
+
+[23/55 (22 failed)] Routing net_131 (id=202)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 317 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[24/55 (23 failed)] Routing net_137 (id=208)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 318 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[25/55 (24 failed)] Routing net_139 (id=210)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 334 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[26/55 (25 failed)] Routing net_144 (id=215)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 214 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: DIMM_1V2 (C66, C68), GND (C66); pre-existing tracks: DIMM_1V2
+  ROUTE FAILED - no rippable blockers found
+  Hint: the blocking copper belongs to 4 pre-existing net(s) committed by an earlier run/step; 4 of them this run may not rip. Retry with --rip-existing-nets 'net_299' 'DIMM_1V2' '+12V' 'net_296' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[27/55 (26 failed)] Routing net_142 (id=213)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 163 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: GND (C66), DIMM_1V2 (C68); pre-existing tracks: DIMM_1V2
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'DIMM_1V2' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[28/55 (27 failed)] Routing net_136 (id=207)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 158 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'net_302' 'net_301' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[29/55 (28 failed)] Routing net_134 (id=205)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 177 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[30/55 (29 failed)] Routing net_103 (id=174)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 201 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[31/55 (30 failed)] Routing net_109 (id=180)
+[MEMORY] Route 31/55: 388.6 MB total, track_proximity_cache: 0.0 MB (1 nets)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 220 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[32/55 (31 failed)] Routing net_111 (id=182)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 224 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[33/55 (32 failed)] Routing net_117 (id=188)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 248 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[34/55 (33 failed)] Routing net_119 (id=190)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 256 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[35/55 (34 failed)] Routing net_10 (id=81)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 452 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: net_0 (U1), net_1 (U1), net_2 (U1), net_3 (U1), net_4 (U1) (+12 more); pre-existing tracks: +5V, CPU_RESETN, net_288 (+4 more)
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets '+5V' 'net_293' 'net_289' 'VCCSA' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[36/55 (35 failed)] Routing net_125 (id=196)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 289 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[37/55 (36 failed)] Routing net_127 (id=198)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 305 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[38/55 (37 failed)] Routing net_133 (id=204)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 298 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[39/55 (38 failed)] Routing net_148 (id=219)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 232 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: DIMM_1V2 (C66, C68), GND (C66); pre-existing tracks: DIMM_1V2
+  ROUTE FAILED - no rippable blockers found
+
+[40/55 (39 failed)] Routing net_146 (id=217)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 157 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: DIMM_1V2 (C66, C68), GND (C66); pre-existing tracks: DIMM_1V2
+  ROUTE FAILED - no rippable blockers found
+
+[41/55 (40 failed)] Routing net_105 (id=176)
+[MEMORY] Route 41/55: 388.5 MB total, track_proximity_cache: 0.0 MB (1 nets)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 167 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[42/55 (41 failed)] Routing net_140 (id=211)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 182 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: GND (C66), DIMM_1V2 (C68); pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'DIMM_1V2' 'net_301' 'net_303' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[43/55 (42 failed)] Routing net_104 (id=175)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 168 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[44/55 (43 failed)] Routing net_132 (id=203)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 168 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[45/55 (44 failed)] Routing net_138 (id=209)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 168 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[46/55 (45 failed)] Routing net_124 (id=195)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 161 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'net_304' 'net_306' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[47/55 (46 failed)] Routing net_130 (id=201)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 166 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: DIMM_1V2, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[48/55 (47 failed)] Routing net_116 (id=187)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 219 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'net_309' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[49/55 (48 failed)] Routing net_122 (id=193)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 171 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' 'net_311' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[50/55 (49 failed)] Routing net_102 (id=173)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 182 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' '+5V' 'DIMM_1V2' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[51/55 (50 failed)] Routing net_101 (id=172)
+[MEMORY] Route 51/55: 388.0 MB total, track_proximity_cache: 0.0 MB (1 nets)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 184 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+
+[52/55 (51 failed)] Routing net_114 (id=185)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 161 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pre-existing tracks: net_299
+  ROUTE FAILED - no rippable blockers found
+
+[53/55 (52 failed)] Routing net_100 (id=171)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 193 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: net_99 (U1); pre-existing tracks: +5V, net_299
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets 'net_299' '+5V' 'DIMM_2V5' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[54/55 (53 failed)] Routing net_12 (id=83)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 360 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: net_8 (U1), net_9 (U1); pre-existing tracks: +5V, CPU_RESETN, net_288 (+3 more)
+  ROUTE FAILED - no rippable blockers found
+  Retry with --rip-existing-nets '+5V' 'net_293' 'net_289' to rip and re-route them in this run (issue #103) -- the decisive blocker may be any of them, so start with the full set (each ripped net is re-routed and the run reports honestly if one cannot be), then bisect if you want a minimal rip.  [rationale as above]
+
+[55/55 (54 failed)] Routing net_14 (id=85)
+[MEMORY] Route 55/55: 388.0 MB total, track_proximity_cache: 0.0 MB (1 nets)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 7000 iterations (forward), trying backward...
+No route found after 19000 iterations (both directions)
+  FAILED: Could not find route (0.03s)
+  Forward direction failed fastest (9500 iterations, 416 blocked cells)
+  No previously-routed nets blocking
+  Static blockers: pads: net_2 (U1), net_3 (U1), net_4 (U1), net_5 (U1), net_6 (U1) (+4 more); pre-existing tracks: +5V, CPU_RESETN, net_288 (+5 more)
+  ROUTE FAILED - no rippable blockers found
+  --grid-step 0.05 scoped to just the failing nets via --nets (board-global it is ~24M cells/layer and may exhaust memory) (current: grid 0.1, clearance 0.127, track 0.127 mm); 1 of its 2 pad(s) sit off the 0.1 mm grid, and --grid-step 0.05 puts them on grid in y  [rationale as above]
+  1 of this net's 2 pad(s) sit off the 0.1 mm grid: re-route the failing nets scoped (--nets) at --grid-step 0.05, which puts them on grid in y -- a rip at this grid does not move them.  [rationale as above]
+
+Sync pcb_data: 2263 -> 2263 (kept stubs) -> 2263 (after adding 0)
+
+Per-net fine-parameter rescue (#331/#371): 55 candidate net(s)
+  Rescuing net_10 (failed, 2 disconnected parts)
+    bare-ball escape: U1.79 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.23 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1025315 (base 1000000)
+Route found in 1030315 iterations, path length: 839
+  A* Search Statistics:
+    Cells expanded:  527,850 (popped from open set)
+    Cells pushed:    1,074,116 (added to open set)
+    Cells revisited: 508,840 (path improvements)
+    Duplicate skips: 497,465 (already in closed)
+    Path length:     839 grid steps
+    Path cost:       2,453,184
+    Via count:       7
+    Initial h:       2,200,042
+    Final g:         2,453,184
+    Open set size:   48,801 (at termination)
+    Closed set size: 527,849 (unique visited)
+    Heuristic ratio: 0.897 (h/g, admissible (underestimate))
+    Expansion ratio: 629.1x path length (very poor)
+    Revisit ratio:   0.964 (path improvements / expanded)
+    Skip ratio:      0.485 (duplicates / total pops)
+    gap 1/8 (101.550, 129.723) -> (172.027, 190.700), 93.19 mm: joined (2 -> 1 parts); 1 search(es), 1030315 iterations, 0.7s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (29 segs, 7 vias, 1030315 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 0.9s)
+  Rescuing net_100 (failed, 2 disconnected parts)
+    bare-ball escape: U1.169 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.62 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3050692 (base 1000000)
+Route found in 3055692 iterations, path length: 1345
+  A* Search Statistics:
+    Cells expanded:  1,564,572 (popped from open set)
+    Cells pushed:    3,269,495 (added to open set)
+    Cells revisited: 1,540,397 (path improvements)
+    Duplicate skips: 1,486,120 (already in closed)
+    Path length:     1,345 grid steps
+    Path cost:       4,007,636
+    Via count:       5
+    Initial h:       3,540,643
+    Final g:         4,007,636
+    Open set size:   218,803 (at termination)
+    Closed set size: 1,564,571 (unique visited)
+    Heuristic ratio: 0.883 (h/g, admissible (underestimate))
+    Expansion ratio: 1163.3x path length (very poor)
+    Revisit ratio:   0.985 (path improvements / expanded)
+    Skip ratio:      0.487 (duplicates / total pops)
+    gap 1/8 (138.450, 125.178) -> (179.200, 185.302), 72.63 mm: joined (2 -> 1 parts); 1 search(es), 3055692 iterations, 2.5s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (130 segs, 5 vias, 3055692 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.6s)
+  Rescuing net_101 (failed, 2 disconnected parts)
+    bare-ball escape: U1.170 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.74 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2454612 (base 1000000)
+Route found in 2459612 iterations, path length: 1152
+  A* Search Statistics:
+    Cells expanded:  1,236,969 (popped from open set)
+    Cells pushed:    2,620,182 (added to open set)
+    Cells revisited: 1,270,424 (path improvements)
+    Duplicate skips: 1,217,643 (already in closed)
+    Path length:     1,152 grid steps
+    Path cost:       3,722,508
+    Via count:       5
+    Initial h:       3,112,843
+    Final g:         3,722,508
+    Open set size:   165,570 (at termination)
+    Closed set size: 1,236,968 (unique visited)
+    Heuristic ratio: 0.836 (h/g, admissible (underestimate))
+    Expansion ratio: 1073.8x path length (very poor)
+    Revisit ratio:   1.027 (path improvements / expanded)
+    Skip ratio:      0.496 (duplicates / total pops)
+    gap 1/8 (138.450, 124.724) -> (179.200, 175.507), 65.11 mm: joined (2 -> 1 parts); 1 search(es), 2459612 iterations, 2.1s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (46 segs, 5 vias, 2459612 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.1s)
+  Rescuing net_102 (failed, 2 disconnected parts)
+    bare-ball escape: U1.171 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.75 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2486894 (base 1000000)
+Route found in 2491894 iterations, path length: 1124
+  A* Search Statistics:
+    Cells expanded:  1,248,588 (popped from open set)
+    Cells pushed:    2,646,410 (added to open set)
+    Cells revisited: 1,291,117 (path improvements)
+    Duplicate skips: 1,238,306 (already in closed)
+    Path length:     1,124 grid steps
+    Path cost:       3,740,560
+    Via count:       5
+    Initial h:       3,082,943
+    Final g:         3,740,560
+    Open set size:   159,516 (at termination)
+    Closed set size: 1,248,587 (unique visited)
+    Heuristic ratio: 0.824 (h/g, admissible (underestimate))
+    Expansion ratio: 1110.8x path length (very poor)
+    Revisit ratio:   1.034 (path improvements / expanded)
+    Skip ratio:      0.498 (duplicates / total pops)
+    gap 1/8 (138.450, 124.270) -> (179.200, 174.419), 64.62 mm: joined (2 -> 1 parts); 1 search(es), 2491894 iterations, 2.1s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (28 segs, 5 vias, 2491894 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.1s)
+  Rescuing net_103 (failed, 2 disconnected parts)
+    bare-ball escape: U1.172 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.60 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3256613 (base 1000000)
+Route found in 3261613 iterations, path length: 1362
+  A* Search Statistics:
+    Cells expanded:  1,629,370 (popped from open set)
+    Cells pushed:    3,452,888 (added to open set)
+    Cells revisited: 1,686,564 (path improvements)
+    Duplicate skips: 1,627,243 (already in closed)
+    Path length:     1,362 grid steps
+    Path cost:       4,174,204
+    Via count:       5
+    Initial h:       3,655,643
+    Final g:         4,174,204
+    Open set size:   196,275 (at termination)
+    Closed set size: 1,629,369 (unique visited)
+    Heuristic ratio: 0.876 (h/g, admissible (underestimate))
+    Expansion ratio: 1196.3x path length (very poor)
+    Revisit ratio:   1.035 (path improvements / expanded)
+    Skip ratio:      0.500 (duplicates / total pops)
+    gap 1/8 (138.450, 123.815) -> (179.200, 186.391), 74.67 mm: joined (2 -> 1 parts); 1 search(es), 3261613 iterations, 2.6s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (143 segs, 5 vias, 3261613 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.6s)
+  Rescuing net_104 (failed, 2 disconnected parts)
+    bare-ball escape: U1.173 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.84 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2924448 (base 1000000)
+Route found in 2929448 iterations, path length: 1031
+  A* Search Statistics:
+    Cells expanded:  1,480,464 (popped from open set)
+    Cells pushed:    3,082,722 (added to open set)
+    Cells revisited: 1,506,318 (path improvements)
+    Duplicate skips: 1,443,984 (already in closed)
+    Path length:     1,031 grid steps
+    Path cost:       3,859,376
+    Via count:       5
+    Initial h:       2,924,243
+    Final g:         3,859,376
+    Open set size:   158,274 (at termination)
+    Closed set size: 1,480,463 (unique visited)
+    Heuristic ratio: 0.758 (h/g, admissible (underestimate))
+    Expansion ratio: 1435.9x path length (very poor)
+    Revisit ratio:   1.017 (path improvements / expanded)
+    Skip ratio:      0.494 (duplicates / total pops)
+    gap 1/8 (138.450, 123.361) -> (179.200, 170.065), 61.98 mm: joined (2 -> 1 parts); 1 search(es), 2929448 iterations, 2.5s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (56 segs, 5 vias, 2929448 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.5s)
+  Rescuing net_105 (failed, 2 disconnected parts)
+    bare-ball escape: U1.174 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.87 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3009164 (base 1000000)
+Route found in 3014164 iterations, path length: 1202
+  A* Search Statistics:
+    Cells expanded:  1,510,228 (popped from open set)
+    Cells pushed:    3,153,703 (added to open set)
+    Cells revisited: 1,545,348 (path improvements)
+    Duplicate skips: 1,498,936 (already in closed)
+    Path length:     1,202 grid steps
+    Path cost:       3,491,008
+    Via count:       6
+    Initial h:       2,846,043
+    Final g:         3,491,008
+    Open set size:   144,539 (at termination)
+    Closed set size: 1,510,227 (unique visited)
+    Heuristic ratio: 0.815 (h/g, admissible (underestimate))
+    Expansion ratio: 1256.4x path length (very poor)
+    Revisit ratio:   1.023 (path improvements / expanded)
+    Skip ratio:      0.498 (duplicates / total pops)
+    gap 1/8 (138.450, 122.906) -> (179.200, 167.888), 60.70 mm: joined (2 -> 1 parts); 1 search(es), 3014164 iterations, 2.6s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (57 segs, 6 vias, 3014164 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.6s)
+  Rescuing net_106 (failed, 2 disconnected parts)
+    bare-ball escape: U1.175 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.58 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3424342 (base 1000000)
+Route found in 3429342 iterations, path length: 1314
+  A* Search Statistics:
+    Cells expanded:  1,728,547 (popped from open set)
+    Cells pushed:    3,627,962 (added to open set)
+    Cells revisited: 1,749,766 (path improvements)
+    Duplicate skips: 1,695,795 (already in closed)
+    Path length:     1,314 grid steps
+    Path cost:       4,323,496
+    Via count:       3
+    Initial h:       3,768,343
+    Final g:         4,323,496
+    Open set size:   203,620 (at termination)
+    Closed set size: 1,728,546 (unique visited)
+    Heuristic ratio: 0.872 (h/g, admissible (underestimate))
+    Expansion ratio: 1315.5x path length (very poor)
+    Revisit ratio:   1.012 (path improvements / expanded)
+    Skip ratio:      0.495 (duplicates / total pops)
+    gap 1/8 (138.450, 122.452) -> (179.200, 187.479), 76.74 mm: joined (2 -> 1 parts); 1 search(es), 3429342 iterations, 2.7s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (141 segs, 3 vias, 3429342 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.8s)
+  Rescuing net_107 (failed, 2 disconnected parts)
+    bare-ball escape: U1.176 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.208 dogbone (0 seg(s), 1 via(s)) (#666)
+  obstacles: copper done in 1.4s (1s elapsed)
+  obstacles: built in 1.5s (copper 1.4s)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3764243 (base 1000000)
+Route found in 3769243 iterations, path length: 1636
+  A* Search Statistics:
+    Cells expanded:  1,744,341 (popped from open set)
+    Cells pushed:    4,166,820 (added to open set)
+    Cells revisited: 2,176,435 (path improvements)
+    Duplicate skips: 2,019,902 (already in closed)
+    Path length:     1,636 grid steps
+    Path cost:       4,129,980
+    Via count:       5
+    Initial h:       3,755,665
+    Final g:         4,129,980
+    Open set size:   402,577 (at termination)
+    Closed set size: 1,744,340 (unique visited)
+    Heuristic ratio: 0.909 (h/g, admissible (underestimate))
+    Expansion ratio: 1066.2x path length (very poor)
+    Revisit ratio:   1.248 (path improvements / expanded)
+    Skip ratio:      0.537 (duplicates / total pops)
+    gap 1/8 (138.450, 121.998) -> (179.200, 122.177), 40.75 mm: joined (2 -> 1 parts); 1 search(es), 3769243 iterations, 4.0s
+    rescued a gap: grid 0.025, clearance 0.127, track 0.127 (13 segs, 5 vias, 3769243 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 4.0s)
+  Rescuing net_108 (failed, 2 disconnected parts)
+    bare-ball escape: U1.177 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.222 dogbone (0 seg(s), 1 via(s)) (#666)
+  obstacles: copper done in 1.7s (2s elapsed)
+  obstacles: built in 1.8s (copper 1.7s)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2256154 (base 1000000)
+Route found in 2261154 iterations, path length: 1635
+  A* Search Statistics:
+    Cells expanded:  1,139,845 (popped from open set)
+    Cells pushed:    2,601,022 (added to open set)
+    Cells revisited: 1,197,147 (path improvements)
+    Duplicate skips: 1,116,309 (already in closed)
+    Path length:     1,635 grid steps
+    Path cost:       3,415,876
+    Via count:       2
+    Initial h:       3,973,719
+    Final g:         3,415,876
+    Open set size:   344,868 (at termination)
+    Closed set size: 1,139,844 (unique visited)
+    Heuristic ratio: 1.163 (h/g, weighted A* (h_weight ~1.2))
+    Expansion ratio: 697.2x path length (very poor)
+    Revisit ratio:   1.050 (path improvements / expanded)
+    Skip ratio:      0.495 (duplicates / total pops)
+    gap 1/8 (138.450, 121.543) -> (179.200, 115.647), 41.17 mm: joined (2 -> 1 parts); 1 search(es), 2261154 iterations, 3.2s
+    rescued a gap: grid 0.025, clearance 0.127, track 0.127 (7 segs, 2 vias, 2261154 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.3s)
+  Rescuing net_109 (failed, 2 disconnected parts)
+    bare-ball escape: U1.178 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.5 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4003684 (base 1000000)
+Route found in 4008684 iterations, path length: 1501
+  A* Search Statistics:
+    Cells expanded:  2,036,589 (popped from open set)
+    Cells pushed:    4,223,450 (added to open set)
+    Cells revisited: 2,032,584 (path improvements)
+    Duplicate skips: 1,967,095 (already in closed)
+    Path length:     1,501 grid steps
+    Path cost:       4,910,774
+    Via count:       8
+    Initial h:       4,066,197
+    Final g:         4,910,774
+    Open set size:   219,766 (at termination)
+    Closed set size: 2,036,588 (unique visited)
+    Heuristic ratio: 0.828 (h/g, admissible (underestimate))
+    Expansion ratio: 1356.8x path length (very poor)
+    Revisit ratio:   0.998 (path improvements / expanded)
+    Skip ratio:      0.491 (duplicates / total pops)
+    gap 1/8 (138.450, 121.089) -> (183.867, 190.700), 83.12 mm: joined (2 -> 1 parts); 1 search(es), 4008684 iterations, 3.3s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (148 segs, 8 vias, 4008684 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.3s)
+  Rescuing net_11 (failed, 2 disconnected parts)
+    bare-ball escape: U1.80 dogbone (6 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.168 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+Route found in 854409 iterations, path length: 1554
+  A* Search Statistics:
+    Cells expanded:  433,039 (popped from open set)
+    Cells pushed:    1,000,195 (added to open set)
+    Cells revisited: 457,756 (path improvements)
+    Duplicate skips: 416,370 (already in closed)
+    Path length:     1,554 grid steps
+    Path cost:       3,591,700
+    Via count:       7
+    Initial h:       3,649,759
+    Final g:         3,591,700
+    Open set size:   150,786 (at termination)
+    Closed set size: 433,038 (unique visited)
+    Heuristic ratio: 1.016 (h/g, weighted A* (h_weight ~1.0))
+    Expansion ratio: 278.7x path length (very poor)
+    Revisit ratio:   1.057 (path improvements / expanded)
+    Skip ratio:      0.490 (duplicates / total pops)
+    gap 1/8 (102.300, 130.400) -> (179.200, 136.326), 77.13 mm: joined (2 -> 1 parts); 1 search(es), 854409 iterations, 1.2s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (30 segs, 7 vias, 854409 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.2s)
+  Rescuing net_110 (failed, 2 disconnected parts)
+    bare-ball escape: U1.179 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.150 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2066207 (base 1000000)
+Route found in 2071207 iterations, path length: 1181
+  A* Search Statistics:
+    Cells expanded:  985,307 (popped from open set)
+    Cells pushed:    2,200,399 (added to open set)
+    Cells revisited: 1,116,556 (path improvements)
+    Duplicate skips: 1,080,900 (already in closed)
+    Path length:     1,181 grid steps
+    Path cost:       3,602,618
+    Via count:       5
+    Initial h:       3,208,118
+    Final g:         3,602,618
+    Open set size:   134,192 (at termination)
+    Closed set size: 985,306 (unique visited)
+    Heuristic ratio: 0.890 (h/g, admissible (underestimate))
+    Expansion ratio: 834.3x path length (very poor)
+    Revisit ratio:   1.133 (path improvements / expanded)
+    Skip ratio:      0.523 (duplicates / total pops)
+    gap 1/8 (138.450, 120.634) -> (197.200, 147.209), 64.48 mm: joined (2 -> 1 parts); 1 search(es), 2071207 iterations, 1.8s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (22 segs, 5 vias, 2071207 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.8s)
+  Rescuing net_111 (failed, 2 disconnected parts)
+    bare-ball escape: U1.180 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.12 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4233674 (base 1000000)
+Route found in 4238674 iterations, path length: 1516
+  A* Search Statistics:
+    Cells expanded:  2,120,492 (popped from open set)
+    Cells pushed:    4,436,606 (added to open set)
+    Cells revisited: 2,199,878 (path improvements)
+    Duplicate skips: 2,113,182 (already in closed)
+    Path length:     1,516 grid steps
+    Path cost:       4,975,302
+    Via count:       8
+    Initial h:       4,146,637
+    Final g:         4,975,302
+    Open set size:   202,932 (at termination)
+    Closed set size: 2,120,491 (unique visited)
+    Heuristic ratio: 0.833 (h/g, admissible (underestimate))
+    Expansion ratio: 1398.7x path length (very poor)
+    Revisit ratio:   1.037 (path improvements / expanded)
+    Skip ratio:      0.499 (duplicates / total pops)
+    gap 1/8 (138.450, 120.180) -> (185.920, 190.700), 85.01 mm: joined (2 -> 1 parts); 1 search(es), 4238674 iterations, 3.4s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (106 segs, 8 vias, 4238674 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.4s)
+  Rescuing net_112 (failed, 2 disconnected parts)
+    bare-ball escape: U1.181 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.157 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2000891 (base 1000000)
+Route found in 2005891 iterations, path length: 1299
+  A* Search Statistics:
+    Cells expanded:  956,119 (popped from open set)
+    Cells pushed:    2,141,031 (added to open set)
+    Cells revisited: 1,079,654 (path improvements)
+    Duplicate skips: 1,044,772 (already in closed)
+    Path length:     1,299 grid steps
+    Path cost:       3,521,476
+    Via count:       7
+    Initial h:       3,142,416
+    Final g:         3,521,476
+    Open set size:   140,140 (at termination)
+    Closed set size: 956,118 (unique visited)
+    Heuristic ratio: 0.892 (h/g, admissible (underestimate))
+    Expansion ratio: 736.0x path length (very poor)
+    Revisit ratio:   1.129 (path improvements / expanded)
+    Skip ratio:      0.522 (duplicates / total pops)
+    gap 1/8 (138.450, 119.725) -> (197.200, 142.856), 63.14 mm: joined (2 -> 1 parts); 1 search(es), 2005891 iterations, 1.6s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (23 segs, 7 vias, 2005891 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.7s)
+  Rescuing net_113 (failed, 2 disconnected parts)
+    bare-ball escape: U1.182 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.3 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3887272 (base 1000000)
+Route found in 3892272 iterations, path length: 1525
+  A* Search Statistics:
+    Cells expanded:  1,959,990 (popped from open set)
+    Cells pushed:    4,070,854 (added to open set)
+    Cells revisited: 1,996,654 (path improvements)
+    Duplicate skips: 1,927,282 (already in closed)
+    Path length:     1,525 grid steps
+    Path cost:       4,977,764
+    Via count:       8
+    Initial h:       4,132,253
+    Final g:         4,977,764
+    Open set size:   183,582 (at termination)
+    Closed set size: 1,959,989 (unique visited)
+    Heuristic ratio: 0.830 (h/g, admissible (underestimate))
+    Expansion ratio: 1285.2x path length (very poor)
+    Revisit ratio:   1.019 (path improvements / expanded)
+    Skip ratio:      0.496 (duplicates / total pops)
+    gap 1/8 (138.450, 119.271) -> (182.840, 190.700), 84.10 mm: joined (2 -> 1 parts); 1 search(es), 3892272 iterations, 3.1s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (160 segs, 8 vias, 3892272 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.1s)
+  Rescuing net_114 (failed, 2 disconnected parts)
+    bare-ball escape: U1.183 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.148 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2684131 (base 1000000)
+Route found in 2689131 iterations, path length: 1219
+  A* Search Statistics:
+    Cells expanded:  1,332,089 (popped from open set)
+    Cells pushed:    2,844,871 (added to open set)
+    Cells revisited: 1,401,371 (path improvements)
+    Duplicate skips: 1,352,042 (already in closed)
+    Path length:     1,219 grid steps
+    Path cost:       3,853,858
+    Via count:       3
+    Initial h:       3,264,298
+    Final g:         3,853,858
+    Open set size:   160,740 (at termination)
+    Closed set size: 1,332,088 (unique visited)
+    Heuristic ratio: 0.847 (h/g, admissible (underestimate))
+    Expansion ratio: 1092.8x path length (very poor)
+    Revisit ratio:   1.052 (path improvements / expanded)
+    Skip ratio:      0.504 (duplicates / total pops)
+    gap 1/8 (138.450, 118.817) -> (197.200, 148.298), 65.73 mm: joined (2 -> 1 parts); 1 search(es), 2689131 iterations, 2.1s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (18 segs, 3 vias, 2689131 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.2s)
+  Rescuing net_115 (failed, 2 disconnected parts)
+    bare-ball escape: U1.184 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.10 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4247962 (base 1000000)
+Route found in 4252962 iterations, path length: 1538
+  A* Search Statistics:
+    Cells expanded:  2,155,624 (popped from open set)
+    Cells pushed:    4,451,378 (added to open set)
+    Cells revisited: 2,190,452 (path improvements)
+    Duplicate skips: 2,092,338 (already in closed)
+    Path length:     1,538 grid steps
+    Path cost:       5,011,096
+    Via count:       4
+    Initial h:       4,212,693
+    Final g:         5,011,096
+    Open set size:   203,416 (at termination)
+    Closed set size: 2,155,623 (unique visited)
+    Heuristic ratio: 0.841 (h/g, admissible (underestimate))
+    Expansion ratio: 1401.6x path length (very poor)
+    Revisit ratio:   1.016 (path improvements / expanded)
+    Skip ratio:      0.493 (duplicates / total pops)
+    gap 1/8 (138.450, 118.362) -> (184.893, 190.700), 85.96 mm: joined (2 -> 1 parts); 1 search(es), 4252962 iterations, 3.3s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (210 segs, 4 vias, 4252962 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.3s)
+  Rescuing net_116 (failed, 2 disconnected parts)
+    bare-ball escape: U1.185 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.155 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2739161 (base 1000000)
+Route found in 2744161 iterations, path length: 1317
+  A* Search Statistics:
+    Cells expanded:  1,354,903 (popped from open set)
+    Cells pushed:    2,894,446 (added to open set)
+    Cells revisited: 1,443,331 (path improvements)
+    Duplicate skips: 1,384,258 (already in closed)
+    Path length:     1,317 grid steps
+    Path cost:       3,787,928
+    Via count:       7
+    Initial h:       3,198,596
+    Final g:         3,787,928
+    Open set size:   155,285 (at termination)
+    Closed set size: 1,354,902 (unique visited)
+    Heuristic ratio: 0.844 (h/g, admissible (underestimate))
+    Expansion ratio: 1028.8x path length (very poor)
+    Revisit ratio:   1.065 (path improvements / expanded)
+    Skip ratio:      0.505 (duplicates / total pops)
+    gap 1/8 (138.450, 117.908) -> (197.200, 143.944), 64.26 mm: joined (2 -> 1 parts); 1 search(es), 2744161 iterations, 2.2s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (28 segs, 7 vias, 2744161 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.2s)
+  Rescuing net_117 (failed, 2 disconnected parts)
+    bare-ball escape: U1.186 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.16 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4475499 (base 1000000)
+Route found in 4480499 iterations, path length: 1673
+  A* Search Statistics:
+    Cells expanded:  2,246,701 (popped from open set)
+    Cells pushed:    4,670,336 (added to open set)
+    Cells revisited: 2,320,293 (path improvements)
+    Duplicate skips: 2,228,798 (already in closed)
+    Path length:     1,673 grid steps
+    Path cost:       5,081,276
+    Via count:       8
+    Initial h:       4,312,178
+    Final g:         5,081,276
+    Open set size:   194,837 (at termination)
+    Closed set size: 2,246,700 (unique visited)
+    Heuristic ratio: 0.849 (h/g, admissible (underestimate))
+    Expansion ratio: 1342.9x path length (very poor)
+    Revisit ratio:   1.033 (path improvements / expanded)
+    Skip ratio:      0.498 (duplicates / total pops)
+    gap 1/8 (138.450, 117.453) -> (187.973, 190.700), 88.42 mm: joined (2 -> 1 parts); 1 search(es), 4480499 iterations, 3.4s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (216 segs, 8 vias, 4480499 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.5s)
+  Rescuing net_118 (failed, 2 disconnected parts)
+    bare-ball escape: U1.187 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.161 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2390394 (base 1000000)
+Route found in 2395394 iterations, path length: 1361
+  A* Search Statistics:
+    Cells expanded:  1,168,433 (popped from open set)
+    Cells pushed:    2,544,346 (added to open set)
+    Cells revisited: 1,278,728 (path improvements)
+    Duplicate skips: 1,221,961 (already in closed)
+    Path length:     1,361 grid steps
+    Path cost:       3,622,044
+    Via count:       7
+    Initial h:       3,153,842
+    Final g:         3,622,044
+    Open set size:   153,952 (at termination)
+    Closed set size: 1,168,432 (unique visited)
+    Heuristic ratio: 0.871 (h/g, admissible (underestimate))
+    Expansion ratio: 858.5x path length (very poor)
+    Revisit ratio:   1.094 (path improvements / expanded)
+    Skip ratio:      0.511 (duplicates / total pops)
+    gap 1/8 (138.450, 116.999) -> (197.200, 140.679), 63.34 mm: joined (2 -> 1 parts); 1 search(es), 2395394 iterations, 1.9s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (71 segs, 7 vias, 2395394 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.0s)
+  Rescuing net_119 (failed, 2 disconnected parts)
+    bare-ball escape: U1.188 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.23 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4567879 (base 1000000)
+Route found in 4572879 iterations, path length: 1540
+  A* Search Statistics:
+    Cells expanded:  2,299,203 (popped from open set)
+    Cells pushed:    4,781,348 (added to open set)
+    Cells revisited: 2,354,508 (path improvements)
+    Duplicate skips: 2,268,676 (already in closed)
+    Path length:     1,540 grid steps
+    Path cost:       5,173,164
+    Via count:       6
+    Initial h:       4,393,570
+    Final g:         5,173,164
+    Open set size:   213,469 (at termination)
+    Closed set size: 2,299,202 (unique visited)
+    Heuristic ratio: 0.849 (h/g, admissible (underestimate))
+    Expansion ratio: 1493.0x path length (very poor)
+    Revisit ratio:   1.024 (path improvements / expanded)
+    Skip ratio:      0.497 (duplicates / total pops)
+    gap 1/8 (138.450, 116.544) -> (190.027, 190.700), 90.33 mm: joined (2 -> 1 parts); 1 search(es), 4572879 iterations, 3.4s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (200 segs, 6 vias, 4572879 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.5s)
+  Rescuing net_12 (failed, 2 disconnected parts)
+    bare-ball escape: U1.81 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.14 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3039145 (base 1000000)
+Route found in 3044145 iterations, path length: 1810
+  A* Search Statistics:
+    Cells expanded:  1,568,981 (popped from open set)
+    Cells pushed:    3,209,222 (added to open set)
+    Cells revisited: 1,516,906 (path improvements)
+    Duplicate skips: 1,470,164 (already in closed)
+    Path length:     1,810 grid steps
+    Path cost:       5,017,370
+    Via count:       6
+    Initial h:       4,192,601
+    Final g:         5,017,370
+    Open set size:   170,077 (at termination)
+    Closed set size: 1,568,980 (unique visited)
+    Heuristic ratio: 0.836 (h/g, admissible (underestimate))
+    Expansion ratio: 866.8x path length (very poor)
+    Revisit ratio:   0.967 (path improvements / expanded)
+    Skip ratio:      0.484 (duplicates / total pops)
+    gap 1/8 (102.732, 130.450) -> (168.947, 190.700), 89.52 mm: joined (2 -> 1 parts); 1 search(es), 3044145 iterations, 2.7s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (56 segs, 6 vias, 3044145 iters)
+    fully reconnected (2 -> 1 parts, 2.7s)
+  Rescuing net_120 (failed, 2 disconnected parts)
+    bare-ball escape: U1.189 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.168 dogbone (5 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1596964 (base 1000000)
+Route found in 1601964 iterations, path length: 1320
+  A* Search Statistics:
+    Cells expanded:  798,839 (popped from open set)
+    Cells pushed:    1,723,803 (added to open set)
+    Cells revisited: 833,916 (path improvements)
+    Duplicate skips: 798,125 (already in closed)
+    Path length:     1,320 grid steps
+    Path cost:       3,462,510
+    Via count:       7
+    Initial h:       3,087,188
+    Final g:         3,462,510
+    Open set size:   126,839 (at termination)
+    Closed set size: 798,838 (unique visited)
+    Heuristic ratio: 0.892 (h/g, admissible (underestimate))
+    Expansion ratio: 605.2x path length (very poor)
+    Revisit ratio:   1.044 (path improvements / expanded)
+    Skip ratio:      0.500 (duplicates / total pops)
+    gap 1/8 (197.200, 136.300) -> (138.450, 116.090), 62.13 mm: joined (2 -> 1 parts); 1 search(es), 1601964 iterations, 1.4s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (29 segs, 7 vias, 1601964 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.4s)
+  Rescuing net_121 (failed, 2 disconnected parts)
+    bare-ball escape: U1.190 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.14 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4699557 (base 1000000)
+Route found in 4704557 iterations, path length: 1697
+  A* Search Statistics:
+    Cells expanded:  2,339,455 (popped from open set)
+    Cells pushed:    4,887,093 (added to open set)
+    Cells revisited: 2,421,055 (path improvements)
+    Duplicate skips: 2,360,102 (already in closed)
+    Path length:     1,697 grid steps
+    Path cost:       5,272,332
+    Via count:       8
+    Initial h:       4,375,934
+    Final g:         5,272,332
+    Open set size:   187,536 (at termination)
+    Closed set size: 2,339,454 (unique visited)
+    Heuristic ratio: 0.830 (h/g, admissible (underestimate))
+    Expansion ratio: 1378.6x path length (very poor)
+    Revisit ratio:   1.035 (path improvements / expanded)
+    Skip ratio:      0.502 (duplicates / total pops)
+    gap 1/8 (138.450, 115.635) -> (186.947, 190.700), 89.37 mm: joined (2 -> 1 parts); 1 search(es), 4704557 iterations, 3.7s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (218 segs, 8 vias, 4704557 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.7s)
+  Rescuing net_122 (failed, 2 disconnected parts)
+    bare-ball escape: U1.191 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.159 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2824792 (base 1000000)
+Route found in 2829792 iterations, path length: 1407
+  A* Search Statistics:
+    Cells expanded:  1,367,144 (popped from open set)
+    Cells pushed:    2,956,358 (added to open set)
+    Cells revisited: 1,504,053 (path improvements)
+    Duplicate skips: 1,457,648 (already in closed)
+    Path length:     1,407 grid steps
+    Path cost:       3,795,812
+    Via count:       7
+    Initial h:       3,208,118
+    Final g:         3,795,812
+    Open set size:   131,566 (at termination)
+    Closed set size: 1,367,143 (unique visited)
+    Heuristic ratio: 0.845 (h/g, admissible (underestimate))
+    Expansion ratio: 971.7x path length (very poor)
+    Revisit ratio:   1.100 (path improvements / expanded)
+    Skip ratio:      0.516 (duplicates / total pops)
+    gap 1/8 (138.450, 115.181) -> (197.200, 141.767), 64.49 mm: joined (2 -> 1 parts); 1 search(es), 2829792 iterations, 2.2s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (78 segs, 7 vias, 2829792 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.2s)
+  Rescuing net_123 (failed, 2 disconnected parts)
+    bare-ball escape: U1.192 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.21 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4642117 (base 1000000)
+Route found in 4647117 iterations, path length: 1622
+  A* Search Statistics:
+    Cells expanded:  2,338,575 (popped from open set)
+    Cells pushed:    4,804,654 (added to open set)
+    Cells revisited: 2,351,930 (path improvements)
+    Duplicate skips: 2,303,542 (already in closed)
+    Path length:     1,622 grid steps
+    Path cost:       5,360,590
+    Via count:       6
+    Initial h:       4,456,374
+    Final g:         5,360,590
+    Open set size:   162,537 (at termination)
+    Closed set size: 2,338,574 (unique visited)
+    Heuristic ratio: 0.831 (h/g, admissible (underestimate))
+    Expansion ratio: 1441.8x path length (very poor)
+    Revisit ratio:   1.006 (path improvements / expanded)
+    Skip ratio:      0.496 (duplicates / total pops)
+    gap 1/8 (138.450, 114.727) -> (189.000, 190.700), 91.25 mm: joined (2 -> 1 parts); 1 search(es), 4647117 iterations, 3.5s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (206 segs, 6 vias, 4647117 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.6s)
+  Rescuing net_124 (failed, 2 disconnected parts)
+    bare-ball escape: U1.193 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.166 dogbone (8 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2385072 (base 1000000)
+Route found in 2390072 iterations, path length: 1356
+  A* Search Statistics:
+    Cells expanded:  1,137,780 (popped from open set)
+    Cells pushed:    2,541,463 (added to open set)
+    Cells revisited: 1,303,413 (path improvements)
+    Duplicate skips: 1,247,292 (already in closed)
+    Path length:     1,356 grid steps
+    Path cost:       3,807,696
+    Via count:       5
+    Initial h:       3,143,368
+    Final g:         3,807,696
+    Open set size:   156,391 (at termination)
+    Closed set size: 1,137,779 (unique visited)
+    Heuristic ratio: 0.826 (h/g, admissible (underestimate))
+    Expansion ratio: 839.1x path length (very poor)
+    Revisit ratio:   1.146 (path improvements / expanded)
+    Skip ratio:      0.523 (duplicates / total pops)
+    gap 1/8 (197.200, 137.400) -> (138.450, 114.272), 63.14 mm: joined (2 -> 1 parts); 1 search(es), 2390072 iterations, 1.9s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (29 segs, 5 vias, 2390072 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.9s)
+  Rescuing net_125 (failed, 2 disconnected parts)
+    bare-ball escape: U1.194 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.27 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1405854 (base 1000000)
+Route found in 1410854 iterations, path length: 967
+  A* Search Statistics:
+    Cells expanded:  721,119 (popped from open set)
+    Cells pushed:    1,485,094 (added to open set)
+    Cells revisited: 716,681 (path improvements)
+    Duplicate skips: 684,735 (already in closed)
+    Path length:     967 grid steps
+    Path cost:       2,546,468
+    Via count:       4
+    Initial h:       2,280,031
+    Final g:         2,546,468
+    Open set size:   79,240 (at termination)
+    Closed set size: 721,118 (unique visited)
+    Heuristic ratio: 0.895 (h/g, admissible (underestimate))
+    Expansion ratio: 745.7x path length (very poor)
+    Revisit ratio:   0.994 (path improvements / expanded)
+    Skip ratio:      0.487 (duplicates / total pops)
+    gap 1/8 (138.450, 113.818) -> (192.080, 190.700), 93.74 mm: joined (2 -> 1 parts); 1 search(es), 1410854 iterations, 0.9s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (39 segs, 4 vias, 1410854 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.0s)
+  Rescuing net_126 (failed, 2 disconnected parts)
+    bare-ball escape: U1.195 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.172 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2048263 (base 1000000)
+Route found in 2053263 iterations, path length: 1261
+  A* Search Statistics:
+    Cells expanded:  982,961 (popped from open set)
+    Cells pushed:    2,223,972 (added to open set)
+    Cells revisited: 1,128,149 (path improvements)
+    Duplicate skips: 1,065,302 (already in closed)
+    Path length:     1,261 grid steps
+    Path cost:       3,492,340
+    Via count:       5
+    Initial h:       3,098,615
+    Final g:         3,492,340
+    Open set size:   175,709 (at termination)
+    Closed set size: 982,960 (unique visited)
+    Heuristic ratio: 0.887 (h/g, admissible (underestimate))
+    Expansion ratio: 779.5x path length (very poor)
+    Revisit ratio:   1.148 (path improvements / expanded)
+    Skip ratio:      0.520 (duplicates / total pops)
+    gap 1/8 (138.450, 113.363) -> (197.200, 134.149), 62.32 mm: joined (2 -> 1 parts); 1 search(es), 2053263 iterations, 1.7s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (30 segs, 5 vias, 2053263 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.8s)
+  Rescuing net_127 (failed, 2 disconnected parts)
+    bare-ball escape: U1.196 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.34 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1334938 (base 1000000)
+Route found in 1339938 iterations, path length: 853
+  A* Search Statistics:
+    Cells expanded:  689,100 (popped from open set)
+    Cells pushed:    1,394,504 (added to open set)
+    Cells revisited: 673,049 (path improvements)
+    Duplicate skips: 645,838 (already in closed)
+    Path length:     853 grid steps
+    Path cost:       2,776,234
+    Via count:       8
+    Initial h:       2,319,775
+    Final g:         2,776,234
+    Open set size:   59,566 (at termination)
+    Closed set size: 689,099 (unique visited)
+    Heuristic ratio: 0.836 (h/g, admissible (underestimate))
+    Expansion ratio: 807.9x path length (very poor)
+    Revisit ratio:   0.977 (path improvements / expanded)
+    Skip ratio:      0.484 (duplicates / total pops)
+    gap 1/8 (138.450, 112.909) -> (194.133, 190.700), 95.67 mm: joined (2 -> 1 parts); 1 search(es), 1339938 iterations, 0.9s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (85 segs, 8 vias, 1339938 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.0s)
+  Rescuing net_128 (failed, 2 disconnected parts)
+    bare-ball escape: U1.197 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.179 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1301774 (base 1000000)
+Route found in 1306774 iterations, path length: 1203
+  A* Search Statistics:
+    Cells expanded:  634,208 (popped from open set)
+    Cells pushed:    1,457,311 (added to open set)
+    Cells revisited: 728,667 (path improvements)
+    Duplicate skips: 667,566 (already in closed)
+    Path length:     1,203 grid steps
+    Path cost:       3,265,930
+    Via count:       5
+    Initial h:       3,032,913
+    Final g:         3,265,930
+    Open set size:   155,537 (at termination)
+    Closed set size: 634,207 (unique visited)
+    Heuristic ratio: 0.929 (h/g, admissible (underestimate))
+    Expansion ratio: 527.2x path length (very poor)
+    Revisit ratio:   1.149 (path improvements / expanded)
+    Skip ratio:      0.513 (duplicates / total pops)
+    gap 1/8 (138.450, 112.454) -> (197.200, 129.795), 61.26 mm: joined (2 -> 1 parts); 1 search(es), 1306774 iterations, 1.3s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (35 segs, 5 vias, 1306774 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.3s)
+  Rescuing net_129 (failed, 2 disconnected parts)
+    bare-ball escape: U1.198 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.25 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1288433 (base 1000000)
+Route found in 1293433 iterations, path length: 1093
+  A* Search Statistics:
+    Cells expanded:  660,627 (popped from open set)
+    Cells pushed:    1,341,189 (added to open set)
+    Cells revisited: 651,142 (path improvements)
+    Duplicate skips: 627,806 (already in closed)
+    Path length:     1,093 grid steps
+    Path cost:       2,575,428
+    Via count:       6
+    Initial h:       2,311,909
+    Final g:         2,575,428
+    Open set size:   52,756 (at termination)
+    Closed set size: 660,626 (unique visited)
+    Heuristic ratio: 0.898 (h/g, admissible (underestimate))
+    Expansion ratio: 604.4x path length (very poor)
+    Revisit ratio:   0.986 (path improvements / expanded)
+    Skip ratio:      0.487 (duplicates / total pops)
+    gap 1/8 (138.450, 112.000) -> (191.053, 190.700), 94.66 mm: joined (2 -> 1 parts); 1 search(es), 1293433 iterations, 0.9s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (91 segs, 6 vias, 1293433 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 0.9s)
+  Rescuing net_13 (failed, 2 disconnected parts)
+    bare-ball escape: U1.82 dogbone (6 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.159 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+No route found after 1000000 iterations (forward), trying backward...
+dynamic iterations (#529): search extended to 1381499 (base 1000000)
+Route found in 2386499 iterations, path length: 1603
+  A* Search Statistics:
+    Cells expanded:  701,262 (popped from open set)
+    Cells pushed:    1,495,742 (added to open set)
+    Cells revisited: 730,746 (path improvements)
+    Duplicate skips: 680,237 (already in closed)
+    Path length:     1,603 grid steps
+    Path cost:       4,432,348
+    Via count:       10
+    Initial h:       3,711,197
+    Final g:         4,432,348
+    Open set size:   114,243 (at termination)
+    Closed set size: 701,261 (unique visited)
+    Heuristic ratio: 0.837 (h/g, admissible (underestimate))
+    Expansion ratio: 437.5x path length (very poor)
+    Revisit ratio:   1.042 (path improvements / expanded)
+    Skip ratio:      0.492 (duplicates / total pops)
+    gap 1/8 (103.200, 130.400) -> (179.200, 141.767), 76.85 mm: joined (2 -> 1 parts); 1 search(es), 2386499 iterations, 1.8s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (37 segs, 10 vias, 2386499 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.8s)
+  Rescuing net_130 (failed, 2 disconnected parts)
+    bare-ball escape: U1.199 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.170 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2412471 (base 1000000)
+Route found in 2417471 iterations, path length: 1345
+  A* Search Statistics:
+    Cells expanded:  1,194,302 (popped from open set)
+    Cells pushed:    2,586,871 (added to open set)
+    Cells revisited: 1,269,020 (path improvements)
+    Duplicate skips: 1,218,169 (already in closed)
+    Path length:     1,345 grid steps
+    Path cost:       3,672,328
+    Via count:       7
+    Initial h:       3,153,842
+    Final g:         3,672,328
+    Open set size:   174,400 (at termination)
+    Closed set size: 1,194,301 (unique visited)
+    Heuristic ratio: 0.859 (h/g, admissible (underestimate))
+    Expansion ratio: 888.0x path length (very poor)
+    Revisit ratio:   1.063 (path improvements / expanded)
+    Skip ratio:      0.505 (duplicates / total pops)
+    gap 1/8 (138.450, 111.546) -> (197.200, 135.237), 63.35 mm: joined (2 -> 1 parts); 1 search(es), 2417471 iterations, 2.0s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (91 segs, 7 vias, 2417471 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 2.0s)
+  Rescuing net_131 (failed, 2 disconnected parts)
+    bare-ball escape: U1.200 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.32 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1385599 (base 1000000)
+Route found in 1390599 iterations, path length: 898
+  A* Search Statistics:
+    Cells expanded:  707,381 (popped from open set)
+    Cells pushed:    1,436,782 (added to open set)
+    Cells revisited: 701,296 (path improvements)
+    Duplicate skips: 678,218 (already in closed)
+    Path length:     898 grid steps
+    Path cost:       2,919,592
+    Via count:       7
+    Initial h:       2,351,653
+    Final g:         2,919,592
+    Open set size:   51,183 (at termination)
+    Closed set size: 707,380 (unique visited)
+    Heuristic ratio: 0.805 (h/g, admissible (underestimate))
+    Expansion ratio: 787.7x path length (very poor)
+    Revisit ratio:   0.991 (path improvements / expanded)
+    Skip ratio:      0.489 (duplicates / total pops)
+    gap 1/8 (138.450, 111.091) -> (193.107, 190.700), 96.57 mm: joined (2 -> 1 parts); 1 search(es), 1390599 iterations, 0.9s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (82 segs, 7 vias, 1390599 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.0s)
+  Rescuing net_132 (failed, 2 disconnected parts)
+    bare-ball escape: U1.201 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.177 dogbone (28 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1827364 (base 1000000)
+Route found in 1832364 iterations, path length: 1212
+  A* Search Statistics:
+    Cells expanded:  842,868 (popped from open set)
+    Cells pushed:    1,918,904 (added to open set)
+    Cells revisited: 1,014,927 (path improvements)
+    Duplicate skips: 984,496 (already in closed)
+    Path length:     1,212 grid steps
+    Path cost:       3,749,376
+    Via count:       7
+    Initial h:       3,026,188
+    Final g:         3,749,376
+    Open set size:   91,540 (at termination)
+    Closed set size: 842,867 (unique visited)
+    Heuristic ratio: 0.807 (h/g, admissible (underestimate))
+    Expansion ratio: 695.4x path length (very poor)
+    Revisit ratio:   1.204 (path improvements / expanded)
+    Skip ratio:      0.539 (duplicates / total pops)
+    gap 1/8 (196.350, 129.700) -> (138.450, 110.637), 60.96 mm: joined (2 -> 1 parts); 1 search(es), 1832364 iterations, 1.6s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (26 segs, 7 vias, 1832364 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.7s)
+  Rescuing net_133 (failed, 2 disconnected parts)
+    bare-ball escape: U1.202 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.38 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1530085 (base 1000000)
+Route found in 1535085 iterations, path length: 1156
+  A* Search Statistics:
+    Cells expanded:  787,755 (popped from open set)
+    Cells pushed:    1,587,285 (added to open set)
+    Cells revisited: 764,388 (path improvements)
+    Duplicate skips: 742,330 (already in closed)
+    Path length:     1,156 grid steps
+    Path cost:       2,691,112
+    Via count:       6
+    Initial h:       2,401,871
+    Final g:         2,691,112
+    Open set size:   57,200 (at termination)
+    Closed set size: 787,754 (unique visited)
+    Heuristic ratio: 0.893 (h/g, admissible (underestimate))
+    Expansion ratio: 681.4x path length (very poor)
+    Revisit ratio:   0.970 (path improvements / expanded)
+    Skip ratio:      0.485 (duplicates / total pops)
+    gap 1/8 (138.450, 110.182) -> (196.187, 190.700), 99.08 mm: joined (2 -> 1 parts); 1 search(es), 1535085 iterations, 1.0s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (83 segs, 6 vias, 1535085 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.1s)
+  Rescuing net_134 (failed, 2 disconnected parts)
+    bare-ball escape: U1.203 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.183 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1309290 (base 1000000)
+Route found in 1314290 iterations, path length: 1213
+  A* Search Statistics:
+    Cells expanded:  651,360 (popped from open set)
+    Cells pushed:    1,461,029 (added to open set)
+    Cells revisited: 717,514 (path improvements)
+    Duplicate skips: 657,930 (already in closed)
+    Path length:     1,213 grid steps
+    Path cost:       3,273,150
+    Via count:       5
+    Initial h:       3,042,435
+    Final g:         3,273,150
+    Open set size:   151,739 (at termination)
+    Closed set size: 651,359 (unique visited)
+    Heuristic ratio: 0.930 (h/g, admissible (underestimate))
+    Expansion ratio: 537.0x path length (very poor)
+    Revisit ratio:   1.102 (path improvements / expanded)
+    Skip ratio:      0.503 (duplicates / total pops)
+    gap 1/8 (138.450, 109.728) -> (197.200, 127.619), 61.41 mm: joined (2 -> 1 parts); 1 search(es), 1314290 iterations, 1.3s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (29 segs, 5 vias, 1314290 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.4s)
+  Rescuing net_135 (failed, 2 disconnected parts)
+    bare-ball escape: U1.204 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.45 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1682402 (base 1000000)
+Route found in 1687402 iterations, path length: 1079
+  A* Search Statistics:
+    Cells expanded:  877,874 (popped from open set)
+    Cells pushed:    1,748,409 (added to open set)
+    Cells revisited: 832,124 (path improvements)
+    Duplicate skips: 804,528 (already in closed)
+    Path length:     1,079 grid steps
+    Path cost:       2,960,556
+    Via count:       6
+    Initial h:       2,383,793
+    Final g:         2,960,556
+    Open set size:   66,007 (at termination)
+    Closed set size: 877,873 (unique visited)
+    Heuristic ratio: 0.805 (h/g, admissible (underestimate))
+    Expansion ratio: 813.6x path length (very poor)
+    Revisit ratio:   0.948 (path improvements / expanded)
+    Skip ratio:      0.478 (duplicates / total pops)
+    gap 1/8 (138.450, 109.273) -> (197.200, 188.567), 98.69 mm: joined (2 -> 1 parts); 1 search(es), 1687402 iterations, 1.2s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (251 segs, 6 vias, 1687402 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.3s)
+  Rescuing net_136 (failed, 2 disconnected parts)
+    bare-ball escape: U1.205 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.190 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1222305 (base 1000000)
+Route found in 1227305 iterations, path length: 1196
+  A* Search Statistics:
+    Cells expanded:  599,256 (popped from open set)
+    Cells pushed:    1,370,624 (added to open set)
+    Cells revisited: 687,703 (path improvements)
+    Duplicate skips: 623,049 (already in closed)
+    Path length:     1,196 grid steps
+    Path cost:       3,149,114
+    Via count:       5
+    Initial h:       2,977,685
+    Final g:         3,149,114
+    Open set size:   148,319 (at termination)
+    Closed set size: 599,255 (unique visited)
+    Heuristic ratio: 0.946 (h/g, admissible (underestimate))
+    Expansion ratio: 501.1x path length (very poor)
+    Revisit ratio:   1.148 (path improvements / expanded)
+    Skip ratio:      0.510 (duplicates / total pops)
+    gap 1/8 (138.450, 108.819) -> (197.200, 123.265), 60.50 mm: joined (2 -> 1 parts); 1 search(es), 1227305 iterations, 1.2s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (32 segs, 5 vias, 1227305 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.2s)
+  Rescuing net_137 (failed, 2 disconnected parts)
+    bare-ball escape: U1.206 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.36 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1679161 (base 1000000)
+Route found in 1684161 iterations, path length: 1180
+  A* Search Statistics:
+    Cells expanded:  874,621 (popped from open set)
+    Cells pushed:    1,740,690 (added to open set)
+    Cells revisited: 829,210 (path improvements)
+    Duplicate skips: 804,540 (already in closed)
+    Path length:     1,180 grid steps
+    Path cost:       3,010,464
+    Via count:       8
+    Initial h:       2,433,749
+    Final g:         3,010,464
+    Open set size:   61,529 (at termination)
+    Closed set size: 874,620 (unique visited)
+    Heuristic ratio: 0.808 (h/g, admissible (underestimate))
+    Expansion ratio: 741.2x path length (very poor)
+    Revisit ratio:   0.948 (path improvements / expanded)
+    Skip ratio:      0.479 (duplicates / total pops)
+    gap 1/8 (138.450, 108.365) -> (195.160, 190.700), 99.98 mm: joined (2 -> 1 parts); 1 search(es), 1684161 iterations, 1.1s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (94 segs, 8 vias, 1684161 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.2s)
+  Rescuing net_138 (failed, 2 disconnected parts)
+    bare-ball escape: U1.207 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.181 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 2079607 (base 1000000)
+Route found in 2084607 iterations, path length: 1252
+  A* Search Statistics:
+    Cells expanded:  1,017,917 (popped from open set)
+    Cells pushed:    2,217,640 (added to open set)
+    Cells revisited: 1,106,897 (path improvements)
+    Duplicate skips: 1,061,690 (already in closed)
+    Path length:     1,252 grid steps
+    Path cost:       3,485,848
+    Via count:       5
+    Initial h:       3,098,615
+    Final g:         3,485,848
+    Open set size:   138,033 (at termination)
+    Closed set size: 1,017,916 (unique visited)
+    Heuristic ratio: 0.889 (h/g, admissible (underestimate))
+    Expansion ratio: 813.0x path length (very poor)
+    Revisit ratio:   1.087 (path improvements / expanded)
+    Skip ratio:      0.511 (duplicates / total pops)
+    gap 1/8 (138.450, 107.910) -> (197.200, 128.707), 62.32 mm: joined (2 -> 1 parts); 1 search(es), 2084607 iterations, 1.8s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (29 segs, 5 vias, 2084607 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.8s)
+  Rescuing net_139 (failed, 2 disconnected parts)
+    bare-ball escape: U1.208 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.43 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1483712 (base 1000000)
+Route found in 1488712 iterations, path length: 1111
+  A* Search Statistics:
+    Cells expanded:  779,661 (popped from open set)
+    Cells pushed:    1,537,885 (added to open set)
+    Cells revisited: 723,784 (path improvements)
+    Duplicate skips: 704,051 (already in closed)
+    Path length:     1,111 grid steps
+    Path cost:       2,764,138
+    Via count:       6
+    Initial h:       2,450,493
+    Final g:         2,764,138
+    Open set size:   54,173 (at termination)
+    Closed set size: 779,660 (unique visited)
+    Heuristic ratio: 0.887 (h/g, admissible (underestimate))
+    Expansion ratio: 701.8x path length (very poor)
+    Revisit ratio:   0.928 (path improvements / expanded)
+    Skip ratio:      0.475 (duplicates / total pops)
+    gap 1/8 (138.450, 107.456) -> (197.200, 189.656), 101.04 mm: joined (2 -> 1 parts); 1 search(es), 1488712 iterations, 1.0s
+    rescued a gap: grid 0.1, clearance 0.127, track 0.127 (38 segs, 6 vias, 1488712 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.1s)
+  Rescuing net_14 (failed, 2 disconnected parts)
+    bare-ball escape: U1.83 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J1.21 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 3255205 (base 1000000)
+Route found in 3260205 iterations, path length: 1497
+  A* Search Statistics:
+    Cells expanded:  1,616,964 (popped from open set)
+    Cells pushed:    3,424,479 (added to open set)
+    Cells revisited: 1,694,101 (path improvements)
+    Duplicate skips: 1,638,241 (already in closed)
+    Path length:     1,497 grid steps
+    Path cost:       5,379,350
+    Via count:       8
+    Initial h:       4,245,501
+    Final g:         5,379,350
+    Open set size:   169,274 (at termination)
+    Closed set size: 1,616,963 (unique visited)
+    Heuristic ratio: 0.789 (h/g, admissible (underestimate))
+    Expansion ratio: 1080.1x path length (very poor)
+    Revisit ratio:   1.048 (path improvements / expanded)
+    Skip ratio:      0.503 (duplicates / total pops)
+    gap 1/8 (103.600, 130.500) -> (171.000, 190.700), 90.37 mm: joined (2 -> 1 parts); 1 search(es), 3260205 iterations, 2.7s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (26 segs, 8 vias, 3260205 iters)
+    fully reconnected (2 -> 1 parts, 2.7s)
+  Rescuing net_140 (failed, 2 disconnected parts)
+    bare-ball escape: U1.209 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.188 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 1314503 (base 1000000)
+Route found in 1319503 iterations, path length: 1207
+  A* Search Statistics:
+    Cells expanded:  645,709 (popped from open set)
+    Cells pushed:    1,460,914 (added to open set)
+    Cells revisited: 718,286 (path improvements)
+    Duplicate skips: 668,794 (already in closed)
+    Path length:     1,207 grid steps
+    Path cost:       3,242,070
+    Via count:       7
+    Initial h:       3,032,913
+    Final g:         3,242,070
+    Open set size:   146,411 (at termination)
+    Closed set size: 645,708 (unique visited)
+    Heuristic ratio: 0.935 (h/g, admissible (underestimate))
+    Expansion ratio: 535.0x path length (very poor)
+    Revisit ratio:   1.112 (path improvements / expanded)
+    Skip ratio:      0.509 (duplicates / total pops)
+    gap 1/8 (138.450, 107.001) -> (197.200, 124.353), 61.26 mm: joined (2 -> 1 parts); 1 search(es), 1319503 iterations, 1.3s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (44 segs, 7 vias, 1319503 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.3s)
+  Rescuing net_141 (failed, 2 disconnected parts)
+    bare-ball escape: U1.210 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.97 dogbone (4 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 4814946 (base 1000000)
+Route found in 4819946 iterations, path length: 1666
+  A* Search Statistics:
+    Cells expanded:  2,582,301 (popped from open set)
+    Cells pushed:    4,926,977 (added to open set)
+    Cells revisited: 2,265,372 (path improvements)
+    Duplicate skips: 2,232,645 (already in closed)
+    Path length:     1,666 grid steps
+    Path cost:       4,999,744
+    Via count:       10
+    Initial h:       3,839,735
+    Final g:         4,999,744
+    Open set size:   112,031 (at termination)
+    Closed set size: 2,582,300 (unique visited)
+    Heuristic ratio: 0.768 (h/g, admissible (underestimate))
+    Expansion ratio: 1550.0x path length (very poor)
+    Revisit ratio:   0.877 (path improvements / expanded)
+    Skip ratio:      0.464 (duplicates / total pops)
+    gap 1/8 (197.200, 165.700) -> (138.450, 106.547), 83.37 mm: joined (2 -> 1 parts); 1 search(es), 4819946 iterations, 3.6s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (42 segs, 10 vias, 4819946 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 3.6s)
+  Rescuing net_142 (failed, 2 disconnected parts)
+    bare-ball escape: U1.211 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.242 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+Route found in 576158 iterations, path length: 1183
+  A* Search Statistics:
+    Cells expanded:  276,635 (popped from open set)
+    Cells pushed:    685,169 (added to open set)
+    Cells revisited: 333,076 (path improvements)
+    Duplicate skips: 294,523 (already in closed)
+    Path length:     1,183 grid steps
+    Path cost:       2,772,272
+    Via count:       7
+    Initial h:       2,759,632
+    Final g:         2,772,272
+    Open set size:   114,011 (at termination)
+    Closed set size: 276,634 (unique visited)
+    Heuristic ratio: 0.995 (h/g, perfect heuristic)
+    Expansion ratio: 233.8x path length (very poor)
+    Revisit ratio:   1.204 (path improvements / expanded)
+    Skip ratio:      0.516 (duplicates / total pops)
+    gap 1/8 (138.450, 106.092) -> (197.200, 109.116), 58.83 mm: joined (2 -> 1 parts); 1 search(es), 576158 iterations, 0.9s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (28 segs, 7 vias, 576158 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 0.9s)
+  Rescuing net_143 (failed, 2 disconnected parts)
+    bare-ball escape: U1.212 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.104 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 5182629 (base 1000000)
+Route found in 5187629 iterations, path length: 1603
+  A* Search Statistics:
+    Cells expanded:  2,704,150 (popped from open set)
+    Cells pushed:    5,350,399 (added to open set)
+    Cells revisited: 2,543,722 (path improvements)
+    Duplicate skips: 2,478,479 (already in closed)
+    Path length:     1,603 grid steps
+    Path cost:       5,305,850
+    Via count:       5
+    Initial h:       3,805,147
+    Final g:         5,305,850
+    Open set size:   167,770 (at termination)
+    Closed set size: 2,704,149 (unique visited)
+    Heuristic ratio: 0.717 (h/g, admissible (underestimate))
+    Expansion ratio: 1686.9x path length (very poor)
+    Revisit ratio:   0.941 (path improvements / expanded)
+    Skip ratio:      0.478 (duplicates / total pops)
+    gap 1/8 (138.450, 105.638) -> (197.200, 163.535), 82.48 mm: joined (2 -> 1 parts); 1 search(es), 5187629 iterations, 4.0s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (35 segs, 5 vias, 5187629 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 4.0s)
+  Rescuing net_144 (failed, 2 disconnected parts)
+    bare-ball escape: U1.213 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.249 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+Route found in 373270 iterations, path length: 1184
+  A* Search Statistics:
+    Cells expanded:  174,798 (popped from open set)
+    Cells pushed:    453,863 (added to open set)
+    Cells revisited: 214,509 (path improvements)
+    Duplicate skips: 193,472 (already in closed)
+    Path length:     1,184 grid steps
+    Path cost:       2,530,878
+    Via count:       7
+    Initial h:       2,711,069
+    Final g:         2,530,878
+    Open set size:   85,593 (at termination)
+    Closed set size: 174,797 (unique visited)
+    Heuristic ratio: 1.071 (h/g, weighted A* (h_weight ~1.1))
+    Expansion ratio: 147.6x path length (very poor)
+    Revisit ratio:   1.227 (path improvements / expanded)
+    Skip ratio:      0.525 (duplicates / total pops)
+    gap 1/8 (138.450, 105.183) -> (197.200, 104.763), 58.75 mm: joined (2 -> 1 parts); 1 search(es), 373270 iterations, 0.8s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (29 segs, 7 vias, 373270 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 0.8s)
+  Rescuing net_145 (failed, 2 disconnected parts)
+    bare-ball escape: U1.214 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.95 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 6710351 (base 1000000)
+Route found in 6715351 iterations, path length: 1661
+  A* Search Statistics:
+    Cells expanded:  3,490,490 (popped from open set)
+    Cells pushed:    6,875,707 (added to open set)
+    Cells revisited: 3,271,858 (path improvements)
+    Duplicate skips: 3,219,861 (already in closed)
+    Path length:     1,661 grid steps
+    Path cost:       5,469,310
+    Via count:       8
+    Initial h:       3,973,135
+    Final g:         5,469,310
+    Open set size:   165,356 (at termination)
+    Closed set size: 3,490,489 (unique visited)
+    Heuristic ratio: 0.726 (h/g, admissible (underestimate))
+    Expansion ratio: 2101.4x path length (very poor)
+    Revisit ratio:   0.937 (path improvements / expanded)
+    Skip ratio:      0.480 (duplicates / total pops)
+    gap 1/8 (138.450, 104.729) -> (197.200, 166.800), 85.47 mm: joined (2 -> 1 parts); 1 search(es), 6715351 iterations, 5.0s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (25 segs, 8 vias, 6715351 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 5.0s)
+  Rescuing net_146 (failed, 2 disconnected parts)
+    bare-ball escape: U1.215 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.240 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+Route found in 645526 iterations, path length: 1230
+  A* Search Statistics:
+    Cells expanded:  339,216 (popped from open set)
+    Cells pushed:    778,436 (added to open set)
+    Cells revisited: 341,810 (path improvements)
+    Duplicate skips: 301,310 (already in closed)
+    Path length:     1,230 grid steps
+    Path cost:       2,962,442
+    Via count:       7
+    Initial h:       2,815,811
+    Final g:         2,962,442
+    Open set size:   137,910 (at termination)
+    Closed set size: 339,215 (unique visited)
+    Heuristic ratio: 0.951 (h/g, admissible (underestimate))
+    Expansion ratio: 275.8x path length (very poor)
+    Revisit ratio:   1.008 (path improvements / expanded)
+    Skip ratio:      0.470 (duplicates / total pops)
+    gap 1/8 (138.450, 104.275) -> (197.200, 110.205), 59.05 mm: joined (2 -> 1 parts); 1 search(es), 645526 iterations, 0.9s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (39 segs, 7 vias, 645526 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 1.0s)
+  Rescuing net_147 (failed, 2 disconnected parts)
+    bare-ball escape: U1.216 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.102 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 6342577 (base 1000000)
+Route found in 6347577 iterations, path length: 1823
+  A* Search Statistics:
+    Cells expanded:  3,275,964 (popped from open set)
+    Cells pushed:    6,486,944 (added to open set)
+    Cells revisited: 3,113,288 (path improvements)
+    Duplicate skips: 3,066,613 (already in closed)
+    Path length:     1,823 grid steps
+    Path cost:       5,750,838
+    Via count:       9
+    Initial h:       3,915,635
+    Final g:         5,750,838
+    Open set size:   144,367 (at termination)
+    Closed set size: 3,275,963 (unique visited)
+    Heuristic ratio: 0.681 (h/g, admissible (underestimate))
+    Expansion ratio: 1797.0x path length (very poor)
+    Revisit ratio:   0.950 (path improvements / expanded)
+    Skip ratio:      0.483 (duplicates / total pops)
+    gap 1/8 (138.450, 103.820) -> (197.200, 164.623), 84.55 mm: joined (2 -> 1 parts); 1 search(es), 6347577 iterations, 4.7s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (52 segs, 9 vias, 6347577 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 4.7s)
+  Rescuing net_148 (failed, 2 disconnected parts)
+    bare-ball escape: U1.217 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.247 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+Route found in 467483 iterations, path length: 1183
+  A* Search Statistics:
+    Cells expanded:  232,821 (popped from open set)
+    Cells pushed:    569,066 (added to open set)
+    Cells revisited: 259,346 (path improvements)
+    Duplicate skips: 229,662 (already in closed)
+    Path length:     1,183 grid steps
+    Path cost:       2,669,614
+    Via count:       7
+    Initial h:       2,750,110
+    Final g:         2,669,614
+    Open set size:   106,583 (at termination)
+    Closed set size: 232,820 (unique visited)
+    Heuristic ratio: 1.030 (h/g, weighted A* (h_weight ~1.0))
+    Expansion ratio: 196.8x path length (very poor)
+    Revisit ratio:   1.114 (path improvements / expanded)
+    Skip ratio:      0.497 (duplicates / total pops)
+    gap 1/8 (138.450, 103.366) -> (197.200, 105.851), 58.80 mm: joined (2 -> 1 parts); 1 search(es), 467483 iterations, 0.8s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (36 segs, 7 vias, 467483 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 0.9s)
+  Rescuing net_149 (failed, 2 disconnected parts)
+    bare-ball escape: U1.218 dogbone (0 seg(s), 1 via(s)) (#666)
+    bare-ball escape: J2.108 dogbone (0 seg(s), 1 via(s)) (#666)
+Probe: forward=2500, backward=2500 iters, trying forward with full iterations...
+dynamic iterations (#529): search extended to 6634095 (base 1000000)
+Route found in 6639095 iterations, path length: 1551
+  A* Search Statistics:
+    Cells expanded:  3,420,082 (popped from open set)
+    Cells pushed:    6,791,997 (added to open set)
+    Cells revisited: 3,263,970 (path improvements)
+    Duplicate skips: 3,214,013 (already in closed)
+    Path length:     1,551 grid steps
+    Path cost:       5,806,068
+    Via count:       9
+    Initial h:       3,815,621
+    Final g:         5,806,068
+    Open set size:   157,902 (at termination)
+    Closed set size: 3,420,081 (unique visited)
+    Heuristic ratio: 0.657 (h/g, admissible (underestimate))
+    Expansion ratio: 2205.1x path length (very poor)
+    Revisit ratio:   0.954 (path improvements / expanded)
+    Skip ratio:      0.484 (duplicates / total pops)
+    gap 1/8 (138.450, 102.911) -> (197.200, 161.358), 82.87 mm: joined (2 -> 1 parts); 1 search(es), 6639095 iterations, 4.9s
+    rescued a gap: grid 0.05, clearance 0.127, track 0.127 (80 segs, 9 vias, 6639095 iters)
+    bare-ball escape via withdrawn: it joins nothing across layers (1 via(s)) (#666)
+    fully reconnected (2 -> 1 parts, 4.9s)
+Rescue pass: 55 recovered, 0 improved, 0 unchanged (124.4s)
+
+Pre-existing rip outcome(s) (1 net(s)):
+  'net_292' (was blocking 'net_11'): original copper restored
+Closed 1 stub gap(s) to same-net copper
+Cycle prune: removed 60 redundant loop segment(s) across 38 net(s)
+Dead-end sweep: trimmed 9 dead-end segment(s) and 0 unsupported via(s)
+Octolinear smoothing: collapsed 251 staircase span(s) on 53 net(s), -37.83 mm of copper (#536)
+Merged 31 collinear joint(s) on 19 net(s): -31 redundant segment(s) (#811)
+  Via span: 37 via(s) laid by a through-via site written as micro F.Cu-In1.Cu
+
+============================================================
+Routing complete
+============================================================
+  Single-ended:  55/55 routed
+  Total vias:    386
+  Search time:   1.56s (net search only, not the whole run)
+  Iterations:    1,045,000
+  History congestion (#590): 1 contest + 1 rip + 56 blocked-frontier event(s) over 8452 cell(s), peak 0.50mm-equiv (inc 0.1mm, cap 0.5, escalate 0.0, rip weight 1.0, frontier weight 0.25), 0.02s of field upkeep
+JSON_SUMMARY: {"routed_single": ["net_147", "net_145", "net_135", "net_107", "net_108", "net_11", "net_128", "net_120", "net_126", "net_112", "net_118", "net_110", "net_13", "net_106", "net_143", "net_149", "net_141", "net_113", "net_115", "net_121", "net_123", "net_129", "net_131", "net_137", "net_139", "net_144", "net_142", "net_136", "net_134", "net_103", "net_109", "net_111", "net_117", "net_119", "net_10", "net_125", "net_127", "net_133", "net_148", "net_146", "net_105", "net_140", "net_104", "net_132", "net_138", "net_124", "net_130", "net_116", "net_122", "net_102", "net_101", "net_114", "net_100", "net_12", "net_14"], "failed_single": [], "open_single": [], "failed_multipoint": [], "multipoint_nets": 0, "multipoint_pads_connected": 0, "multipoint_pads_total": 0, "multipoint_edges_routed": 0, "multipoint_edges_failed": 0, "ripup_success_pairs": [], "rerouted_pairs": [], "single_ended_target_swaps": [], "layer_swaps": 0, "successful": 55, "failed": 0, "total_time": 1.56, "total_iterations": 1045000, "total_vias": 386, "cleanup_disconnected": [], "min_clearance_used": 0.127, "design_rules": {"escalation_policy": "off", "fab_tier": "advanced", "board_floors": {"clearance": 0.1, "track_width": 0.1, "via_diameter": 0.46, "via_drill": 0.2, "hole_to_hole": 0.2, "annular": 0.13, "board_edge": 0.2}, "count": 0, "nets": [], "narrowed": [], "min_delivered": {}, "fab_tier_escalations": 0, "fab_tier_contexts": [], "fab_tier_target": "advanced", "unsupported_rules": ["kicad_routing_tools micro vias"]}, "plane_fragility": {"source": "none", "islands": 0, "refill_status": null, "why": "the board has no zones", "machine_dependent": false}, "rescue": {"attempted": 55, "recovered": ["net_10", "net_100", "net_101", "net_102", "net_103", "net_104", "net_105", "net_106", "net_107", "net_108", "net_109", "net_11", "net_110", "net_111", "net_112", "net_113", "net_114", "net_115", "net_116", "net_117", "net_118", "net_119", "net_12", "net_120", "net_121", "net_122", "net_123", "net_124", "net_125", "net_126", "net_127", "net_128", "net_129", "net_13", "net_130", "net_131", "net_132", "net_133", "net_134", "net_135", "net_136", "net_137", "net_138", "net_139", "net_14", "net_140", "net_141", "net_142", "net_143", "net_144", "net_145", "net_146", "net_147", "net_148", "net_149"], "improved": [], "unchanged": [], "pads_reconnected": 0, "widths": {"net_10": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 29, "rescue_by_width": {"0.127": 29}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_100": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 130, "rescue_by_width": {"0.127": 130}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_101": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 46, "rescue_by_width": {"0.127": 46}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_102": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 28, "rescue_by_width": {"0.127": 28}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_103": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 143, "rescue_by_width": {"0.127": 143}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_104": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 56, "rescue_by_width": {"0.127": 56}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_105": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 57, "rescue_by_width": {"0.127": 57}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_106": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 141, "rescue_by_width": {"0.127": 141}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_107": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 13, "rescue_by_width": {"0.127": 13}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_108": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 7, "rescue_by_width": {"0.127": 7}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_109": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 148, "rescue_by_width": {"0.127": 148}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_11": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 36, "rescue_by_width": {"0.127": 36}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_110": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 22, "rescue_by_width": {"0.127": 22}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_111": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 106, "rescue_by_width": {"0.127": 106}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_112": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 23, "rescue_by_width": {"0.127": 23}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_113": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 160, "rescue_by_width": {"0.127": 160}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_114": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 18, "rescue_by_width": {"0.127": 18}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_115": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 210, "rescue_by_width": {"0.127": 210}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_116": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 28, "rescue_by_width": {"0.127": 28}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_117": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 216, "rescue_by_width": {"0.127": 216}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_118": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 71, "rescue_by_width": {"0.127": 71}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_119": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 200, "rescue_by_width": {"0.127": 200}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_12": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 56, "rescue_by_width": {"0.127": 56}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_120": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 34, "rescue_by_width": {"0.127": 34}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_121": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 218, "rescue_by_width": {"0.127": 218}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_122": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 78, "rescue_by_width": {"0.127": 78}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_123": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 206, "rescue_by_width": {"0.127": 206}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_124": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 37, "rescue_by_width": {"0.127": 37}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_125": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 39, "rescue_by_width": {"0.127": 39}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_126": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 30, "rescue_by_width": {"0.127": 30}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_127": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 85, "rescue_by_width": {"0.127": 85}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_128": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 35, "rescue_by_width": {"0.127": 35}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_129": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 91, "rescue_by_width": {"0.127": 91}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_13": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 43, "rescue_by_width": {"0.127": 43}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_130": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 91, "rescue_by_width": {"0.127": 91}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_131": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 82, "rescue_by_width": {"0.127": 82}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_132": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 54, "rescue_by_width": {"0.127": 54}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_133": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 83, "rescue_by_width": {"0.127": 83}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_134": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 29, "rescue_by_width": {"0.127": 29}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_135": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 251, "rescue_by_width": {"0.127": 251}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_136": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 32, "rescue_by_width": {"0.127": 32}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_137": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 94, "rescue_by_width": {"0.127": 94}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_138": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 29, "rescue_by_width": {"0.127": 29}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_139": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 38, "rescue_by_width": {"0.127": 38}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_14": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 26, "rescue_by_width": {"0.127": 26}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_140": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 44, "rescue_by_width": {"0.127": 44}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_141": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 46, "rescue_by_width": {"0.127": 46}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_142": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 28, "rescue_by_width": {"0.127": 28}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_143": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 35, "rescue_by_width": {"0.127": 35}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_144": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 29, "rescue_by_width": {"0.127": 29}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_145": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 25, "rescue_by_width": {"0.127": 25}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_146": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 39, "rescue_by_width": {"0.127": 39}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_147": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 52, "rescue_by_width": {"0.127": 52}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_148": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 36, "rescue_by_width": {"0.127": 36}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}, "net_149": {"requested_mm": 0.127, "delivered_mm": 0.127, "rescue_min_mm": 0.127, "rescue_max_mm": 0.127, "rescue_segments_emitted": 80, "rescue_by_width": {"0.127": 80}, "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."}}, "time": 124.36}, "preexisting_rips": {"net_292": "original copper restored [was blocking 'net_11']"}, "rip_attackers": {"net_292": ["net_11"]}, "oracle_check": "disabled", "pad_pairs_connected": 56, "pad_pairs_total": 56, "scope": "run", "via_span": {"layers": ["F.Cu", "In1.Cu"], "type": "micro", "plane_finalize": "not run", "zones": 0, "zones_off_span": 0}, "env_knobs": {}}
+
+Writing output to qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_100_149_checkpoint.kicad_pcb...
+Successfully wrote qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_100_149_checkpoint.kicad_pcb
+
+============================================================
+[MEMORY] Final Memory Summary
+============================================================
+  Process RSS: 538.2 MB (delta: +325.0 MB)
+  Net obstacles cache: 17.0 MB (445 nets)
+  Track proximity cache: 0.0 MB (1 nets)
+  Routed paths: 0.0 MB (23 nets)
+  Routed results: 79 nets
+[MEMORY] Rust obstacle map: ~56.9 MB estimated
+         blocked_cells: 1,605,565, blocked_vias: 880,611
+         stub_proximity: 0, layer_proximity: 0
+         cross_layer: 0, source_target: 2, free_vias: 0
+============================================================
+  Strict collapse (#1063, end of run): removed 161 redundant segment(s) on 54 net(s)

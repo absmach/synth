@@ -201,3 +201,11 @@ CPU still has 301 open nets, so routing must continue in smaller observable
 batches from this checkpoint. Independent KiCad DRC/ERC, netlist parity,
 zone-fill, fab outputs and Synth MCP qualification have not yet been run on
 this candidate.
+
+CPU batch update: `net_10*` through `net_14*` connected 55/55 selected nets.
+The saved checkpoint
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_100_149_checkpoint.kicad_pcb`
+has 4,084 tracks and 873 vias; global connectivity reports 321 unrouted nets
+and no disconnected copper among routed nets. KRT wrote the board before its
+wrapper hit the 150-second timeout, so the independent `check_connected`
+result verifies the batch and current board state.
