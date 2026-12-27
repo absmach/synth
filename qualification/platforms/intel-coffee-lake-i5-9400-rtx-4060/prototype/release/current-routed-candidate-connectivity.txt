@@ -1,30 +1,15 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass53-usb-audio-board-nets.kicad_pcb
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass54-vrm-reference-batch.kicad_pcb
 ENV KNOBS: none
-Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass53-usb-audio-board-nets.kicad_pcb...
-Found 6403 segments, 1719 vias, 1882 pads, 12 zones
-Checking 378 routed nets
-  KiCad refill cross-check: ran, 75 KiCad link(s), agrees with copper grading
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass54-vrm-reference-batch.kicad_pcb...
+Found 6547 segments, 1778 vias, 1882 pads, 12 zones
+Checking 394 routed nets
+  KiCad refill cross-check: ran, 57 KiCad link(s), agrees with copper grading
 
 ============================================================
-FOUND 53 ISSUES:
+FOUND 37 ISSUES:
 
-  Unrouted nets (52):
+  Unrouted nets (36):
     net_240 (2 pads)
-    net_300 (2 pads)
-    net_302 (2 pads)
-    net_301 (2 pads)
-    net_303 (2 pads)
-    AUDIO_VREF (2 pads)
-    net_382 (2 pads)
-    VRM_PHASE2_BOOT (2 pads)
-    VRM_PHASE6_BOOT (2 pads)
-    VRM_PHASE6_SW (3 pads)
-    net_381 (2 pads)
-    VRM_PHASE1_BOOT (2 pads)
-    net_304 (2 pads)
-    net_306 (2 pads)
-    net_305 (2 pads)
-    net_307 (2 pads)
     net_342 (2 pads)
     net_341 (2 pads)
     net_340 (2 pads)
@@ -33,7 +18,6 @@ FOUND 53 ISSUES:
     net_335 (3 pads)
     net_334 (3 pads)
     net_331 (3 pads)
-    net_332 (3 pads)
     net_291 (2 pads)
     net_360 (2 pads)
     net_297 (2 pads)

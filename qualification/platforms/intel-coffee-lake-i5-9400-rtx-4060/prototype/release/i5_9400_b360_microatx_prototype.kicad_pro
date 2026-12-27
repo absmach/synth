@@ -272,7 +272,7 @@
       "min_via_annular_width": 0.05,
       "min_via_diameter": 0.2
     },
-    "records_rev": 17,
+    "records_rev": 19,
     "repo_rules": {
       "min_via_drill": 0.1
     },
@@ -282,16 +282,6 @@
       "hole_clearance": 0.25
     },
     "route_laps": [
-      {
-        "lost": [],
-        "gained": [
-          "HDMI_DDC_LOW_SCL",
-          "net_355",
-          "net_357"
-        ],
-        "verdict": "accept",
-        "attackers": {}
-      },
       {
         "lost": [],
         "gained": [
@@ -360,6 +350,29 @@
         ],
         "verdict": "accept",
         "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "AUDIO_VREF",
+          "VRM_PHASE1_BOOT",
+          "VRM_PHASE2_BOOT",
+          "VRM_PHASE6_BOOT",
+          "VRM_PHASE6_SW",
+          "net_300",
+          "net_301",
+          "net_302",
+          "net_303",
+          "net_304",
+          "net_305",
+          "net_306",
+          "net_307",
+          "net_332",
+          "net_381",
+          "net_382"
+        ],
+        "verdict": "accept",
+        "attackers": {}
       }
     ],
     "power_widths": {
@@ -372,7 +385,12 @@
       "VRM_PHASE4_BOOT": 0.2,
       "VRM_PHASE4_SW": 0.4,
       "VRM_PHASE1_SW": 0.4,
-      "AUDIO_LDO2": 0.2
+      "AUDIO_LDO2": 0.2,
+      "AUDIO_VREF": 0.2,
+      "VRM_PHASE2_BOOT": 0.2,
+      "VRM_PHASE6_BOOT": 0.2,
+      "VRM_PHASE6_SW": 0.4,
+      "VRM_PHASE1_BOOT": 0.2
     }
   },
   "libraries": {
