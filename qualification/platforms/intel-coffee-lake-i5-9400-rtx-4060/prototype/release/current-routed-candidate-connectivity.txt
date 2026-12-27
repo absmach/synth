@@ -1,31 +1,15 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass56-gnd-stitch.kicad_pcb
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass57-chip-final-batch.kicad_pcb
 ENV KNOBS: none
-Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass56-gnd-stitch.kicad_pcb...
-Found 6802 segments, 1872 vias, 1882 pads, 12 zones
-Checking 410 routed nets
-  KiCad refill cross-check: ran, 20 KiCad link(s), agrees with copper grading
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass57-chip-final-batch.kicad_pcb...
+Found 6904 segments, 1903 vias, 1882 pads, 12 zones
+Checking 426 routed nets
+  KiCad refill cross-check: ran, 4 KiCad link(s), agrees with copper grading
 
 ============================================================
-FOUND 20 ISSUES:
+FOUND 4 ISSUES:
 
-  Unrouted nets (20):
+  Unrouted nets (4):
     net_240 (2 pads)
-    net_384 (2 pads)
-    net_386 (2 pads)
-    net_380 (2 pads)
-    net_373 (2 pads)
-    net_376 (2 pads)
-    net_375 (2 pads)
-    net_374 (2 pads)
-    net_371 (2 pads)
-    net_372 (2 pads)
-    net_363 (2 pads)
-    net_364 (2 pads)
-    net_365 (2 pads)
-    net_366 (2 pads)
-    net_367 (2 pads)
-    net_368 (2 pads)
-    net_369 (2 pads)
     net_370 (2 pads)
     AUDIO_REGREF (2 pads)
     net_378 (2 pads)
