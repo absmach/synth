@@ -623,7 +623,7 @@ fn match_parts<'a>(
         let match_result = if odd_turn || variant_pads.is_some() {
             None
         } else {
-            find_part(footprint, registry).filter(|(_, how)| {
+            find_part(footprint, registry).filter(|(part, how)| {
                 let by_footprint = matches!(*how, "footprint" | "footprint_value");
                 let other_pads = by_footprint
                     && *copy_differs
@@ -631,8 +631,14 @@ fn match_parts<'a>(
                         .or_insert_with(|| board_copy_differs(footprint, generated_dir));
                 // A match by footprint name stands for the library's pads.
                 // When the board's are others, the board's own copy is the
-                // part.
-                let library_pads = by_footprint && library_has_other_pads(footprint);
+                // part. So does a part matched by its order number whose
+                // footprint is that same library footprint.
+                let stands_for_library = by_footprint
+                    || part
+                        .kicad_footprint
+                        .as_deref()
+                        .is_some_and(|id| id.eq_ignore_ascii_case(&footprint.lib_id));
+                let library_pads = stands_for_library && library_has_other_pads(footprint);
                 !other_pads && !library_pads
             })
         };
@@ -1060,7 +1066,62 @@ fn library_has_other_pads(footprint: &Footprint) -> bool {
     let Some(library) = synth_layout::kicad_footprint_loader::inline_body(&footprint.lib_id) else {
         return false;
     };
-    footprint_module(footprint, "").is_some_and(|module| pads_differ(&module, &library))
+    footprint_module(footprint, "").is_some_and(|module| {
+        pads_differ(&module, &library) || courtyards_differ(&module, &library)
+    })
+}
+
+/// Whether two footprint texts keep parts at different distances: the box
+/// around the courtyard of either side differs by more than [`SAME_PAD_MM`].
+///
+/// A library release can widen a courtyard and leave the pads alone (a
+/// 2.0 x 1.6 mm crystal's grew by 0.1 mm a side). Under the library's
+/// courtyard, two parts the board has touching then overlap, a fault the
+/// board as drawn does not have.
+fn courtyards_differ(a: &str, b: &str) -> bool {
+    ["F.CrtYd", "B.CrtYd"].iter().any(|layer| {
+        match (courtyard_box(a, layer), courtyard_box(b, layer)) {
+            (Some(p), Some(q)) => p.iter().zip(&q).any(|(x, y)| (x - y).abs() > SAME_PAD_MM),
+            // A text with no courtyard says nothing about the other's.
+            _ => false,
+        }
+    })
+}
+
+/// The box around everything a footprint text draws on a courtyard layer, as
+/// least x, least y, most x and most y.
+fn courtyard_box(module: &str, layer: &str) -> Option<[f64; 4]> {
+    let on_layer = format!("\"{layer}\"");
+    let mut found: Option<[f64; 4]> = None;
+    let mut from = 0;
+    while let Some(at) = module[from..].find("(fp_") {
+        let start = from + at;
+        let Some(end) = list_end(module, start) else {
+            break;
+        };
+        let drawing = &module[start..end];
+        from = end;
+        if !drawing.contains(&on_layer) {
+            continue;
+        }
+        for key in ["(start ", "(end ", "(xy ", "(center ", "(mid "] {
+            let mut rest = drawing;
+            while let Some(at) = rest.find(key) {
+                rest = &rest[at + key.len()..];
+                let mut numbers = rest
+                    .split(')')
+                    .next()
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok());
+                if let (Some(x), Some(y)) = (numbers.next(), numbers.next()) {
+                    let b = found.get_or_insert([x, y, x, y]);
+                    *b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+                }
+            }
+        }
+    }
+    found
 }
 
 /// Whether two footprint texts have pads that are not the same land pattern:
@@ -4561,5 +4622,33 @@ mod tests {
         let pins = super::part_no_connect_pins(&[matched]);
         assert!(pins.contains("U3.nc"), "{pins:?}");
         assert_eq!(pins.len(), 1, "{pins:?}");
+    }
+
+    #[test]
+    fn a_courtyard_the_library_has_widened_is_another_footprint() {
+        let crystal = |half: f64| {
+            format!(
+                "(footprint \"Crystal_SMD_2016-4Pin_2.0x1.6mm\"\n  \
+                 (fp_line (start -{half} -1.3) (end {half} -1.3) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n  \
+                 (fp_line (start {half} -1.3) (end {half} 1.3) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n  \
+                 (fp_line (start {half} 1.3) (end -{half} 1.3) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n  \
+                 (fp_line (start -{half} 1.3) (end -{half} -1.3) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n  \
+                 (fp_line (start -9 -9) (end 9 9) (stroke (width 0.1) (type solid)) (layer \"F.Fab\"))\n  \
+                 (pad \"1\" smd rect (at -0.7 0.55) (size 0.9 0.8) (layers \"F.Cu\")))"
+            )
+        };
+        assert_eq!(
+            super::courtyard_box(&crystal(1.4), "F.CrtYd"),
+            Some([-1.4, -1.3, 1.4, 1.3])
+        );
+        // 0.1 mm a side wider: two parts that touched now overlap.
+        assert!(super::courtyards_differ(&crystal(1.4), &crystal(1.5)));
+        // A redraw within a few hundredths is the same courtyard, and a text
+        // with no courtyard says nothing.
+        assert!(!super::courtyards_differ(&crystal(1.4), &crystal(1.43)));
+        assert!(!super::courtyards_differ(
+            &crystal(1.4),
+            "(footprint \"X\")"
+        ));
     }
 }
