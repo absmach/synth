@@ -1,13 +1,13 @@
 {
-  "checkpoint": "pass50",
+  "checkpoint": "pass51",
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "targeted_nets": 3,
-  "routed_nets": 3,
+  "targeted_nets": 16,
+  "routed_nets": 16,
   "failed_nets": [],
-  "multipoint_pads_connected": 6,
-  "multipoint_pads_total": 6,
-  "improvement": "accepted; 0 lost, 3 gained (KiCad project routing history)",
-  "ground_pour_note": "independent full-board connectivity reports 15 disconnected GND components; stitch/re-pour remains required",
+  "multipoint_pads_connected": 41,
+  "multipoint_pads_total": 41,
+  "improvement": "accepted; 0 lost, 16 gained",
+  "ground_pour_note": "router reports GND disconnected components; independent full-board check for pass51 pending",
   "geometry": {
     "copper_layers": 12,
     "signal_track_mm": 0.1,
@@ -23,5 +23,6 @@
     "unrouted_nets": 100,
     "issues": 101,
     "gnd_disconnected_components": 15
-  }
+  },
+  "router_disconnected_pads_after": 115
 }
