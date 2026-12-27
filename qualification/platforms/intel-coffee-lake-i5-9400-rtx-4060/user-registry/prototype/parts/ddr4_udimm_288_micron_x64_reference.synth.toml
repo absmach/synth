@@ -2,7 +2,7 @@ id = "ddr4_udimm_288_micron_x64_reference"
 kind = "connector"
 version = 1
 lifecycle = "active"
-description = "288-contact DDR4 UDIMM reference map aligned to Micron MTA16ATF1G64AZ-2G1A1 Rev C Table 4 for x64 signal contacts; supply contacts and module-specific qualification remain in progress."
+description = "288-contact DDR4 UDIMM reference map aligned to Micron MTA16ATF1G64AZ-2G1A1 Rev C Table 4, including x64 signal, supply, reference and NC contacts; controller wiring and module qualification remain in progress."
 kicad_footprint = "DesktopProto:DDR4_UDIMM_288_Concept"
 mpn = "PROTOTYPE"
 
@@ -185,8 +185,11 @@ required = false
 [[pins]]
 name = "VDD"
 number = "73"
-electrical_type = "passive"
-required = false
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
 name = "CKP"
@@ -335,8 +338,11 @@ required = false
 [[pins]]
 name = "VREFCA"
 number = "146"
-electrical_type = "passive"
-required = false
+electrical_type = "input"
+voltage_min_v = 0.588
+voltage_nominal_v = 0.6
+voltage_max_v = 0.612
+required = true
 
 [[pins]]
 name = "DQ5"
@@ -700,25 +706,22 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_4"
+name = "GND_4"
 number = "4"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_6"
+name = "GND_6"
 number = "6"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_7"
+name = "DM0"
 number = "7"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_8"
@@ -728,46 +731,40 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_9"
+name = "GND_9"
 number = "9"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_11"
+name = "GND_11"
 number = "11"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_13"
+name = "GND_13"
 number = "13"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_15"
+name = "GND_15"
 number = "15"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_17"
+name = "GND_17"
 number = "17"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_18"
+name = "DM1"
 number = "18"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_19"
@@ -777,46 +774,40 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_20"
+name = "GND_20"
 number = "20"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_22"
+name = "GND_22"
 number = "22"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_24"
+name = "GND_24"
 number = "24"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_26"
+name = "GND_26"
 number = "26"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_28"
+name = "GND_28"
 number = "28"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_29"
+name = "DM2"
 number = "29"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_30"
@@ -826,46 +817,40 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_31"
+name = "GND_31"
 number = "31"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_33"
+name = "GND_33"
 number = "33"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_35"
+name = "GND_35"
 number = "35"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_37"
+name = "GND_37"
 number = "37"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_39"
+name = "GND_39"
 number = "39"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_40"
+name = "DM3"
 number = "40"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_41"
@@ -875,25 +860,22 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_42"
+name = "GND_42"
 number = "42"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_44"
+name = "GND_44"
 number = "44"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_46"
+name = "GND_46"
 number = "46"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_47"
@@ -903,11 +885,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_48"
+name = "GND_48"
 number = "48"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_49"
@@ -917,11 +898,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_50"
+name = "GND_50"
 number = "50"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_51"
@@ -938,11 +918,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_53"
+name = "GND_53"
 number = "53"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_54"
@@ -952,11 +931,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_55"
+name = "GND_55"
 number = "55"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_56"
@@ -966,60 +944,73 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_57"
+name = "GND_57"
 number = "57"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_59"
+name = "VDD_59"
 number = "59"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_61"
+name = "VDD_61"
 number = "61"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_64"
+name = "VDD_64"
 number = "64"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_67"
+name = "VDD_67"
 number = "67"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_70"
+name = "VDD_70"
 number = "70"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_76"
+name = "VDD_76"
 number = "76"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_77"
+name = "VTT_77"
 number = "77"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 0.54
+voltage_nominal_v = 0.6
+voltage_max_v = 0.66
+required = true
 
 [[pins]]
 name = "NC_78"
@@ -1029,60 +1020,70 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_80"
+name = "VDD_80"
 number = "80"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_83"
+name = "VDD_83"
 number = "83"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_85"
+name = "VDD_85"
 number = "85"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_88"
+name = "VDD_88"
 number = "88"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_89"
+name = "CS1"
 number = "89"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_90"
+name = "VDD_90"
 number = "90"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_91"
+name = "ODT1"
 number = "91"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_92"
+name = "VDD_92"
 number = "92"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
 name = "NC_93"
@@ -1092,32 +1093,28 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_94"
+name = "GND_94"
 number = "94"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_96"
+name = "GND_96"
 number = "96"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_98"
+name = "GND_98"
 number = "98"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_99"
+name = "DM4"
 number = "99"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_100"
@@ -1127,46 +1124,40 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_101"
+name = "GND_101"
 number = "101"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_103"
+name = "GND_103"
 number = "103"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_105"
+name = "GND_105"
 number = "105"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_107"
+name = "GND_107"
 number = "107"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_109"
+name = "GND_109"
 number = "109"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_110"
+name = "DM5"
 number = "110"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_111"
@@ -1176,46 +1167,40 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_112"
+name = "GND_112"
 number = "112"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_114"
+name = "GND_114"
 number = "114"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_116"
+name = "GND_116"
 number = "116"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_118"
+name = "GND_118"
 number = "118"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_120"
+name = "GND_120"
 number = "120"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_121"
+name = "DM6"
 number = "121"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_122"
@@ -1225,46 +1210,40 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_123"
+name = "GND_123"
 number = "123"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_125"
+name = "GND_125"
 number = "125"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_127"
+name = "GND_127"
 number = "127"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_129"
+name = "GND_129"
 number = "129"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_131"
+name = "GND_131"
 number = "131"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_132"
+name = "DM7"
 number = "132"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_133"
@@ -1274,60 +1253,58 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_134"
+name = "GND_134"
 number = "134"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_136"
+name = "GND_136"
 number = "136"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_138"
+name = "GND_138"
 number = "138"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_139"
+name = "SA0"
 number = "139"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_140"
+name = "SA1"
 number = "140"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_141"
+name = "SCL"
 number = "141"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_142"
+name = "VPP_142"
 number = "142"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 2.375
+voltage_nominal_v = 2.5
+voltage_max_v = 2.75
+required = true
 
 [[pins]]
-name = "NC_143"
+name = "VPP_143"
 number = "143"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 2.375
+voltage_nominal_v = 2.5
+voltage_max_v = 2.75
+required = true
 
 [[pins]]
 name = "NC_144"
@@ -1344,151 +1321,130 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_147"
+name = "GND_147"
 number = "147"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_149"
+name = "GND_149"
 number = "149"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_151"
+name = "GND_151"
 number = "151"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_154"
+name = "GND_154"
 number = "154"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_156"
+name = "GND_156"
 number = "156"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_158"
+name = "GND_158"
 number = "158"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_160"
+name = "GND_160"
 number = "160"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_162"
+name = "GND_162"
 number = "162"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_165"
+name = "GND_165"
 number = "165"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_167"
+name = "GND_167"
 number = "167"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_169"
+name = "GND_169"
 number = "169"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_171"
+name = "GND_171"
 number = "171"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_173"
+name = "GND_173"
 number = "173"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_176"
+name = "GND_176"
 number = "176"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_178"
+name = "GND_178"
 number = "178"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_180"
+name = "GND_180"
 number = "180"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_182"
+name = "GND_182"
 number = "182"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_184"
+name = "GND_184"
 number = "184"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_187"
+name = "GND_187"
 number = "187"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_189"
+name = "GND_189"
 number = "189"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_191"
+name = "GND_191"
 number = "191"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_192"
@@ -1498,11 +1454,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_193"
+name = "GND_193"
 number = "193"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_194"
@@ -1512,11 +1467,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_195"
+name = "GND_195"
 number = "195"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_196"
@@ -1533,11 +1487,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_198"
+name = "GND_198"
 number = "198"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_199"
@@ -1547,11 +1500,10 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_200"
+name = "GND_200"
 number = "200"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
 name = "NC_201"
@@ -1561,25 +1513,25 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_202"
+name = "GND_202"
 number = "202"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_203"
+name = "CKE1"
 number = "203"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_204"
+name = "VDD_204"
 number = "204"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
 name = "NC_205"
@@ -1589,88 +1541,103 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_206"
+name = "VDD_206"
 number = "206"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_207"
+name = "BG1"
 number = "207"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_209"
+name = "VDD_209"
 number = "209"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_212"
+name = "VDD_212"
 number = "212"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_215"
+name = "VDD_215"
 number = "215"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_217"
+name = "VDD_217"
 number = "217"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_218"
+name = "CK1P"
 number = "218"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_219"
+name = "CK1N"
 number = "219"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_220"
+name = "VDD_220"
 number = "220"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_221"
+name = "VTT_221"
 number = "221"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 0.54
+voltage_nominal_v = 0.6
+voltage_max_v = 0.66
+required = true
 
 [[pins]]
-name = "NC_223"
+name = "VDD_223"
 number = "223"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_226"
+name = "VDD_226"
 number = "226"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
 name = "NC_227"
@@ -1680,11 +1647,13 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_229"
+name = "VDD_229"
 number = "229"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
 name = "NC_230"
@@ -1694,18 +1663,22 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_231"
+name = "VDD_231"
 number = "231"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
-name = "NC_233"
+name = "VDD_233"
 number = "233"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
 name = "NC_234"
@@ -1722,11 +1695,13 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_236"
+name = "VDD_236"
 number = "236"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 1.14
+voltage_nominal_v = 1.2
+voltage_max_v = 1.26
+required = true
 
 [[pins]]
 name = "NC_237"
@@ -1736,190 +1711,175 @@ required = false
 footprint_only = true
 
 [[pins]]
-name = "NC_238"
+name = "SA2"
 number = "238"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_239"
+name = "GND_239"
 number = "239"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_241"
+name = "GND_241"
 number = "241"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_243"
+name = "GND_243"
 number = "243"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_246"
+name = "GND_246"
 number = "246"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_248"
+name = "GND_248"
 number = "248"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_250"
+name = "GND_250"
 number = "250"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_252"
+name = "GND_252"
 number = "252"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_254"
+name = "GND_254"
 number = "254"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_257"
+name = "GND_257"
 number = "257"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_259"
+name = "GND_259"
 number = "259"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_261"
+name = "GND_261"
 number = "261"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_263"
+name = "GND_263"
 number = "263"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_265"
+name = "GND_265"
 number = "265"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_268"
+name = "GND_268"
 number = "268"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_270"
+name = "GND_270"
 number = "270"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_272"
+name = "GND_272"
 number = "272"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_274"
+name = "GND_274"
 number = "274"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_276"
+name = "GND_276"
 number = "276"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_279"
+name = "GND_279"
 number = "279"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_281"
+name = "GND_281"
 number = "281"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_283"
+name = "GND_283"
 number = "283"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_284"
+name = "VDDSPD_284"
 number = "284"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 2.25
+voltage_nominal_v = 2.5
+voltage_max_v = 3.6
+required = true
 
 [[pins]]
-name = "NC_285"
+name = "SDA"
 number = "285"
 electrical_type = "passive"
 required = false
-footprint_only = true
 
 [[pins]]
-name = "NC_286"
+name = "VPP_286"
 number = "286"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 2.375
+voltage_nominal_v = 2.5
+voltage_max_v = 2.75
+required = true
 
 [[pins]]
-name = "NC_287"
+name = "VPP_287"
 number = "287"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 2.375
+voltage_nominal_v = 2.5
+voltage_max_v = 2.75
+required = true
 
 [[pins]]
-name = "NC_288"
+name = "VPP_288"
 number = "288"
-electrical_type = "passive"
-required = false
-footprint_only = true
+electrical_type = "power_input"
+voltage_min_v = 2.375
+voltage_nominal_v = 2.5
+voltage_max_v = 2.75
+required = true

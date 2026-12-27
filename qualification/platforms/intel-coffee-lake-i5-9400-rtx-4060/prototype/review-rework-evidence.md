@@ -67,15 +67,16 @@ motherboard. The source itself still shows these omissions:
   correctly wired DDR4 UDIMM interface. Correcting the package map will change
   physical pad endpoints and requires an isolated candidate plus focused
   memory-net rerouting before promotion.
-- An isolated contact-map candidate now maps the source's 112 logical UDIMM
-  signal pins to the Micron x64 Rev. C Table 4 contacts, including DQ, DQS,
-  address, command and clock pins. Synth validation reports 0 errors and 168
-  warnings for that candidate. It is **not routed or promoted**: only one VDD
-  contact and one VSS contact are currently mapped, and VPP, VTT, VDDSPD,
-  multi-contact VDD/VSS, DM/DBI and SPD control still need their own net and
-  circuit work. The independent pin-map audit found 288 unique pad numbers,
-  112 logical mappings, and no mapping mismatches against the cited table.
-  The candidate and validation result are under
+- The isolated DDR4 candidate now contains all 288 distinct physical contact
+  numbers from Micron MTA16ATF1G64AZ-2G1A1 Rev. C Table 4: 26 VDD, 94 VSS,
+  five VPP, two VTT, one VDDSPD, one VREFCA and 128 signal contacts. The
+  reviewed map has no contact-number mismatches. Its Synth-only prototype
+  circuits define separate 1.2 V VDD, 2.5 V VPP/SPD, TPS51200 VTT/VREF and
+  input/output passives. Revalidation reports 0 errors, 176 warnings and one
+  informational diagnostic. The candidate is **not placed, routed or
+  promoted**; its second-rank controls, DM/DBI and SPD bus are not connected to
+  the PCH model, and power sequencing and signal-integrity design remain
+  incomplete. The candidate, pin-map audit and diagnostics are under
   `release/ddr4-pinmap-candidate/`.
 - +5VSB, PS_ON_N and PWR_OK each terminate at the ATX connector. There is no
   standby/Super-I/O power-control path, power-button circuit or reset
@@ -135,3 +136,26 @@ grid pitch and lists a customer-view STEP archive. TE currently marks the part
 obsolete. The exact STEP was not added to the repository in this pass, so the
 current render still has no socket body model:
 [TE 2287402-1 product and CAD page](https://www.te.com/en/product-2287402-1.html).
+
+## DDR4 routing diagnostics, 2026-12-27
+
+The isolated candidate adds the complete Micron Rev. C 288-contact UDIMM map,
+separate 1.2 V VDD, 2.5 V VPP/SPD, TPS51200 VTT/VREF support, and their local
+passives. It remains a candidate; its new routing has not passed connectivity
+or physical DRC and has not replaced the routed release PCB.
+
+- A 4 GiB-capped KRT single-net pass could not allocate an 8.81 MiB Boolean
+  grid while building its 3,039 by 3,039 obstacle map. No route was added.
+- On the under-pad checkpoint, U1.220 (`net_151`) is crossed on In1.Cu by an
+  existing `net_240` track. The fanout helper correctly refused a blind via
+  there (`via 0.000 mm from track`); forcing that via would create a short.
+- `net_240` is U1.22 to J3.22. Removing its old track and adding a blind
+  U1.22-to-In2 escape did not make the link routable. KRT reported blockers
+  `net_233`, `net_257`, `net_246`, `net_149`, `net_138` and `net_228`.
+  Routing `net_240` first after lifting those six still failed, with blockers
+  `net_238`, `net_227` and `net_279`.
+- These experiments were bounded to one selected net, used a 6 GiB process
+  ceiling, and wrote separate candidate boards. They did not edit the
+  canonical PCB. The diagnostics show that route order alone cannot solve the
+  current dense DIMM-to-CPU escape; placement/escape geometry must change
+  before the candidate is routed again.
