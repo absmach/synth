@@ -1573,6 +1573,11 @@ fn execute_language_reference(_args: &Value) -> Value {
                     "example": "waive \"W-SYNTH-BOARD-004\" \"gateway\" \"the 180 x 120 mm rectangle is the enclosure\""
                 },
                 {
+                    "form": "override \"<code>\" \"<parts>\" \"<reason>\"",
+                    "description": "Records that the owner of the board accepts one blocking finding of the board check between the parts named, with the reason. It is the heavier sibling of `waive`: one statement accepts one finding, never a whole check, and the board then passes with that many overrides, never as a plain pass. Only findings that are a judgement about how parts sit can be overridden: courtyards_overlap, pth_inside_courtyard and npth_inside_courtyard. A short, an open connection or a clearance cannot. <parts> is the parts the finding is between, by refdes, separated by spaces. A person who owns the board writes an override; a tool or an agent may propose one and must not add it.",
+                    "example": "override \"courtyards_overlap\" \"J1 H102\" \"the mounting hole sits in the socket's cut-out\""
+                },
+                {
                     "form": "component <REFDES>: <kind> \"<part_id>\" [value \"<display>\"]",
                     "description": "Declares a component. <REFDES> is a unique designator (U1, C3, R12, ...). <kind> is a coarse category — see component_kinds_seen_in_registry below. <part_id> is a registry part id; call synth_search_registry to find valid (kind, part_id) pairs and the part's real pin names before writing `connect` lines. `value \"...\"` is an optional display value (e.g. \"10k\") for the schematic Value field and BOM.",
                     "example": "component R1: resistor \"r_generic_0603\" value \"10k\""

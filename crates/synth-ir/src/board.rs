@@ -64,7 +64,8 @@ pub struct Board {
     /// `manufacturer` (who builds the board).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub company: Option<String>,
-    /// Recorded waivers (`waive "CODE" "target" "reason"`), in source order.
+    /// Recorded waivers (`waive "CODE" "target" "reason"`) and overrides
+    /// (`override "CODE" "parts" "reason"`), in source order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waivers: Vec<Waiver>,
     /// Board-level claims (`claim "iec61508_sil3"`). Kept in source order.
@@ -744,6 +745,10 @@ pub struct Waiver {
     pub code: String,
     pub target: String,
     pub reason: String,
+    /// Written `override "CODE" "parts" "reason"`: the author accepts one
+    /// blocking finding of the board check between the parts named.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overrides: bool,
     pub source_span: Span,
 }
 

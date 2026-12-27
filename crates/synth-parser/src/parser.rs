@@ -327,7 +327,7 @@ impl Parser {
             TokenKind::KwOutline => self.parse_outline().map(StatementAst::Outline),
             TokenKind::KwManufacturer => self.parse_manufacturer().map(StatementAst::Manufacturer),
             TokenKind::KwRevision => self.parse_revision().map(StatementAst::Revision),
-            TokenKind::Ident(name) if name == "waive" => {
+            TokenKind::Ident(name) if name == "waive" || name == "override" => {
                 self.parse_waive().map(StatementAst::Waive)
             }
             TokenKind::Ident(name) if name == "claim" => {
@@ -969,14 +969,20 @@ impl Parser {
         })
     }
 
-    /// Parse `waive "CODE" "target" "reason"`. The validator rejects a
-    /// blocking (or unwaivable) code; this only records the declaration.
+    /// Parse `waive "CODE" "target" "reason"`, or the same written
+    /// `override` for a blocking finding of the board check. The validator
+    /// decides which codes each may name; this only records the declaration.
     fn parse_waive(&mut self) -> Option<WaiveStmt> {
         let start = self.peek().span.byte_start;
-        self.bump(); // consume `waive`
+        let overrides = matches!(self.peek_kind(), TokenKind::Ident(name) if name == "override");
+        self.bump(); // consume `waive` or `override`
         let code = self.expect_string(
             "E-SYNTH-PARSE-001",
-            "expected diagnostic code (quoted string) after `waive`",
+            if overrides {
+                "expected diagnostic code (quoted string) after `override`"
+            } else {
+                "expected diagnostic code (quoted string) after `waive`"
+            },
         )?;
         let target = self.expect_string(
             "E-SYNTH-PARSE-001",
@@ -991,6 +997,7 @@ impl Parser {
             code,
             target,
             reason,
+            overrides,
             span: Span::new(start, end),
         })
     }
@@ -4547,9 +4554,26 @@ mod tests {
         let StatementAst::Waive(stmt) = &ast.board.statements[0] else {
             panic!("expected waive");
         };
+        assert!(!stmt.overrides);
         assert_eq!(stmt.code, "W-SYNTH-CONNECT-009");
         assert_eq!(stmt.target, "D1");
         assert_eq!(stmt.reason, "LED sinks current, no pull-up needed");
+    }
+
+    #[test]
+    fn parse_override_statement() {
+        let src = r#"board "b" {
+            override "courtyards_overlap" "J1 H102" "the hole sits in the socket's cut-out"
+        }"#;
+        let res = parse(lex(src), "test.synth".into());
+        assert!(res.diagnostics.is_empty(), "{:?}", res.diagnostics);
+        let ast = res.ast.unwrap();
+        let StatementAst::Waive(stmt) = &ast.board.statements[0] else {
+            panic!("expected override");
+        };
+        assert!(stmt.overrides);
+        assert_eq!(stmt.code, "courtyards_overlap");
+        assert_eq!(stmt.target, "J1 H102");
     }
 
     #[test]
