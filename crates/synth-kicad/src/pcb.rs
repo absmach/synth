@@ -1397,7 +1397,7 @@ impl PlaneStitching {
             edge,
             pads: pad_rects,
             vias: placed_vias,
-            clearance_nm: self.process.min_copper_clearance_nm,
+            clearance_nm: self.process.routing_clearance_nm(),
             drill_to_copper_nm: self.process.min_drill_to_copper_nm,
         };
         // The plane via goes in the pad first, where it fits. Only a component
@@ -4214,7 +4214,7 @@ struct DeclaredGroup {
 }
 
 pub fn declared_pair_geometry(board: &Board, class: &synth_ir::NetClass) -> Option<(f64, f64)> {
-    let min_gap = synth_drc::ManufacturerProfile::jlc_standard().min_copper_clearance_nm;
+    let min_gap = synth_drc::ManufacturerProfile::jlc_standard().routing_clearance_nm();
     let (width, gap) = board.netclass_pair_geometry(&class.name, synth_ir::Length(min_gap))?;
     Some((width.to_mm(), gap.to_mm()))
 }
@@ -4386,7 +4386,7 @@ pub(crate) fn derived_netclasses(board: &Board) -> Vec<DerivedNetClass> {
 /// manufacturer minimum, from the profile the project file and the router
 /// resolve, so the classes written here say what the project file says.
 fn default_class_clearance_mm(board: &Board) -> f64 {
-    synth_geometry::nm_to_mm(crate::export::manufacturer_profile(board).min_copper_clearance_nm)
+    synth_geometry::nm_to_mm(crate::export::manufacturer_profile(board).routing_clearance_nm())
 }
 
 fn build_netclasses(net_table: &[(u32, String)], board: &Board) -> Vec<Sexp> {
@@ -8717,7 +8717,7 @@ mod plane_via_in_pad_tests {
         assert_eq!(
             compact(),
             PlaneVia {
-                pad_radius_nm: 230_000,
+                pad_radius_nm: 225_000,
                 drill_nm: 200_000,
             }
         );

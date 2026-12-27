@@ -2335,7 +2335,7 @@ mod tests {
             .map(|v| v.code.clone())
             .collect::<Vec<_>>()
         };
-        assert_eq!(codes_at(0.8), ["E-SYNTH-DRC-007"]);
+        assert_eq!(codes_at(0.75), ["E-SYNTH-DRC-007"]);
         assert!(codes_at(1.0).is_empty());
     }
 
