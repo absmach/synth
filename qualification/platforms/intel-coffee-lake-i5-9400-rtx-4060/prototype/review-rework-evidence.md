@@ -88,3 +88,30 @@ support, then refresh the exported board, checks and fabrication files.
 - [Same Sky SJ1-3525N footprint](https://www.sameskydevices.com/product/resource/pcbfootprint/sj1-3525n)
 - [Same Sky SJ1-3525N 3D model](https://www.sameskydevices.com/product/resource/3dmodel/sj1-3525n)
 - [KiCad Packages3D library and model guidance](https://gitlab.com/kicad/libraries/kicad-packages3D)
+
+## Copper-preservation experiment, 2026-12-27
+
+To avoid replacing the routed board with an unrouted regeneration, I tested a
+separate Synth import/export round trip from the canonical release PCB. The
+candidate remained isolated under `release/copper-roundtrip/` and was not
+promoted. Synth's import-sidecar format is not the same as the layout-pack
+`copper.toml` format accepted by `build-board`; the direct build attempt
+stopped at placement schema validation. The import/export route did read
+imported copper, but the candidate failed validation with 373 connected nets
+and 57 open nets (5,603 segments and 1,631 vias), while the canonical board
+still verifies at 430 connected routed nets (7,002 segments and 1,905 vias).
+The generated candidate also had 47 blocking signal/power-integrity findings.
+The round trip is lossy for this board; the canonical PCB remains authoritative.
+
+The same experiment confirmed that export needs the custom footprint search
+root at `user-registry/prototype/parts/footprints` (`SYNTH_USER_FOOTPRINT_DIR`).
+This resolves the checked-in prototype footprints but does not fix the copper
+regression. Any future circuit or placement candidate must preserve and
+re-verify the existing copper rather than use this round trip as a replacement.
+
+The exact TE Connectivity LGA1151 socket candidate is TE 2287402-1. TE's
+product page identifies it as an LGA1151, 1,151-position socket with 0.91 mm
+grid pitch and lists a customer-view STEP archive. TE currently marks the part
+obsolete. The exact STEP was not added to the repository in this pass, so the
+current render still has no socket body model:
+[TE 2287402-1 product and CAD page](https://www.te.com/en/product-2287402-1.html).

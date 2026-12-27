@@ -87,3 +87,19 @@ tables agree.
   sequencing remain synthetic or unsupported by evidence.
 - Do not start another whole-board route if a focused pass can repair changed
   nets; retain the current release board and prior successful route checkpoints.
+
+## Current implementation constraint
+
+A Synth import/export round trip was tested in an isolated release subdirectory
+on 2026-12-27. It lost connectivity (canonical: 430 routed nets connected;
+round-trip candidate: 373 connected, 57 open) and produced 47 blocking
+signal/power-integrity findings. Keep the canonical routed PCB as the baseline;
+do not replace it with that generated candidate. The importer writes a legacy
+copper sidecar which `build-board` does not accept as its layout-pack copper
+format. A safe update must preserve the existing canonical tracks and only
+reroute nets whose footprint endpoints are deliberately changed.
+
+TE's 2287402-1 is an exact LGA1151 socket with an official customer-view STEP
+archive listed on the manufacturer page, but TE marks it obsolete. Add that
+model only after retrieving the exact archive and checking its dimensions and
+orientation against the existing CPU footprint.
