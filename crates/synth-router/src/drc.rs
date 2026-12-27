@@ -49,6 +49,26 @@ pub struct DrcFinding {
 }
 
 impl DrcFinding {
+    /// The parts the finding is between, each once: taken from KiCad's
+    /// description of each item, `Footprint J1` or `PTH pad 5 [GND] of J2`,
+    /// and from the references it named.
+    pub fn parts(&self) -> Vec<String> {
+        let mut parts: Vec<String> = self
+            .items
+            .iter()
+            .filter_map(|item| {
+                let named = item
+                    .strip_prefix("Footprint ")
+                    .or_else(|| item.rsplit_once(" of ").map(|(_, rest)| rest))?;
+                named.split_whitespace().next().map(str::to_string)
+            })
+            .chain(self.references.iter().cloned())
+            .collect();
+        parts.sort();
+        parts.dedup();
+        parts
+    }
+
     /// Whether this finding blocks fabrication.
     ///
     /// Errors block; warnings and informational severities do not.
@@ -57,9 +77,17 @@ impl DrcFinding {
     /// would double every unconnected pad in the blocking total.
     #[must_use]
     pub fn is_blocking(&self) -> bool {
-        !matches!(self.severity.as_str(), "warning" | "ignore" | "unconnected")
+        !matches!(
+            self.severity.as_str(),
+            "warning" | "ignore" | "unconnected" | OVERRIDDEN
+        )
     }
 }
+
+/// The severity of a finding the design's author accepted with `override`.
+/// It stays in the report under this name, and is neither an error nor a
+/// warning.
+pub const OVERRIDDEN: &str = "overridden";
 
 /// The result of running DRC over a candidate board.
 ///
@@ -116,6 +144,31 @@ impl DrcReport {
         reasons
     }
 
+    /// Mark the findings the design accepts with `override`. A finding is
+    /// accepted when its type and the parts it is between are those of one
+    /// override; every other finding is left as KiCad judged it.
+    pub fn accept(&mut self, overrides: &[crate::contract::OverriddenFinding]) {
+        for finding in &mut self.findings {
+            let parts = finding.parts();
+            if finding.is_blocking()
+                && overrides
+                    .iter()
+                    .any(|accepted| accepted.accepts(&finding.violation_type, &parts))
+            {
+                finding.severity = OVERRIDDEN.to_string();
+            }
+        }
+    }
+
+    /// How many findings the design accepted with `override`.
+    #[must_use]
+    pub fn overridden(&self) -> usize {
+        self.findings
+            .iter()
+            .filter(|f| f.severity == OVERRIDDEN)
+            .count()
+    }
+
     /// Counts in the shape the rest of Synth's gates already consume.
     #[must_use]
     pub fn counts(&self) -> synth_drc::DrcCounts {
@@ -126,7 +179,7 @@ impl DrcReport {
         let warnings = self
             .findings
             .iter()
-            .filter(|f| !f.is_blocking() && f.severity != "unconnected")
+            .filter(|f| !f.is_blocking() && f.severity != "unconnected" && f.severity != OVERRIDDEN)
             .count();
         synth_drc::DrcCounts {
             errors,
@@ -771,6 +824,51 @@ mod tests {
         assert_eq!(report.counts().unconnected, 1);
         assert_eq!(report.counts().blocking_count(), 1);
         assert!(!report.is_clean());
+    }
+
+    fn finding(kind: &str, items: &[&str]) -> DrcFinding {
+        DrcFinding {
+            violation_type: kind.to_string(),
+            severity: "error".to_string(),
+            description: String::new(),
+            nets: Vec::new(),
+            references: Vec::new(),
+            items: items.iter().map(ToString::to_string).collect(),
+        }
+    }
+
+    #[test]
+    fn a_finding_the_author_overrode_does_not_block_and_the_next_one_does() {
+        let mut report = DrcReport {
+            findings: vec![
+                finding("courtyards_overlap", &["Footprint J601", "Footprint J1"]),
+                finding(
+                    "pth_inside_courtyard",
+                    &["PTH pad 5 [GND] of J2", "Footprint D2"],
+                ),
+                // The same parts, another finding: not what was accepted.
+                finding(
+                    "clearance",
+                    &["Pad 1 [GND] of J1 on F.Cu", "Pad 2 [VBUS] of J601 on F.Cu"],
+                ),
+                // The same finding, other parts.
+                finding("courtyards_overlap", &["Footprint J1", "Footprint H102"]),
+            ],
+            unconnected_items: 0,
+            unavailable_reason: None,
+        };
+        let accepted = |code: &str, parts: &[&str]| crate::contract::OverriddenFinding {
+            code: code.to_string(),
+            parts: parts.iter().map(ToString::to_string).collect(),
+        };
+        report.accept(&[
+            accepted("courtyards_overlap", &["J1", "J601"]),
+            accepted("pth_inside_courtyard", &["D2", "J2"]),
+        ]);
+        assert_eq!(report.overridden(), 2);
+        let counts = report.counts();
+        assert_eq!((counts.errors, counts.warnings), (2, 0));
+        assert!(report.findings[2].is_blocking() && report.findings[3].is_blocking());
     }
 
     #[test]

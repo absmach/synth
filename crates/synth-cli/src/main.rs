@@ -9053,6 +9053,7 @@ fn build_route_request(
     request.kicad_routing_tools.fast = options.krt_fast;
     request.policy.allow_via_in_pad = options.allow_via_in_pad;
     request.use_board_escapes(board);
+    request.use_board_overrides(board);
     request.use_board_layer_pins(board);
     request.use_board_diff_pairs(board);
     request.routing_rules = Some(synth_router::RoutingRules::for_board(board));
