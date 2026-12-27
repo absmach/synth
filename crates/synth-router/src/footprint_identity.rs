@@ -320,10 +320,16 @@ fn pad_difference(a: &Pad, b: &Pad, motion: Option<&Motion>, flipped: bool) -> O
     if !close(sorted(a.drill_nm), sorted(b.drill_nm)) {
         return Some("changed its drill".to_string());
     }
+    // A hole that is not plated has no copper, and goes through the whole
+    // board whatever copper layers its pad names. KiCad writes one drawn on
+    // "F&B.Cu" back on "*.Cu" when it saves the board, so the copper layers
+    // of such a pad say nothing about the footprint.
+    let bare_hole = a.kind == "np_thru_hole";
     let layers = |p: &Pad, swap: bool| {
         let mut names: Vec<String> = p
             .layers
             .iter()
+            .filter(|l| !(bare_hole && l.ends_with(".Cu")))
             .map(|l| {
                 if !swap {
                     l.clone()
@@ -455,6 +461,30 @@ mod tests {
             &mirror_y(&SOT),
         );
         assert_eq!(changed_footprints(&original, &placed), Vec::<String>::new());
+    }
+
+    /// A board with one footprint: an unplated hole and a plated one, each
+    /// on the copper layers given.
+    fn holes(bare: &str, plated: &str) -> PcbBoard {
+        PcbBoard::parse(&format!(
+            r#"(kicad_pcb (version 20260206)
+  (footprint "lib:switch" (layer "F.Cu") (at 10 10)
+    (property "Reference" "SW1" (at 0 0) (layer "F.SilkS"))
+    (pad "" np_thru_hole circle (at -3.58 0) (size 0.8 0.8) (drill 0.8) (layers "{bare}" "*.Mask"))
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "{plated}" "*.Mask"))
+    (pad "2" thru_hole circle (at 2.54 1) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask"))))"#
+        ))
+        .expect("board")
+    }
+
+    #[test]
+    fn an_unplated_hole_kicad_saved_on_every_copper_layer_is_the_same_hole() {
+        let reasons = changed_footprints(&holes("F&B.Cu", "*.Cu"), &holes("*.Cu", "*.Cu"));
+        assert_eq!(reasons, Vec::<String>::new());
+        // A plated pad taken off the inner layers is another pad.
+        let reasons = changed_footprints(&holes("*.Cu", "*.Cu"), &holes("*.Cu", "F&B.Cu"));
+        assert_eq!(reasons.len(), 1, "{reasons:?}");
+        assert!(reasons[0].contains("is on layers"), "{reasons:?}");
     }
 
     #[test]
