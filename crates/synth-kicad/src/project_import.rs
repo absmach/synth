@@ -11,6 +11,7 @@
 //! command and the MCP tool are thin wrappers that resolve the registry and
 //! print or return the same [`ImportReport`]; neither holds import logic.
 
+mod accepted;
 mod rules;
 mod schematic;
 mod settings;
@@ -116,6 +117,10 @@ pub struct ImportReport {
     pub stackup: bool,
     /// Net classes whose values a `.kicad_dru` rule overrode.
     pub drc_rules: usize,
+    /// Findings the KiCad project had accepted by switching their check off,
+    /// each written into the source as an `override`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accepted_findings: Vec<accepted::AcceptedFinding>,
     /// The schematic read, when one was given.
     pub schematic: Option<String>,
     /// Sheet group names, root first.
@@ -153,6 +158,7 @@ impl ImportReport {
             netclasses: Vec::new(),
             stackup: false,
             drc_rules: 0,
+            accepted_findings: Vec::new(),
             schematic: None,
             sheets: Vec::new(),
             no_groups_reason: None,
@@ -286,6 +292,7 @@ pub fn import_kicad_project(
         .map(|class| class.name.clone())
         .collect();
 
+    report.accepted_findings = accepted::read(request.board, &board, &mut report);
     let source = render_source(
         &board,
         &board_name,
@@ -1719,6 +1726,17 @@ fn render_source(
     if !matched.no_connects.is_empty() {
         let _ = writeln!(out);
         let _ = writeln!(out, "  no_connect {}", matched.no_connects.join(", "));
+    }
+
+    if !report.accepted_findings.is_empty() {
+        let _ = writeln!(out);
+        let _ = writeln!(
+            out,
+            "  // Findings the KiCad project had switched off or downgraded, carried\n  // across one by one. Each is the designer's choice; one that appears\n  // later is not covered."
+        );
+        for finding in &report.accepted_findings {
+            let _ = writeln!(out, "  {}", finding.statement());
+        }
     }
 
     out.push_str("}\n");
