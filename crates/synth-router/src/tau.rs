@@ -679,6 +679,11 @@ fn check_board(run: &crate::process::Invocation) -> Result<Value, RouterFailure>
         {
             Ok(report)
         }
+        // Every connection made, and rule errors of Tau's own counting. Tau
+        // does not know what the owner of the board has overridden, so the
+        // board check that follows the route, which does, is the judge of
+        // those: a finding nobody accepted blocks the board there.
+        (Some(3), Ok(report)) if !run.output_truncated && report["opens"] == 0 => Ok(report),
         (Some(3), Ok(report)) => {
             let why = stuck(&report);
             let mut failure = fail(
@@ -1656,6 +1661,11 @@ mod tests {
             check_board(&finished(0, &lying)).unwrap_err().reason,
             Reason::MalformedOutput
         );
+        // All joined, with rule errors: the board check after the route
+        // judges those, with the owner's overrides in hand.
+        let flagged =
+            json!({"status":"incomplete","opens":0,"new_errors":{"solder_mask_bridge":9}});
+        assert_eq!(check_board(&finished(3, &flagged)).unwrap(), flagged);
         let open = json!({"status":"incomplete","opens":2,"new_errors":{},"stuck":[
             {"net":"D+","missing":1,"walled":false,"pieces":[],"blockers":[
                 {"net":"D-","layer":"F.Cu","at":[27.5,24.9],"cells":115}]},
