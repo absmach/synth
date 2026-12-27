@@ -1,31 +1,15 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass54-vrm-reference-batch.kicad_pcb
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass55-final-chip-net-batch.kicad_pcb
 ENV KNOBS: none
-Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass54-vrm-reference-batch.kicad_pcb...
-Found 6547 segments, 1778 vias, 1882 pads, 12 zones
-Checking 394 routed nets
-  KiCad refill cross-check: ran, 57 KiCad link(s), agrees with copper grading
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass55-final-chip-net-batch.kicad_pcb...
+Found 6758 segments, 1855 vias, 1882 pads, 12 zones
+Checking 410 routed nets
+  KiCad refill cross-check: ran, 38 KiCad link(s), agrees with copper grading
 
 ============================================================
-FOUND 37 ISSUES:
+FOUND 21 ISSUES:
 
-  Unrouted nets (36):
+  Unrouted nets (20):
     net_240 (2 pads)
-    net_342 (2 pads)
-    net_341 (2 pads)
-    net_340 (2 pads)
-    net_336 (3 pads)
-    net_296 (2 pads)
-    net_335 (3 pads)
-    net_334 (3 pads)
-    net_331 (3 pads)
-    net_291 (2 pads)
-    net_360 (2 pads)
-    net_297 (2 pads)
-    net_295 (2 pads)
-    net_359 (2 pads)
-    net_299 (2 pads)
-    net_323 (3 pads)
-    net_324 (3 pads)
     net_384 (2 pads)
     net_386 (2 pads)
     net_380 (2 pads)
@@ -50,13 +34,13 @@ FOUND 37 ISSUES:
 
   GND (net 294):
     Segments: 0, Vias: 2, Pads: 154
-    Disconnected components: 16
+    Disconnected components: 19
     Disconnected pads:
+      (49.05, 186.00) on F.Cu [D23]
       (85.75, 92.00) on F.Cu [U15]
       (96.78, 100.00) on F.Cu [C1]
       (97.78, 109.00) on F.Cu [C4]
       (9.75, 34.25) on F.Cu [J14]
-      (29.05, 161.00) on F.Cu [D14]
-      ... and 17 more
+      ... and 22 more
 ============================================================
 EXIT=1
