@@ -209,3 +209,10 @@ has 4,084 tracks and 873 vias; global connectivity reports 321 unrouted nets
 and no disconnected copper among routed nets. KRT wrote the board before its
 wrapper hit the 150-second timeout, so the independent `check_connected`
 result verifies the batch and current board state.
+
+The next CPU batch (`net_15*` through `net_19*`) closed 51 more nets and
+passed KRT's improvement gate with no lost nets. Its checkpoint
+`release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_150_199_checkpoint.kicad_pcb`
+has 5,707 track segments and 1,357 vias, and independent connectivity reports
+270 unrouted nets. Four open DIMM signals remain from this range (`net_15`, `net_16`,
+`net_178`, `net_179`); all existing copper remains connected.
