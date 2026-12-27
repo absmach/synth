@@ -8,6 +8,7 @@ placement in both PCB files. Use the KiCad Python from the KRT environment.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -44,6 +45,9 @@ def main() -> int:
     parser.add_argument("target", type=Path, help="fresh PCB exported from the current Synth design")
     parser.add_argument("output", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument(
+        "--nets", nargs="+", help="limit copied copper to these net names/patterns"
+    )
     args = parser.parse_args()
 
     source = pcbnew.LoadBoard(str(args.source))
@@ -74,6 +78,8 @@ def main() -> int:
         if target.FindNet(net) is None:
             skipped["target net missing"] += 1
             continue
+        if args.nets and not any(fnmatch.fnmatchcase(net, pattern) for pattern in args.nets):
+            continue
         kept.add(net)
 
     target_tracks = list(target.GetTracks())
@@ -98,6 +104,7 @@ def main() -> int:
         "target": str(args.target),
         "output": str(args.output),
         "copied_from_same_board_checkpoint_only": True,
+        "net_filter": args.nets,
         "source_footprints": len(source_fp),
         "target_footprints": len(target_fp),
         "moved_common_footprints": sorted(moved),

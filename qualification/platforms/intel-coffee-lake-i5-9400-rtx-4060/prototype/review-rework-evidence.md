@@ -244,3 +244,26 @@ connected two more. The saved retry checkpoint
 has 7,956 track segments and 2,160 vias. Independent connectivity reports
 174 unrouted nets plus two split nets (`net_35`, `net_377`); four more nets in
 the range are still completely open. These are marked for targeted cleanup.
+
+## Continued route checkpoint
+
+The regenerated 175-footprint candidate had discarded most copper from the
+earlier 138-footprint release. I resumed from its saved 12-layer checkpoints
+and used `merge_same_board_copper.py --nets ...` to bring back only successful
+routes from earlier checkpoints after confirming identical pad geometry and
+placement. This avoided copying any unrelated board's copper.
+
+The reordered CPU batches closed `net_0`–`net_15`, `net_20`, `net_21`,
+`net_23`, `net_24`, `net_27`–`net_34`, `net_37`–`net_99`, the successful
+higher-numbered CPU subsets, and `net_178`, `net_179`, `net_286`, `net_320`,
+`net_377` and `net_383`. Later batches closed the HDMI DDC, Ethernet,
+USB/audio support, DDR power and VRM phase nets. The latest candidate is
+`release/ddr4-pinmap-candidate/resume_batch_025_buried_stitches.kicad_pcb`.
+It contains the added component population, all non-GND nets routed, and an
+In1/B.Cu ground-plane attempt with GND stitching.
+
+KiCad 10 DRC on that checkpoint still reports **47 GND unconnected items and
+1,469 DRC violations**. The residuals are ground-plane splits and spacing,
+via and crossing violations; this is not a clean or fabrication-ready board.
+No netlist parity or final Synth MCP qualification has been run on this
+checkpoint. Keep the original release PCB unchanged as the fallback.
