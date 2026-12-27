@@ -383,7 +383,7 @@ pub fn validate_paths(
     // beside a verdict of `routed`.
     let mut drc = crate::drc::run_detailed(candidate_path, request);
     // What the author accepted with `override` does not hold the board back.
-    drc.accept(&request.overrides);
+    drc.accept(&request.overrides, request.clearance_floor_nm);
     let counts = if drc.unavailable_reason.is_some() {
         None
     } else {

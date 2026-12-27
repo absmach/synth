@@ -81,6 +81,42 @@ fn an_override_cannot_accept_a_short_or_a_clearance() {
     }
 }
 
+/// The one clearance an author may accept is the gap between two pads of one
+/// part: the part's own, which no routing changes. Whether the gap is one the
+/// manufacturer can make is checked where the finding is raised.
+#[test]
+fn an_override_accepts_the_gap_between_two_pads_of_one_part() {
+    let socket = board(r#"override "clearance" "J1.A4 J1.B8" "the socket's own pads""#);
+    assert!(override_for(&socket, "clearance", &["J1.B8", "J1.A4"]).is_some());
+    assert!(override_for(&socket, "clearance", &["J1.A4", "J1.B5"]).is_none());
+    let diagnostics = reported(&socket);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0].code, "I-SYNTH-OVERRIDE-003");
+
+    // Pads of two parts, one pad twice, and a pad against a whole part.
+    for target in [
+        "J1.A4 H102.1",
+        "J1.A4 J1.A4",
+        "J1.A4 J1",
+        "J1.A4 J1.B8 J1.B5",
+    ] {
+        let other = board(&format!(r#"override "clearance" "{target}" "known""#));
+        let diagnostics = reported(&other);
+        assert!(
+            diagnostics.iter().any(|d| d.code == "E-SYNTH-OVERRIDE-001"),
+            "{target}: {diagnostics:?}"
+        );
+    }
+
+    let gone = board(r#"override "clearance" "J9.A4 J9.B8" "known""#);
+    assert!(
+        reported(&gone)
+            .iter()
+            .any(|d| d.code == "W-SYNTH-OVERRIDE-002"),
+        "a part the board does not have"
+    );
+}
+
 /// `waive` stays what it was: it cannot do an override's work.
 #[test]
 fn a_waiver_is_not_an_override() {
