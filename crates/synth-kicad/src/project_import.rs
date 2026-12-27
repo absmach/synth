@@ -1654,6 +1654,7 @@ fn render_source(
         }
     }
 
+    let mut lone_pins: BTreeSet<String> = BTreeSet::new();
     for (net, endpoints) in &matched.nets {
         if endpoints.is_empty() {
             continue;
@@ -1664,6 +1665,12 @@ fn render_source(
         if let [(refdes, pin)] = endpoints.as_slice()
             && matched.no_connects.contains(&format!("{refdes}.{pin}"))
         {
+            continue;
+        }
+        // Several pads of one part can share a pin name and each be unused:
+        // KiCad then gives every one a net of its own. They are one pin
+        // here, and one pin on two nets is a short, so the pin is wired once.
+        if lone_pin_again(endpoints, &mut lone_pins) {
             continue;
         }
         let _ = writeln!(out);
@@ -2436,6 +2443,14 @@ fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
+/// Whether a net holds one pin alone that an earlier such net already held.
+fn lone_pin_again(endpoints: &[(String, String)], seen: &mut BTreeSet<String>) -> bool {
+    match endpoints {
+        [(refdes, pin)] => !seen.insert(format!("{refdes}.{pin}")),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::infer_kind;
@@ -2480,5 +2495,22 @@ mod tests {
         assert_eq!(infer_kind("R1", "footprints:SIP9", 9), "ic");
         assert_eq!(infer_kind("U8", "footprints:PLCC84", 84), "ic");
         assert_eq!(infer_kind("", "Capacitor_SMD:C_0402", 2), "capacitor");
+    }
+
+    #[test]
+    fn unused_pads_that_share_a_pin_are_wired_once() {
+        // A connector's two mounting pads, both named `MP` and both unused,
+        // come from KiCad on two nets. As two nets of one pin they read as
+        // a short and stopped the board.
+        let pin = |refdes: &str, pin: &str| (refdes.to_string(), pin.to_string());
+        let mut seen = std::collections::BTreeSet::new();
+        assert!(!super::lone_pin_again(&[pin("J502", "MP")], &mut seen));
+        assert!(super::lone_pin_again(&[pin("J502", "MP")], &mut seen));
+        // Another pin, and a net that joins pins, are untouched.
+        assert!(!super::lone_pin_again(&[pin("J502", "1")], &mut seen));
+        assert!(!super::lone_pin_again(
+            &[pin("J502", "MP"), pin("R1", "1")],
+            &mut seen
+        ));
     }
 }
