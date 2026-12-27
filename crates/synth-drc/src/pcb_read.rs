@@ -90,6 +90,10 @@ pub fn mm_to_nm(mm: f64) -> i64 {
     (mm * NM_PER_MM).round() as i64
 }
 
+/// The footprint properties KiCad wrote as `fp_text` before version 8, with
+/// the kind of text each was.
+const OLDER_TEXT_FIELDS: [(&str, &str); 2] = [("Reference", "reference"), ("Value", "value")];
+
 /// A parsed s-expression node.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Node {
@@ -173,11 +177,28 @@ impl Node {
     ///
     /// The name is a bare atom in first position, which is why this is
     /// read positionally rather than through [`Node::child_atom`].
+    ///
+    /// Before KiCad 8 a footprint carried its reference and value as
+    /// `(fp_text reference "R1" ...)` and `(fp_text value "10k" ...)`. Those
+    /// two are read from there when no property of that name is present.
     #[must_use]
     pub fn property(&self, name: &str) -> Option<&str> {
         self.find_all("property")
             .filter(|p| p.body().first().and_then(Node::as_str) == Some(name))
             .find_map(|p| p.body().get(1).and_then(Node::as_str))
+            .or_else(|| self.text_field(name))
+    }
+
+    /// The reference or value a footprint written before KiCad 8 keeps as
+    /// an `fp_text` of that kind.
+    fn text_field(&self, name: &str) -> Option<&str> {
+        let kind = OLDER_TEXT_FIELDS
+            .iter()
+            .find(|(property, _)| *property == name)?
+            .1;
+        self.find_all("fp_text")
+            .filter(|t| t.body().first().and_then(Node::as_str) == Some(kind))
+            .find_map(|t| t.body().get(1).and_then(Node::as_str))
     }
 
     /// The quoted names of a `(layers ...)` child, in file order.
@@ -2392,7 +2413,8 @@ fn paste_shapes(footprint: &Node) -> usize {
 impl Footprint {
     /// Every `(property "Name" "Value")` on the footprint, by name.
     fn properties_of(node: &Node) -> BTreeMap<String, String> {
-        node.find_all("property")
+        let mut properties: BTreeMap<String, String> = node
+            .find_all("property")
             .filter_map(|property| {
                 let name = property.body().first().and_then(Node::as_str)?;
                 let value = property
@@ -2402,7 +2424,15 @@ impl Footprint {
                     .unwrap_or_default();
                 Some((name.to_string(), value.to_string()))
             })
-            .collect()
+            .collect();
+        for (name, _) in OLDER_TEXT_FIELDS {
+            if !properties.contains_key(name)
+                && let Some(value) = node.text_field(name)
+            {
+                properties.insert(name.to_string(), value.to_string());
+            }
+        }
+        properties
     }
 
     /// Stamp the owning reference onto each pad.
@@ -2872,6 +2902,36 @@ mod tests {
         // R1 sits at (10, 20); pad 2 is 0.825 mm to its right.
         assert_eq!(pad2.at, Point::new(mm_to_nm(10.825), mm_to_nm(20.0)));
         assert_eq!(pad2.id(), "R1.2");
+    }
+
+    #[test]
+    fn a_footprint_from_before_kicad_8_keeps_its_reference_and_value() {
+        // KiCad 7 and earlier wrote these two as footprint text, not as
+        // properties. Read as nameless, every part of such a board came in
+        // without its designator or its value.
+        let board = PcbBoard::parse(
+            r#"(kicad_pcb (version 20221018) (generator pcbnew)
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "")
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 10 20)
+    (fp_text reference "C7" (at 0 -1.4) (layer "F.SilkS"))
+    (fp_text value "100nF" (at 0 1.4) (layer "F.Fab") hide)
+    (fp_text user "${REFERENCE}" (at 0 0) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.9 0.95) (layers "F.Cu"))))"#,
+        )
+        .expect("the board parses");
+        let part = &board.footprints[0];
+        assert_eq!(part.reference, "C7");
+        assert_eq!(part.value, "100nF");
+        assert_eq!(
+            part.properties.get("Reference").map(String::as_str),
+            Some("C7")
+        );
+        assert_eq!(
+            part.properties.get("Value").map(String::as_str),
+            Some("100nF")
+        );
+        assert_eq!(part.pads[0].id(), "C7.1");
     }
 
     #[test]
