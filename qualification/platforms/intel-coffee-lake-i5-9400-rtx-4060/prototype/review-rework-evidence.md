@@ -58,6 +58,15 @@ motherboard. The source itself still shows these omissions:
 
 - `DIMM_1V2` connects only the two DIMM socket power pins and C12; it has no
   regulator output. DDR4 VPP, VTT and reference support are also absent.
+- The current 288-pin UDIMM registry mapping is not a valid DDR4 contact map.
+  It maps `DQ0` to contact 1, which Micron identifies as NC; `VDD` to contact
+  112, which Micron identifies as VSS; `GND` to contact 113, which Micron
+  identifies as DQ46; and `VREFCA` to contact 110, which Micron identifies as
+  DM5_n/DBI5_n. The current 430-net copper and 1,138-endpoint parity checks
+  therefore prove connectivity against the synthetic names only, not a
+  correctly wired DDR4 UDIMM interface. Correcting the package map will change
+  physical pad endpoints and requires an isolated candidate plus focused
+  memory-net rerouting before promotion.
 - +5VSB, PS_ON_N and PWR_OK each terminate at the ATX connector. There is no
   standby/Super-I/O power-control path, power-button circuit or reset
   sequencing block. U3.ENABLE is no-connect.
@@ -88,6 +97,7 @@ support, then refresh the exported board, checks and fabrication files.
 - [Same Sky SJ1-3525N footprint](https://www.sameskydevices.com/product/resource/pcbfootprint/sj1-3525n)
 - [Same Sky SJ1-3525N 3D model](https://www.sameskydevices.com/product/resource/3dmodel/sj1-3525n)
 - [KiCad Packages3D library and model guidance](https://gitlab.com/kicad/libraries/kicad-packages3D)
+- [Micron 8GB x64 DDR4 UDIMM, Rev. C, Table 4 pin assignments](https://datasheet.octopart.com/MTA16ATF1G64AZ-2G1A1-Micron-datasheet-180658579.pdf#page=3)
 
 ## Copper-preservation experiment, 2026-12-27
 
