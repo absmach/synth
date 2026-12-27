@@ -1,28 +1,27 @@
 {
-  "checkpoint": "pass48",
+  "checkpoint": "pass50",
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "targeted_nets": 16,
-  "routed_nets": 13,
-  "failed_nets": [
-    "HDMI_DDC_LOW_SCL",
-    "net_355",
-    "net_357"
-  ],
-  "multipoint_pads_connected": 102,
-  "multipoint_pads_total": 102,
-  "improvement": "accepted; 0 lost, 13 gained",
-  "ground_pour_note": "open GND pads increased from 9 to 13 in router zone audit; needs stitching/re-pour",
+  "targeted_nets": 3,
+  "routed_nets": 3,
+  "failed_nets": [],
+  "multipoint_pads_connected": 6,
+  "multipoint_pads_total": 6,
+  "improvement": "accepted; 0 lost, 3 gained (KiCad project routing history)",
+  "ground_pour_note": "independent full-board connectivity reports 15 disconnected GND components; stitch/re-pour remains required",
   "geometry": {
     "copper_layers": 12,
     "signal_track_mm": 0.1,
     "clearance_mm": 0.1,
-    "power_rail_widths_mm": {
-      "+3V3": 0.6,
-      "+12V": 1.0,
-      "+5V": 0.8
-    },
-    "via_mm": 0.25,
-    "drill_mm": 0.1,
+    "standard_via_mm": 0.25,
+    "standard_drill_mm": 0.1,
+    "microvia_mm": 0.2,
+    "microvia_drill_mm": 0.1,
+    "microvia_span": "F.Cu-In1.Cu",
     "fab_tier": "advanced"
+  },
+  "independent_connectivity": {
+    "unrouted_nets": 100,
+    "issues": 101,
+    "gnd_disconnected_components": 15
   }
 }

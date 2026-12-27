@@ -1,27 +1,15 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb --quiet
+CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass50-microvia-escapes.kicad_pcb
 ENV KNOBS: none
-FAILED (117 issues)
-============================================================
-FOUND 117 ISSUES:
+Loading qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-pass50-microvia-escapes.kicad_pcb...
+Found 5943 segments, 1539 vias, 1882 pads, 12 zones
+Checking 330 routed nets
+  KiCad refill cross-check: ran, 144 KiCad link(s), agrees with copper grading
 
-  Unrouted nets (116):
+============================================================
+FOUND 101 ISSUES:
+
+  Unrouted nets (100):
     net_240 (2 pads)
-    net_353 (3 pads)
-    net_354 (3 pads)
-    net_355 (3 pads)
-    net_356 (3 pads)
-    net_357 (3 pads)
-    HDMI_DDC_LOW_SCL (3 pads)
-    HDMI_DDC_LOW_SDA (3 pads)
-    net_358 (2 pads)
-    +3V3 (40 pads)
-    net_337 (3 pads)
-    VRM_PHASE2_SW (3 pads)
-    +12V (16 pads)
-    +5V (25 pads)
-    net_383 (2 pads)
-    VRM_PHASE3_BOOT (2 pads)
-    VRM_PHASE3_SW (3 pads)
     net_326 (3 pads)
     net_333 (3 pads)
     net_328 (3 pads)
@@ -126,13 +114,13 @@ FOUND 117 ISSUES:
 
   GND (net 294):
     Segments: 0, Vias: 2, Pads: 154
-    Disconnected components: 9
+    Disconnected components: 15
     Disconnected pads:
       (85.75, 92.00) on F.Cu [U15]
       (96.78, 100.00) on F.Cu [C1]
       (97.78, 109.00) on F.Cu [C4]
-      (97.78, 112.00) on F.Cu [C5]
-      (96.78, 106.00) on F.Cu [C3]
-      ... and 4 more
+      (9.75, 34.25) on F.Cu [J14]
+      (18.77, 34.00) on F.Cu [C13]
+      ... and 11 more
 ============================================================
 EXIT=1

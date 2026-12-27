@@ -272,7 +272,7 @@
       "min_via_annular_width": 0.05,
       "min_via_diameter": 0.2
     },
-    "records_rev": 12,
+    "records_rev": 13,
     "repo_rules": {
       "min_via_drill": 0.1
     },
@@ -282,16 +282,6 @@
       "hole_clearance": 0.25
     },
     "route_laps": [
-      {
-        "lost": [],
-        "gained": [
-          "VDDQ",
-          "net_147",
-          "net_330"
-        ],
-        "verdict": "reject",
-        "attackers": {}
-      },
       {
         "lost": [],
         "gained": [
@@ -327,6 +317,16 @@
           "net_350",
           "net_351",
           "net_352"
+        ],
+        "verdict": "accept",
+        "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "HDMI_DDC_LOW_SCL",
+          "net_355",
+          "net_357"
         ],
         "verdict": "accept",
         "attackers": {}
