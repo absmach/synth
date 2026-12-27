@@ -714,6 +714,12 @@ pub fn export_pcb_only(
     })?;
     warnings.extend(unstitched_diagnostic(board, &built.unstitched));
     let pcb_text = built.pcb.to_string_pretty();
+    let pcb_text = add_fan_outs(
+        &out_dir.join(format!("{stem}.kicad_dru")),
+        pcb_text,
+        board,
+        &project_namespace,
+    )?;
     write_file(&pcb_path, &pcb_text)?;
 
     write_file(&bom_path, &bom::build_bom_csv(board))?;
@@ -1031,6 +1037,12 @@ fn export_inner(
     })?;
     warnings.extend(unstitched_diagnostic(board, &built.unstitched));
     let pcb_text = built.pcb.to_string_pretty();
+    let pcb_text = add_fan_outs(
+        &out_dir.join(format!("{stem}.kicad_dru")),
+        pcb_text,
+        board,
+        &project_namespace,
+    )?;
     write_file(&pcb_path, &pcb_text)?;
 
     // BOM CSV.
@@ -2385,6 +2397,25 @@ fn overlaid_alternative_rules(pairs: &[(String, String)]) -> String {
         );
     }
     rules
+}
+
+/// Mark the fan-out of each fine-pitch grid package on the placed board and
+/// add to the rules file the rule that lets it be escaped at the
+/// fabricator's minimum clearance. Done last because it needs the board:
+/// which packages are grids, and how far apart their pads stand. Returns the
+/// board to write.
+fn add_fan_outs(
+    rules_path: &Path,
+    pcb_text: String,
+    board: &Board,
+    project: &uuid::Uuid,
+) -> Result<String, ExportError> {
+    let Some(fan) = crate::fan_out::apply(&pcb_text, &manufacturer_profile(board), project) else {
+        return Ok(pcb_text);
+    };
+    let written = std::fs::read_to_string(rules_path).unwrap_or_default();
+    write_file(rules_path, &(written + &fan.rules))?;
+    Ok(fan.pcb)
 }
 
 /// How far under the fabricator's figure the rule for the ring of a part's

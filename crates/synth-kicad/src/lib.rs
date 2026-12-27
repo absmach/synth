@@ -50,6 +50,7 @@ pub mod copper;
 mod erc_validate;
 mod export;
 mod fab;
+mod fan_out;
 mod field_clear;
 pub mod import;
 pub mod manufacturing;
