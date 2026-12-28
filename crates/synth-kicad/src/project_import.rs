@@ -1670,7 +1670,7 @@ fn render_source(
         // Several pads of one part can share a pin name and each be unused:
         // KiCad then gives every one a net of its own. They are one pin
         // here, and one pin on two nets is a short, so the pin is wired once.
-        if lone_pin_again(endpoints, &mut lone_pins) {
+        if net.starts_with("unconnected-(") && lone_pin_again(endpoints, &mut lone_pins) {
             continue;
         }
         let _ = writeln!(out);
