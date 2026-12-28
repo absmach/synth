@@ -3552,7 +3552,8 @@ impl ErcRule for RequiredProcessOfferedRule {
         // DRC resolve it, so a board cannot reach a capability by leaving the
         // tier unstated.
         let declared = board.manufacturer.as_deref().unwrap_or("jlc-standard");
-        let profile = synth_drc::ManufacturerProfile::from_name(declared);
+        // On its layer count: what a fabricator fills by default depends on it.
+        let profile = synth_drc::ManufacturerProfile::for_layers(declared, board.layers);
 
         board
             .required_processes
@@ -6086,6 +6087,20 @@ mod tests {
             .required_processes
             .insert(synth_ir::ProcessRequirement::ViaInPad);
         board
+    }
+
+    /// JLCPCB fills a via in a pad by default from six layers: a board of
+    /// that many needs no dearer tier to ask for it, and a thinner one does.
+    #[test]
+    fn via_in_pad_is_offered_on_the_ordinary_build_from_six_layers() {
+        let rule = RequiredProcessOfferedRule {
+            via_in_pad_override: false,
+        };
+        let mut board = board_requiring_via_in_pad(Some("jlcpcb"));
+        board.layers = 4;
+        assert_eq!(rule.check(&board, "test.synth").len(), 1);
+        board.layers = 10;
+        assert!(rule.check(&board, "test.synth").is_empty());
     }
 
     /// `jlcpcb_advanced` is not `jlc-advanced`, and resolves to the standard

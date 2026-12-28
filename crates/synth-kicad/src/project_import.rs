@@ -1490,6 +1490,14 @@ fn render_source(
     );
     let _ = writeln!(out, "board \"{board_name}\" {{");
     let _ = writeln!(out, "  layers {}", report.layers);
+    // The designer put vias in pads, so the board is built by a process that
+    // fills them. Said only where the default process offers it on this many
+    // layers: elsewhere it would name a process nobody chose to pay for.
+    if vias_in_pads(board) > 0
+        && synth_drc::ManufacturerProfile::for_layers("jlc-standard", report.layers).via_in_pad
+    {
+        let _ = writeln!(out, "  requires via_in_pad");
+    }
     if let Some(outline) = outline {
         match outline.rectangle {
             Some((width, height)) if layout_fits(width, height, matched) => {
@@ -2582,6 +2590,35 @@ fn quarter_turn(degrees: f64) -> (synth_layout::Rotation, bool) {
     )
 }
 
+/// How many surface pads carry a via of their own net inside them: its centre
+/// no further from the pad's than half the pad's shorter side, which holds
+/// whichever way the pad is turned.
+fn vias_in_pads(board: &PcbBoard) -> usize {
+    let mut vias: BTreeMap<u32, Vec<(i64, i64)>> = BTreeMap::new();
+    for via in &board.vias {
+        if let Some(net) = via.net {
+            vias.entry(net)
+                .or_default()
+                .push((via.at.x_nm, via.at.y_nm));
+        }
+    }
+    board
+        .footprints
+        .iter()
+        .flat_map(|footprint| &footprint.pads)
+        .filter(|pad| pad.kind == "smd")
+        .filter(|pad| {
+            let reach = pad.size_nm.0.min(pad.size_nm.1) / 2;
+            pad.net.and_then(|net| vias.get(&net)).is_some_and(|own| {
+                own.iter().any(|&(x, y)| {
+                    let (dx, dy) = (i128::from(x - pad.at.x_nm), i128::from(y - pad.at.y_nm));
+                    dx * dx + dy * dy <= i128::from(reach) * i128::from(reach)
+                })
+            })
+        })
+        .count()
+}
+
 /// True when `name` is a Synth identifier (the parser's ident rule).
 fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
@@ -2768,6 +2805,36 @@ mod tests {
             .collect();
         assert_eq!(held, [("In2.Cu", "+3V3"), ("In4.Cu", "+5V")]);
     }
+
+    /// A via of the pad's own net inside the pad is the designer's via in
+    /// pad. One beside it, or one of another net, is not.
+    #[test]
+    fn a_via_inside_a_pad_of_its_net_is_counted() {
+        let board = |via: &str| {
+            let text = format!(
+                r#"(kicad_pcb (version 20240108) (generator "t")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "A") (net 2 "B")
+  (footprint "x:R" (layer "F.Cu") (at 10 10)
+    (property "Reference" "R1")
+    (pad "1" smd rect (at -1 0) (size 0.8 0.5) (layers "F.Cu") (net 1 "A"))
+    (pad "2" smd rect (at 1 0) (size 0.8 0.5) (layers "F.Cu") (net 2 "B")))
+  {via})"#
+            );
+            super::vias_in_pads(&super::PcbBoard::parse(&text).expect("board"))
+        };
+        let via = |x: f64, net: u32| {
+            format!(
+                "(via (at {x} 10) (size 0.45) (drill 0.2) (layers \"F.Cu\" \"B.Cu\") (net {net}))"
+            )
+        };
+        assert_eq!(board(&via(9.0, 1)), 1);
+        assert_eq!(board(&via(9.1, 1)), 1);
+        assert_eq!(board(&via(9.0, 2)), 0);
+        assert_eq!(board(&via(8.0, 1)), 0);
+        assert_eq!(board(""), 0);
+    }
+
 
     #[test]
     fn a_designator_outranks_a_footprint_that_does_not_tell() {

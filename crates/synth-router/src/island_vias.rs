@@ -3535,6 +3535,143 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
 }
 
 /// `text` with the size of the via at `at` set to `size_mm`, already formatted.
+/// Open each thermal hole a part carries that is finer than the board can be
+/// drilled, to the board's smallest hole, where its own land still leaves
+/// the ring a via needs.
+///
+/// A thermal hole is a round plated hole of a part that stands on a surface
+/// pad of the same number: copper of one net all round it, there to carry
+/// heat down. A designer draws it at the hole their own fabricator drills. On
+/// another fabricator's floor the board cannot be built as drawn, and what an
+/// engineer does is drill it at that floor. A hole whose land is too small
+/// for that is left, and the check reports it.
+///
+/// # Errors
+/// When the board cannot be read or written.
+pub fn open_fine_thermal_holes(candidate: &Path) -> Result<usize, String> {
+    let text = std::fs::read_to_string(candidate)
+        .map_err(|e| format!("could not read {}: {e}", candidate.display()))?;
+    let floors = declared_via_floors(candidate);
+    if floors.min_hole_nm <= 0 {
+        return Ok(0);
+    }
+    let (out, opened) =
+        open_fine_thermal_holes_in(&text, floors.min_hole_nm, floors.min_annular_nm);
+    if opened > 0 {
+        std::fs::write(candidate, out)
+            .map_err(|e| format!("could not write {}: {e}", candidate.display()))?;
+    }
+    Ok(opened)
+}
+
+/// [`open_fine_thermal_holes`] on the text of a board.
+#[allow(clippy::too_many_lines)]
+fn open_fine_thermal_holes_in(text: &str, hole_nm: i64, ring_nm: i64) -> (String, usize) {
+    // The numbers that follow `key` in `block`, up to its closing bracket.
+    fn numbers(block: &str, key: &str) -> Vec<f64> {
+        block.find(key).map_or_else(Vec::new, |i| {
+            let rest = &block[i + key.len()..];
+            rest[..rest.find(')').unwrap_or(rest.len())]
+                .split_whitespace()
+                .map_while(|word| word.parse().ok())
+                .collect()
+        })
+    }
+    struct Seen<'a> {
+        range: std::ops::Range<usize>,
+        number: &'a str,
+        kind: &'a str,
+        shape: &'a str,
+        at: Vec<f64>,
+        size: Vec<f64>,
+        drill: Vec<f64>,
+    }
+    let (hole, ring) = (nm_to_mm(hole_nm), nm_to_mm(ring_nm));
+    let mut out = String::with_capacity(text.len());
+    let (mut done, mut opened, mut from) = (0, 0, 0);
+    while let Some(i) = text[from..].find("(footprint ") {
+        let start = from + i;
+        let Some(len) = block_end(&text[start..]) else {
+            break;
+        };
+        let part = &text[start..start + len];
+        from = start + len;
+        let mut pads = vec![];
+        let mut next = 0;
+        while let Some(j) = part[next..].find("(pad ") {
+            let begin = next + j;
+            let Some(len) = block_end(&part[begin..]) else {
+                break;
+            };
+            let pad = &part[begin..begin + len];
+            next = begin + len;
+            let mut head = pad[5..].split_whitespace();
+            let (Some(number), Some(kind), Some(shape)) = (head.next(), head.next(), head.next())
+            else {
+                continue;
+            };
+            pads.push(Seen {
+                range: start + begin..start + begin + len,
+                number,
+                kind,
+                shape,
+                at: numbers(pad, "(at "),
+                size: numbers(pad, "(size "),
+                drill: numbers(pad, "(drill "),
+            });
+        }
+        let turn = numbers(part, "(at ").get(2).copied().unwrap_or(0.0);
+        for pad in &pads {
+            let fine = pad.kind == "thru_hole"
+                && pad.shape == "circle"
+                && pad.drill.len() == 1
+                && pad.drill[0] > 0.0
+                && pad.drill[0] < hole - EPS
+                && pad
+                    .size
+                    .first()
+                    .is_some_and(|land| *land >= hole + 2.0 * ring - EPS)
+                && pad.at.len() >= 2;
+            // Its land reaches a surface pad of the same number.
+            let stands = fine
+                && pads.iter().any(|host| {
+                    if host.kind != "smd" || host.number != pad.number || host.at.len() < 2 {
+                        return false;
+                    }
+                    let Some((&w, &h)) = host.size.first().zip(host.size.get(1)) else {
+                        return false;
+                    };
+                    let own = host.at.get(2).copied().unwrap_or(0.0) - turn;
+                    let (w, h) = if (own / 90.0).round().rem_euclid(2.0) == 1.0 {
+                        (h, w)
+                    } else {
+                        (w, h)
+                    };
+                    let (dx, dy) = (
+                        ((pad.at[0] - host.at[0]).abs() - w / 2.0).max(0.0),
+                        ((pad.at[1] - host.at[1]).abs() - h / 2.0).max(0.0),
+                    );
+                    dx.hypot(dy) <= pad.size[0] / 2.0
+                });
+            if !stands {
+                continue;
+            }
+            let block = &text[pad.range.clone()];
+            let Some(k) = block.find("(drill ") else {
+                continue;
+            };
+            let after = &block[k + 7..];
+            let close = after.find(')').unwrap_or(after.len());
+            out.push_str(&text[done..pad.range.start + k + 7]);
+            out.push_str(&mm(hole_nm));
+            done = pad.range.start + k + 7 + close;
+            opened += 1;
+        }
+    }
+    out.push_str(&text[done..]);
+    (out, opened)
+}
+
 fn resize_via_in_text(text: &str, at: (f64, f64), size_mm: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -6755,5 +6892,31 @@ mod tests {
             .expect("the repair runs");
         assert_eq!(moved, 8, "an undeclared escape is not exempt");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A part's thermal hole finer than the board is drilled is opened to the
+    /// board's hole. One with too small a land, one that is no thermal hole,
+    /// and one already wide enough are all left as drawn.
+    #[test]
+    fn a_fine_thermal_hole_is_opened_where_its_land_allows() {
+        let text = r#"(kicad_pcb
+  (footprint "x:QFN" (layer "F.Cu") (at 10 10 90)
+    (pad "9" smd rect (at 0 0 90) (size 2.6 1.75) (layers "F.Cu") (net 1 "GND"))
+    (pad "9" thru_hole circle (at -0.5 0.877 90) (size 0.45 0.45) (drill 0.1) (layers "*.Cu") (net 1 "GND"))
+    (pad "9" thru_hole circle (at 0.5 0 90) (size 0.3 0.3) (drill 0.1) (layers "*.Cu") (net 1 "GND"))
+    (pad "9" thru_hole circle (at 0 0.4 90) (size 0.6 0.6) (drill 0.3) (layers "*.Cu") (net 1 "GND"))
+    (pad "1" thru_hole circle (at 5 5 90) (size 0.45 0.45) (drill 0.1) (layers "*.Cu") (net 2 "A"))
+    (pad "2" thru_hole circle (at 0 0 90) (size 0.45 0.45) (drill 0.1) (layers "*.Cu") (net 2 "A")))
+  (via (at 1 1) (size 0.45) (drill 0.1) (layers "F.Cu" "B.Cu") (net 1)))"#;
+        let (out, opened) = open_fine_thermal_holes_in(text, 200_000, 125_000);
+        assert_eq!(opened, 1);
+        assert!(out.contains("(at -0.5 0.877 90) (size 0.45 0.45) (drill 0.2)"));
+        assert_eq!(out.matches("(drill 0.1)").count(), 4);
+        assert_eq!(out.len(), text.len());
+        // Nothing to do on a board whose holes are all wide enough.
+        assert_eq!(
+            open_fine_thermal_holes_in(&out, 200_000, 125_000),
+            (out.clone(), 0)
+        );
     }
 }
