@@ -25,3 +25,10 @@ The rear USB 3 connector J16 and audio jacks J17–J19 already have the reviewed
 - The stale 8-layer and 12-layer Gerber bundles were removed. Fresh fabrication outputs must be exported from the canonical 14-layer board after the open electrical review items are resolved.
 
 This is a routed topology/layout prototype, not a bootable or manufacturing-qualified motherboard.
+
+
+## Reviewer rework in progress (pass 32)
+
+The canonical Synth source now models an NCT6796D-E Super I/O, a +5VSB-to-3V3SB LDO, ATX PS_ON#/PWR_OK and PCH power-sequencing signals, DDR VDDQ/VPP enable and VPP power-good, a front-panel power switch, RTC crystal and coin-cell OR-ing, and supporting pull-ups/decoupling. The NCT part pin numbers are based on the Nuvoton NCT6796D datasheet v0.6; added PCH control pins are source-backed by the checked ballout table. `synth validate --jobs 1` reports no error-level diagnostics.
+
+These additions are not yet present in the routed KiCad checkpoint or placement sidecar. Do not report pass 32 as routed, netlist-parity checked, or independently DRC-verified. The Super I/O host LPC/eSPI bus and other reviewer-listed power/support circuits still need implementation; the board must remain marked as a conceptual routing prototype and must not be powered.

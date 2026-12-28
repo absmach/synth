@@ -653,3 +653,51 @@ name = "SATA5_RXP"
 number = "R40"
 electrical_type = "bidirectional"
 required = false
+
+[[pins]]
+name = "PCH_PWROK"
+number = "AY42"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "DSW_PWROK"
+number = "AW41"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "RSMRST_N"
+number = "BA47"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "SLP_S3_N"
+number = "BF42"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "SLP_S5_N"
+number = "BC42"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PWRBTN_N"
+number = "BE46"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "RTCX1"
+number = "BA49"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "RTCX2"
+number = "BA48"
+electrical_type = "bidirectional"
+required = false
