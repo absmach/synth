@@ -373,6 +373,53 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     out
 }
 
+impl NetClasses {
+    /// Lower each of the board's minimums to the smallest size its own
+    /// copper uses, and leave out one that then asks no more than the
+    /// process does.
+    ///
+    /// A board whose rule says a 0.3 mm hole and whose fan-out under a ball
+    /// grid is drilled 0.2 mm was built with the 0.2 mm hole: KiCad reports
+    /// the difference in DRC and nowhere else. Kept as written, the rule
+    /// forbids the router the one via that fits between the balls.
+    pub(crate) fn lower_minimums_to(
+        &mut self,
+        used: &[(&'static str, f64)],
+        report: &mut ImportReport,
+    ) {
+        let process = ManufacturerProfile::jlc_standard();
+        let file = self.file.clone();
+        self.minimum.retain_mut(|(name, asked)| {
+            let Some(least) = used
+                .iter()
+                .filter(|(of, size)| of == name && *size > 0.0)
+                .map(|(_, size)| *size)
+                .reduce(f64::min)
+                .filter(|least| *least < *asked - 1e-9)
+            else {
+                return true;
+            };
+            report.warn_in(
+                &file,
+                "W-SYNTH-KICAD-103",
+                "minimum",
+                name,
+                format!(
+                    "the board's minimum of {asked:.3} mm is more than its own copper uses; written as {least:.3} mm"
+                ),
+            );
+            *asked = least;
+            let floor_nm = match *name {
+                "trace_width" => process.min_trace_width_nm,
+                "clearance" => process.min_copper_clearance_nm,
+                "via_diameter" => process.min_via_diameter_nm(),
+                _ => process.min_drill_diameter_nm,
+            };
+            synth_geometry::mm_to_nm(least) > floor_nm
+        });
+    }
+}
+
 /// The board's own minimums, where they ask for more than the process the
 /// import is judged by. KiCad lets a class go below them and reports it only
 /// in DRC, so such a minimum is written as the smallest size a class uses.
@@ -437,6 +484,35 @@ fn minimums(
 
 #[cfg(test)]
 mod tests {
+    /// A minimum the board's own vias go under is lowered to them, and
+    /// dropped once it asks no more than the process.
+    #[test]
+    fn a_minimum_gives_way_to_the_copper_the_board_was_built_with() {
+        let mut classes = super::NetClasses {
+            minimum: vec![
+                ("via_drill", 0.3),
+                ("via_diameter", 0.6),
+                ("trace_width", 0.2),
+            ],
+            ..Default::default()
+        };
+        let mut report =
+            crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        classes.lower_minimums_to(
+            &[
+                ("via_drill", 0.2),
+                ("via_drill", 0.3),
+                ("via_diameter", 0.5),
+                ("trace_width", 0.25),
+            ],
+            &mut report,
+        );
+        assert_eq!(
+            classes.minimum,
+            [("via_diameter", 0.5), ("trace_width", 0.2)]
+        );
+    }
+
     use super::pattern_names;
 
     #[test]

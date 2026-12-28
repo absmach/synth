@@ -281,6 +281,18 @@ pub fn import_kicad_project(
     let outline = board_outline(&board, &mut report);
     let stackup = import_stackup(&board, &mut report);
     let mut net_classes = settings::read(request.board, &mut report);
+    // The vias the board was built with say what its fabricator drills.
+    let used: Vec<(&'static str, f64)> = board
+        .vias
+        .iter()
+        .flat_map(|via| {
+            [
+                ("via_diameter", synth_geometry::nm_to_mm(via.size_nm)),
+                ("via_drill", synth_geometry::nm_to_mm(via.drill_nm)),
+            ]
+        })
+        .collect();
+    net_classes.lower_minimums_to(&used, &mut report);
     net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
     rules::read(request.board).apply(&mut net_classes, &mut report);
     for (net, layers) in planes(&board, &matched, outline.as_ref()) {
