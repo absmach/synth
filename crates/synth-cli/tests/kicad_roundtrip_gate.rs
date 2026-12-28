@@ -829,8 +829,17 @@ fn corpus() -> Vec<PathBuf> {
     }
     boards.sort();
     if let Some(filter) = std::env::var_os("SYNTH_KICAD_ROUNDTRIP_FILTER") {
-        let filter = filter.to_string_lossy();
-        boards.retain(|path| path.to_string_lossy().contains(filter.as_ref()));
+        let filters = filter
+            .to_string_lossy()
+            .split(',')
+            .map(str::trim)
+            .filter(|filter| !filter.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        boards.retain(|path| {
+            let path = path.to_string_lossy();
+            filters.iter().any(|filter| path.contains(filter))
+        });
         assert!(
             !boards.is_empty(),
             "SYNTH_KICAD_ROUNDTRIP_FILTER matched no checked-in qualification boards"

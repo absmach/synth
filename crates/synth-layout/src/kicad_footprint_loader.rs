@@ -94,14 +94,19 @@ fn registered_roots() -> &'static Mutex<Vec<PathBuf>> {
 ///
 /// The caller has already chosen the registry for this import or export; this
 /// is what makes the board's own `.kicad_mod` copies resolvable when the user
-/// registry came from an argument rather than `SYNTH_USER_REGISTRY_DIR`.
+/// registry came from an argument rather than `SYNTH_USER_REGISTRY_DIR`. The
+/// most recently registered directory takes precedence, while earlier ones
+/// remain available as fallbacks for other boards handled by the same process.
 pub fn register_user_footprint_dir(dir: PathBuf) {
     let mut roots = registered_roots()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !roots.contains(&dir) {
-        roots.push(dir);
-    }
+    prioritize_user_footprint_root(&mut roots, dir);
+}
+
+fn prioritize_user_footprint_root(roots: &mut Vec<PathBuf>, dir: PathBuf) {
+    roots.retain(|root| root != &dir);
+    roots.insert(0, dir);
 }
 
 /// The variables that name KiCad's footprint directory: Synth's own override
@@ -1821,6 +1826,20 @@ mod tests {
             Some((-1.0, -2.0, 3.0, 4.0))
         );
         assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn the_latest_imported_footprint_directory_takes_precedence() {
+        let first = PathBuf::from("/tmp/first-board/footprints");
+        let second = PathBuf::from("/tmp/second-board/footprints");
+        let mut roots = Vec::new();
+
+        prioritize_user_footprint_root(&mut roots, first.clone());
+        prioritize_user_footprint_root(&mut roots, second.clone());
+        assert_eq!(roots, vec![second.clone(), first.clone()]);
+
+        prioritize_user_footprint_root(&mut roots, first.clone());
+        assert_eq!(roots, vec![first, second]);
     }
 
     #[test]
