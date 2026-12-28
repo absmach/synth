@@ -57,6 +57,7 @@ def run_adapter(
     stderr_out=None, checker_calls_out=None, output_exists_out=None,
     board_text="(kicad_pcb)",
     project_text=None,
+    project_out=None,
     with_diff=False,
     diff_calls_out=None,
     checkpoint_issues=None,
@@ -122,6 +123,10 @@ def run_adapter(
             stats_out.append(json.loads(stats.read_text()) if stats.exists() else None)
         if output_exists_out is not None:
             output_exists_out.append((Path(tmp) / "out.kicad_pcb").is_file())
+        if project_out is not None:
+            output_project = Path(tmp) / "out.kicad_pro"
+            if output_project.is_file():
+                Path(project_out).write_text(output_project.read_text())
         if stderr_out is not None:
             stderr_out.append(done.stderr)
         if checker_calls_out is not None:
@@ -284,11 +289,8 @@ class DifferentialPairStageTest(unittest.TestCase):
         self.assertIn("!/ACDRV1", route_calls[2])
         self.assertIn("!Net-(U15-BTST1)", route_calls[2])
 
-    def test_advanced_microvia_floor_is_consistent_across_global_and_class_rules(self):
-        adapter = load_adapter()
+    def test_advanced_route_does_not_relax_project_microvia_rules(self):
         with tempfile.TemporaryDirectory() as tmp:
-            board = Path(tmp) / "board.kicad_pcb"
-            board.write_text("(kicad_pcb)")
             project = {
                 "board": {"design_settings": {"rules": {
                     "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1,
@@ -299,18 +301,19 @@ class DifferentialPairStageTest(unittest.TestCase):
                     {"microvia_diameter": 0.3, "microvia_drill": 0.1},
                 ]},
             }
-            board.with_suffix(".kicad_pro").write_text(json.dumps(project))
-            adapter._align_priority_via_floors(board, 0.25, 0.15)
-            aligned = json.loads(board.with_suffix(".kicad_pro").read_text())
-            rules = aligned["board"]["design_settings"]["rules"]
-            self.assertEqual(rules["min_microvia_diameter"], 0.25)
-            self.assertEqual(rules["min_microvia_drill"], 0.15)
-            self.assertEqual(rules["min_via_diameter"], 0.3)
-            self.assertEqual(
-                [(c["microvia_diameter"], c["microvia_drill"])
-                 for c in aligned["net_settings"]["classes"]],
-                [(0.25, 0.15), (0.25, 0.15)],
+            output_project = Path(tmp) / "captured.kicad_pro"
+            code, _ = run_adapter(
+                [CLEAN, CLEAN],
+                board_text='(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "Net-(U1-PAD1)"))',
+                project_text=json.dumps(project),
+                project_out=output_project,
+                extra=(
+                    "--fab-tier", "advanced",
+                    "--priority-stage", "0.0762/0.09/0.25/0.15=Net-(U1-PAD1)",
+                ),
             )
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(output_project.read_text()), project)
 
     def test_diff_pair_filter_does_not_filter_the_final_board_router(self):
         board = """(kicad_pcb

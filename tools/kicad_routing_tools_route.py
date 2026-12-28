@@ -1190,7 +1190,6 @@ def _route_priority_nets(python: str, route: Path, board: Path, output: Path,
     if not staged.is_file():
         raise RuntimeError("priority-net route reported success without a board")
     _carry_rules(board, staged)
-    _align_priority_via_floors(staged, via_size, via_drill)
     return staged
 
 
@@ -1212,34 +1211,6 @@ def _parse_priority_stage(spec: str) -> tuple[float, float, float, float, list[s
             "priority-stage sizes require track/via/drill > 0, clearance >= 0, and drill < via"
         )
     return track, clearance, via, drill, patterns
-
-
-def _align_priority_via_floors(board: Path, via_size: float,
-                               via_drill: float) -> None:
-    """Declare the fab-tier microvia floor used by the priority pass.
-
-    KRT's JLC Advanced ladder can place 0.25/0.15 mm microvias while the
-    source project still declares 0.30/0.10 in each netclass. KiCad then
-    reports the route as a via-diameter error despite the selected Advanced
-    process supporting it. Bring the output project rules and class defaults
-    into line with the exact sizes passed to KRT; this records the process
-    floor and lets independent KiCad DRC grade the same geometry.
-    """
-    project = board.with_suffix(".kicad_pro")
-    if not project.is_file():
-        raise RuntimeError(f"priority-net route did not write {project.name}")
-    try:
-        data = json.loads(project.read_text())
-    except (OSError, json.JSONDecodeError) as error:
-        raise RuntimeError(f"could not align microvia floors in {project}: {error}") from error
-    rules = data.setdefault("board", {}).setdefault("design_settings", {}).setdefault("rules", {})
-    rules["min_microvia_diameter"] = via_size
-    rules["min_microvia_drill"] = via_drill
-    classes = data.setdefault("net_settings", {}).get("classes", [])
-    for netclass in classes:
-        netclass["microvia_diameter"] = via_size
-        netclass["microvia_drill"] = via_drill
-    project.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def _load_summary(stats: Path) -> dict:
@@ -2347,13 +2318,6 @@ def main() -> int:
         return completed.returncode or POLICY_REJECTED
     # The checks below and Synth's own read the routed board with its rules.
     _carry_rules(board_to_route, args.output_board)
-    # KRT's Advanced ladder can use 0.25/0.15 mm microvias on an 8-layer
-    # board. Keep KiCad's project-wide and netclass floors consistent so DRC
-    # grades the geometry against the selected fabrication process.
-    if args.fab_tier == "advanced":
-        _align_priority_via_floors(
-            args.output_board, args.priority_via_size, args.priority_via_drill
-        )
 
     # The engine's own connectivity checker is a useful cross-check, but a
     # missing checker must not silently skip the gate: say so instead.
