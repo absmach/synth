@@ -8,7 +8,7 @@ The latest incremental KRT updates widened the shared `+12V` distribution to the
 
 Independent Synth-IR-to-KiCad pad/net parity on this board passes: 476 nets, 1,608 connected endpoints, no missing or extra pads. The hash-pinned report is `netlist-parity-14layer.json`. Independent KiCad 10.0.9 DRC (`--severity-all --refill-zones`) reports 35 warnings, 0 errors and 0 unconnected items; the machine-readable report is `final-14layer-drc.json`. The warning set is unchanged from the prior checkpoint and is mainly silkscreen clearance/overlap. This DRC result does not establish electrical functionality or PSU safety. The 0.30 mm `+12V` neckdown and the rail's current capacity still need a power-design review.
 
-Eight 10 nF SATA TX coupling capacitors (C76–C83) are included for SATA0/2/3/4. The matched CPU-side TX routes use F.Cu and In2.Cu, leaving In1.Cu available as a ground plane. Recorded pair skews are 0.233, 0.266, 0.258 and 0.280 mm, within the source's 0.5 mm limit; connector-side skew is approximately 0.018 mm per pair.
+Eight 10 nF SATA TX coupling capacitors (C76–C83) are included for SATA0/2/3/4. The matched CPU-side TX routes use F.Cu and In2.Cu, leaving In1.Cu available as a ground plane. Recorded pair skews are 0.233, 0.266, 0.258 and 0.280 mm, within the source's 0.5 mm limit; connector-side skew is approximately 0.018 mm per pair. CPU and DIMM VDDQ remain on the same 1.2 V rail; U3's prototype VDDQ contact is sense-only so the separate U20 DDR buck is the only modeled regulator output on that shared rail.
 
 ## Rebase and remaining review work
 

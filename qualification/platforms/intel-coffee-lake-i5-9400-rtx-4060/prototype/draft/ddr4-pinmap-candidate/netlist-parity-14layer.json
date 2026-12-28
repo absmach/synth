@@ -6,7 +6,7 @@
   "missing_in_pcb": [],
   "extra_in_pcb": [],
   "source_file": "i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-  "source_sha256": "5d674ed9f3a2c0d7848ab51910b85eabc5653752bc688586c46743bad7839f35",
+  "source_sha256": "d3eac53fe028800386f1b9792db734ef06bc433e01d0ab9e7546a477dd092e00",
   "board_file": "i5_9400_b360_ddr_signal_150_217.kicad_pcb",
   "board_sha256": "40ea8d7e9c9b5f234f9ee8aaafaefbfd20fe2b926b51d60ca0b92523c600be8a"
 }
