@@ -813,10 +813,23 @@ fn follow(
             let _ = fs::write(file, "");
         }
     });
+    // Tau writes the board as it stands every little while. Each one is
+    // copied to where the caller keeps the run's checkpoint, so that a route
+    // cut short by a kill, a crash or the machine going down is not lost.
+    let standing = args
+        .iter()
+        .position(|arg| arg == "--output")
+        .and_then(|at| args.get(at + 1))
+        .map(std::path::PathBuf::from);
+    let keep_to = std::env::var_os(KEEP_TO_ENV)
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from);
+    let mut kept = None;
     let run = spawn(request, bin, &args, timeout, &mut |line| {
         if let Some(now) = line.strip_prefix("progress ") {
             let _ = writeln!(log, "{now}");
         }
+        keep_standing(standing.as_deref(), keep_to.as_deref(), &mut kept);
         if follow.hear(line) {
             // Tau looks for the file after each round. Should it not appear,
             // the search ends by its own limit as it always did.
@@ -825,7 +838,38 @@ fn follow(
     });
     drop(done);
     let _ = timer.join();
+    // Once more when Tau has gone, however it went.
+    keep_standing(standing.as_deref(), keep_to.as_deref(), &mut kept);
     Ok((run?, follow))
+}
+
+/// Names the file a route's standing board is copied to while Tau runs: the
+/// same file a later run names with [`ROUTE_FROM_ENV`] to go on from it.
+pub const KEEP_TO_ENV: &str = "SYNTH_TAU_KEEP_TO";
+
+/// Copy the board Tau last wrote to `to`, if it changed since `seen`. The
+/// copy replaces the file whole: a reader never meets half a board.
+fn keep_standing(
+    standing: Option<&Path>,
+    to: Option<&Path>,
+    seen: &mut Option<std::time::SystemTime>,
+) {
+    let (Some(standing), Some(to)) = (standing, to) else {
+        return;
+    };
+    let Ok(written) = fs::metadata(standing).and_then(|file| file.modified()) else {
+        return;
+    };
+    if *seen == Some(written) {
+        return;
+    }
+    let part = to.with_extension("part");
+    if let Some(dir) = to.parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    if fs::copy(standing, &part).is_ok() && fs::rename(&part, to).is_ok() {
+        *seen = Some(written);
+    }
 }
 
 /// How long into its budget Tau is told to finish. What is left is for its
@@ -1326,6 +1370,38 @@ mod tests {
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Rejected);
         run.timed_out = true;
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Timeout);
+    }
+
+    #[test]
+    fn a_standing_board_is_copied_when_it_changes_and_only_then() {
+        let dir = std::env::temp_dir().join(format!("synth_keep_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (standing, to) = (dir.join("out.kicad_pcb"), dir.join("kept/run.kicad_pcb"));
+        let mut seen = None;
+        // Nothing written yet, and nothing kept.
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert!(!to.exists());
+        fs::write(&standing, "(first)").unwrap();
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "(first)");
+        // Unchanged: a file put there since is not written over.
+        fs::write(&to, "(other)").unwrap();
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "(other)");
+        fs::write(&standing, "(second, longer)").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        fs::File::options()
+            .write(true)
+            .open(&standing)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "(second, longer)");
+        assert!(!to.with_extension("part").exists());
+        // No place named: nothing is done.
+        keep_standing(Some(&standing), None, &mut seen);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn finished(code: i32, stdout: &Value) -> Invocation {
