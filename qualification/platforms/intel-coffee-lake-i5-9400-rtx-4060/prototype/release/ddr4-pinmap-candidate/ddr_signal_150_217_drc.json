@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-28T08:13:13",
+    "date": "2026-12-28T08:25:56",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -31,7 +31,7 @@
     ],
     "kicad_version": "10.0.9",
     "schematic_parity": [],
-    "source": "resume-gnd-closure-v046.kicad_pcb",
+    "source": "resume-net210-211-v046.kicad_pcb",
     "unconnected_items": [
         {
             "description": "Missing connection between items",
@@ -120,29 +120,6 @@
                         "y": 0.5
                     },
                     "uuid": "ce8cd64e-a535-5c85-af92-9160b9150815"
-                }
-            ],
-            "severity": "error",
-            "type": "unconnected_items"
-        },
-        {
-            "description": "Missing connection between items",
-            "items": [
-                {
-                    "description": "Track [net_292] on F.Cu, length 1.4025 mm",
-                    "pos": {
-                        "x": 102.6264,
-                        "y": 99.1984
-                    },
-                    "uuid": "dd462fa6-7441-4346-94b1-cbf5c1b50218"
-                },
-                {
-                    "description": "Track [net_292] on In6.Cu, length 13.4000 mm",
-                    "pos": {
-                        "x": 99.3,
-                        "y": 113.7
-                    },
-                    "uuid": "50600115-400e-4d97-a128-a806c5a6e81c"
                 }
             ],
             "severity": "error",
@@ -405,29 +382,6 @@
             "description": "Missing connection between items",
             "items": [
                 {
-                    "description": "Pad 224 [net_207] of J2 on F.Cu",
-                    "pos": {
-                        "x": 111.75,
-                        "y": 48.9
-                    },
-                    "uuid": "38a783c4-0480-51ec-8cdf-77677558511f"
-                },
-                {
-                    "description": "Pad 276 [net_207] of U1 on F.Cu",
-                    "pos": {
-                        "x": 115.428,
-                        "y": 128.4592
-                    },
-                    "uuid": "e714a831-65d1-5ae9-a2a9-4343c4a9a742"
-                }
-            ],
-            "severity": "error",
-            "type": "unconnected_items"
-        },
-        {
-            "description": "Missing connection between items",
-            "items": [
-                {
                     "description": "Pad 74 [net_210] of J2 on F.Cu",
                     "pos": {
                         "x": 106.35,
@@ -465,29 +419,6 @@
                         "y": 128.4592
                     },
                     "uuid": "9674975b-d803-56ba-b1c7-ce6dc8a0b2f4"
-                }
-            ],
-            "severity": "error",
-            "type": "unconnected_items"
-        },
-        {
-            "description": "Missing connection between items",
-            "items": [
-                {
-                    "description": "Pad 58 [net_215] of J2 on F.Cu",
-                    "pos": {
-                        "x": 91.95,
-                        "y": 45.1
-                    },
-                    "uuid": "bc880924-f0fb-5858-a0e1-95d41dc2d57a"
-                },
-                {
-                    "description": "Pad 284 [net_215] of U1 on F.Cu",
-                    "pos": {
-                        "x": 105.3696,
-                        "y": 129.3736
-                    },
-                    "uuid": "af9d7170-a1e6-5cca-9f65-3cbceabd0b07"
                 }
             ],
             "severity": "error",
@@ -1034,36 +965,6 @@
             ],
             "severity": "warning",
             "type": "lib_footprint_issues"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [net_292] on F.Cu, length 1.4025 mm",
-                    "pos": {
-                        "x": 102.6264,
-                        "y": 99.1984
-                    },
-                    "uuid": "dd462fa6-7441-4346-94b1-cbf5c1b50218"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Via is not connected or connected on only one layer",
-            "items": [
-                {
-                    "description": "Via [net_292] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 99.3,
-                        "y": 113.7
-                    },
-                    "uuid": "dad3a373-43c0-4eaa-8439-ea38c1b27198"
-                }
-            ],
-            "severity": "warning",
-            "type": "via_dangling"
         },
         {
             "description": "Track has unconnected end",
