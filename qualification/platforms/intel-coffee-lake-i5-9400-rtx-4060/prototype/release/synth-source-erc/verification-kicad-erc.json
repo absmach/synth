@@ -1,0 +1,98 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-28T05:47:42",
+    "ignored_checks": [
+        {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+        },
+        {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+        },
+        {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+        },
+        {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.9",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/dd6cf5bb-360f-5c84-a379-94d400989fbb",
+            "violations": [
+                {
+                    "description": "Pin not connected",
+                    "items": [
+                        {
+                            "description": "Symbol J9 Pin 8 [p8, Passive, Line]",
+                            "pos": {
+                                "x": 266.7,
+                                "y": 816.61
+                            },
+                            "uuid": "d9988163-825c-4bb0-aca5-e154b93b7ec7"
+                        }
+                    ],
+                    "severity": "error",
+                    "type": "pin_not_connected"
+                },
+                {
+                    "description": "Pin not connected",
+                    "items": [
+                        {
+                            "description": "Symbol J9 Pin 9 [p9, Passive, Line]",
+                            "pos": {
+                                "x": 266.7,
+                                "y": 819.15
+                            },
+                            "uuid": "1333697f-a3e2-49d0-817b-5ddabc515908"
+                        }
+                    ],
+                    "severity": "error",
+                    "type": "pin_not_connected"
+                },
+                {
+                    "description": "Pin not connected",
+                    "items": [
+                        {
+                            "description": "Symbol J9 Pin 14 [p14, Passive, Line]",
+                            "pos": {
+                                "x": 266.7,
+                                "y": 831.85
+                            },
+                            "uuid": "ddc1c5c3-4ea1-4a4d-ac9e-3f0b8192acfd"
+                        }
+                    ],
+                    "severity": "error",
+                    "type": "pin_not_connected"
+                },
+                {
+                    "description": "Pin not connected",
+                    "items": [
+                        {
+                            "description": "Symbol J9 Pin 16 [p16, Passive, Line]",
+                            "pos": {
+                                "x": 266.7,
+                                "y": 836.93
+                            },
+                            "uuid": "edaf53a7-1d7c-4572-8c4e-4249a25c0edd"
+                        }
+                    ],
+                    "severity": "error",
+                    "type": "pin_not_connected"
+                }
+            ]
+        }
+    ],
+    "source": "i5_9400_b360_microatx_prototype.kicad_sch"
+}

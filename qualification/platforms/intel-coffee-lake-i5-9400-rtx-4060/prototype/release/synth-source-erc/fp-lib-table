@@ -1,0 +1,9 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "DesktopProto")(type "KiCad")(uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/DesktopProto.pretty")(options "")(descr "Synth Tier-2 user footprint library")
+  )
+  (lib (name "Connector_Audio")(type "KiCad")(uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/Connector_Audio.pretty")(options "")(descr "Reviewed CUI jack footprint with guide geometry on Dwgs.User")
+  )
+  (lib (name "Connector_RJ")(type "KiCad")(uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/Connector_RJ.pretty")(options "")(descr "Reviewed RJ45 footprint library")
+  )
+)
