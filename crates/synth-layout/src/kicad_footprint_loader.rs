@@ -446,17 +446,75 @@ const OLD_MODEL_VARS: [&str; 5] = [
 /// The variables that name KiCad's 3D-model directory on this machine.
 const MODEL_DIR_VARS: [&str; 2] = ["KICAD10_3DMODEL_DIR", "KICAD9_3DMODEL_DIR"];
 
+/// Read KiCad's configured path variables. Configure Paths values live in
+/// `kicad_common.json`; they are not necessarily exported to this process.
+fn configured_model_dirs(config_home: Option<&Path>) -> Vec<(String, std::ffi::OsString)> {
+    let Some(home) = config_home else {
+        return Vec::new();
+    };
+    let Ok(versions) = std::fs::read_dir(home) else {
+        return Vec::new();
+    };
+    let mut versions: Vec<_> = versions
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .collect();
+    // Prefer the newest KiCad config when multiple installed versions define
+    // the same variable. Version directory names sort lexically for supported
+    // KiCad series (for example 10.0 before 9.0).
+    versions.sort_by_key(|entry| std::cmp::Reverse(entry.file_name()));
+
+    versions
+        .into_iter()
+        .flat_map(|version| {
+            let file = version.path().join("kicad_common.json");
+            let Ok(data) = std::fs::read(file) else {
+                return Vec::new();
+            };
+            let Ok(json) = serde_json::from_slice::<serde_json::Value>(&data) else {
+                return Vec::new();
+            };
+            MODEL_DIR_VARS
+                .iter()
+                .filter_map(move |name| {
+                    json.get("environment")?
+                        .get("vars")?
+                        .get(*name)?
+                        .as_str()
+                        .map(|value| ((*name).to_owned(), std::ffi::OsString::from(value)))
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn kicad_config_home(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    if let Some(home) = var("KICAD_CONFIG_HOME") {
+        return Some(PathBuf::from(home));
+    }
+    #[cfg(target_os = "windows")]
+    let base = var("APPDATA").map(PathBuf::from)?;
+    #[cfg(target_os = "macos")]
+    let base = PathBuf::from(var("HOME")?).join("Library/Preferences");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let base = var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(base.join("kicad"))
+}
+
 /// Where KiCad's 3D models are on this machine, given how to read a variable
 /// and whether a directory exists: the directory a variable names, or else
 /// the `3dmodels` beside a footprint directory.
 fn model_dir_from(
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    configured: impl Fn(&str) -> Option<std::ffi::OsString>,
     is_dir: impl Fn(&Path) -> bool,
     footprint_roots: &[PathBuf],
 ) -> PathBuf {
     let named = MODEL_DIR_VARS
         .iter()
-        .filter_map(|name| var(name))
+        .filter_map(|name| var(name).or_else(|| configured(name)))
         .map(PathBuf::from);
     let beside = footprint_roots
         .iter()
@@ -473,6 +531,17 @@ pub fn model_file(path: &str) -> PathBuf {
     let dir = DIR.get_or_init(|| {
         model_dir_from(
             |name| std::env::var_os(name),
+            {
+                let configured = configured_model_dirs(
+                    kicad_config_home(|name| std::env::var_os(name)).as_deref(),
+                );
+                move |name| {
+                    configured
+                        .iter()
+                        .find(|(key, _)| key == name)
+                        .map(|(_, value)| value.clone())
+                }
+            },
             Path::is_dir,
             &stock_footprint_roots(),
         )
@@ -1524,14 +1593,62 @@ mod tests {
         let roots = [PathBuf::from("/opt/kicad/footprints")];
         let named =
             |name: &str| (name == "KICAD10_3DMODEL_DIR").then(|| std::ffi::OsString::from("/m"));
-        assert_eq!(model_dir_from(named, |_| true, &roots), PathBuf::from("/m"));
         assert_eq!(
-            model_dir_from(|_| None, |_| true, &roots),
+            model_dir_from(named, |_| None, |_| true, &roots),
+            PathBuf::from("/m")
+        );
+        assert_eq!(
+            model_dir_from(|_| None, |_| None, |_| true, &roots),
             PathBuf::from("/opt/kicad/3dmodels")
         );
         assert_eq!(
-            model_dir_from(|_| None, |_| false, &roots),
+            model_dir_from(|_| None, |_| None, |_| false, &roots),
             PathBuf::from("/usr/share/kicad/3dmodels")
+        );
+    }
+
+    #[test]
+    fn configured_kicad_model_directory_is_used_without_an_environment_variable() {
+        let config = tempfile::tempdir().unwrap();
+        let models = tempfile::tempdir().unwrap();
+        let version = config.path().join("10.0");
+        std::fs::create_dir_all(&version).unwrap();
+        std::fs::write(
+            version.join("kicad_common.json"),
+            serde_json::json!({"environment": {"vars": {
+                "KICAD10_3DMODEL_DIR": models.path().to_string_lossy()
+            }}})
+            .to_string(),
+        )
+        .unwrap();
+        let configured = configured_model_dirs(Some(config.path()));
+        let roots = [PathBuf::from("/opt/kicad/footprints")];
+        assert_eq!(
+            model_dir_from(
+                |_| None,
+                |name| configured
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone()),
+                Path::is_dir,
+                &roots,
+            ),
+            models.path()
+        );
+
+        let override_dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            model_dir_from(
+                |name| (name == "KICAD10_3DMODEL_DIR")
+                    .then(|| override_dir.path().as_os_str().to_owned()),
+                |name| configured
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone()),
+                Path::is_dir,
+                &roots,
+            ),
+            override_dir.path()
         );
     }
 
