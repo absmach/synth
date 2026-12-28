@@ -1640,6 +1640,17 @@ fn declared_via_floors(candidate: &Path) -> ViaDeclarations {
     floors
 }
 
+/// The ring the `.kicad_dru` beside a board asks round a part's plated hole,
+/// in mm, rounded up to the micron the rule was written just under. None when
+/// the file or the rule is missing.
+fn declared_part_hole_ring_mm(candidate: &Path) -> Option<f64> {
+    let text = std::fs::read_to_string(beside(candidate, "kicad_dru")).ok()?;
+    let rest = text.split("ring around a part's plated hole").nth(1)?;
+    let rest = rest.split("annular_width (min ").nth(1)?;
+    let ring: f64 = rest.split("mm").next()?.trim().parse().ok()?;
+    Some((ring * 1000.0).ceil() / 1000.0)
+}
+
 /// The copper to board edge clearance the `.kicad_dru` beside a board states, in
 /// mm. None when the file or the rule is missing.
 fn declared_edge_clearance_mm(candidate: &Path) -> Option<f64> {
@@ -3536,15 +3547,14 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
 
 /// `text` with the size of the via at `at` set to `size_mm`, already formatted.
 /// Open each thermal hole a part carries that is finer than the board can be
-/// drilled, to the board's smallest hole, where its own land still leaves
-/// the ring a via needs.
+/// drilled, to the board's smallest hole, and its land with it where the
+/// land would no longer leave the ring a part's hole needs.
 ///
 /// A thermal hole is a round plated hole of a part that stands on a surface
 /// pad of the same number: copper of one net all round it, there to carry
 /// heat down. A designer draws it at the hole their own fabricator drills. On
 /// another fabricator's floor the board cannot be built as drawn, and what an
-/// engineer does is drill it at that floor. A hole whose land is too small
-/// for that is left, and the check reports it.
+/// engineer does is drill it at that floor.
 ///
 /// # Errors
 /// When the board cannot be read or written.
@@ -3555,8 +3565,12 @@ pub fn open_fine_thermal_holes(candidate: &Path) -> Result<usize, String> {
     if floors.min_hole_nm <= 0 {
         return Ok(0);
     }
-    let (out, opened) =
-        open_fine_thermal_holes_in(&text, floors.min_hole_nm, floors.min_annular_nm);
+    // A part's hole is judged by the ring the board's rules ask of a part's
+    // plated hole, which is wider than a via's on some processes.
+    let ring_nm = declared_part_hole_ring_mm(candidate).map_or(floors.min_annular_nm, |ring| {
+        mm_to_nm(ring).max(floors.min_annular_nm)
+    });
+    let (out, opened) = open_fine_thermal_holes_in(&text, floors.min_hole_nm, ring_nm);
     if opened > 0 {
         std::fs::write(candidate, out)
             .map_err(|e| format!("could not write {}: {e}", candidate.display()))?;
@@ -3589,8 +3603,15 @@ fn open_fine_thermal_holes_in(text: &str, hole_nm: i64, ring_nm: i64) -> (String
     let (hole, ring) = (nm_to_mm(hole_nm), nm_to_mm(ring_nm));
     let mut out = String::with_capacity(text.len());
     let (mut done, mut opened, mut from) = (0, 0, 0);
-    while let Some(i) = text[from..].find("(footprint ") {
+    // KiCad writes the name of a footprint on the line of the word, and
+    // Synth's own writer on the next: any white space may follow the word.
+    while let Some(i) = text[from..].find("(footprint") {
         let start = from + i;
+        let follows = text[start + 10..].chars().next();
+        if !follows.is_some_and(char::is_whitespace) {
+            from = start + 10;
+            continue;
+        }
         let Some(len) = block_end(&text[start..]) else {
             break;
         };
@@ -3627,10 +3648,7 @@ fn open_fine_thermal_holes_in(text: &str, hole_nm: i64, ring_nm: i64) -> (String
                 && pad.drill.len() == 1
                 && pad.drill[0] > 0.0
                 && pad.drill[0] < hole - EPS
-                && pad
-                    .size
-                    .first()
-                    .is_some_and(|land| *land >= hole + 2.0 * ring - EPS)
+                && !pad.size.is_empty()
                 && pad.at.len() >= 2;
             // Its land reaches a surface pad of the same number.
             let stands = fine
@@ -3657,9 +3675,26 @@ fn open_fine_thermal_holes_in(text: &str, hole_nm: i64, ring_nm: i64) -> (String
                 continue;
             }
             let block = &text[pad.range.clone()];
-            let Some(k) = block.find("(drill ") else {
+            let (Some(k), Some(z)) = (block.find("(drill "), block.find("(size ")) else {
                 continue;
             };
+            if z > k {
+                continue;
+            }
+            // The land grows with the hole where it is too small to leave
+            // the ring: it stands on copper of its own pad, so what it gains
+            // is copper the pad already has, but for a sliver at an edge.
+            let land = hole + 2.0 * ring;
+            if pad.size[0] < land - EPS {
+                let after = &block[z + 6..];
+                let close = after.find(')').unwrap_or(after.len());
+                out.push_str(&text[done..pad.range.start + z + 6]);
+                let land = mm(mm_to_nm(land));
+                out.push_str(&land);
+                out.push(' ');
+                out.push_str(&land);
+                done = pad.range.start + z + 6 + close;
+            }
             let after = &block[k + 7..];
             let close = after.find(')').unwrap_or(after.len());
             out.push_str(&text[done..pad.range.start + k + 7]);
@@ -6898,7 +6933,7 @@ mod tests {
     /// board's hole. One with too small a land, one that is no thermal hole,
     /// and one already wide enough are all left as drawn.
     #[test]
-    fn a_fine_thermal_hole_is_opened_where_its_land_allows() {
+    fn a_fine_thermal_hole_is_opened_and_its_land_with_it() {
         let text = r#"(kicad_pcb
   (footprint "x:QFN" (layer "F.Cu") (at 10 10 90)
     (pad "9" smd rect (at 0 0 90) (size 2.6 1.75) (layers "F.Cu") (net 1 "GND"))
@@ -6909,14 +6944,31 @@ mod tests {
     (pad "2" thru_hole circle (at 0 0 90) (size 0.45 0.45) (drill 0.1) (layers "*.Cu") (net 2 "A")))
   (via (at 1 1) (size 0.45) (drill 0.1) (layers "F.Cu" "B.Cu") (net 1)))"#;
         let (out, opened) = open_fine_thermal_holes_in(text, 200_000, 125_000);
-        assert_eq!(opened, 1);
+        assert_eq!(opened, 2);
         assert!(out.contains("(at -0.5 0.877 90) (size 0.45 0.45) (drill 0.2)"));
-        assert_eq!(out.matches("(drill 0.1)").count(), 4);
-        assert_eq!(out.len(), text.len());
+        // A land too small for the opened hole grows to leave the ring.
+        assert!(out.contains("(at 0.5 0 90) (size 0.45 0.45) (drill 0.2)"));
+        assert_eq!(out.matches("(drill 0.1)").count(), 3);
+        // A part's hole judged at a wider ring gets the wider land.
+        let (wide, _) = open_fine_thermal_holes_in(text, 200_000, 150_000);
+        assert!(wide.contains("(at -0.5 0.877 90) (size 0.5 0.5) (drill 0.2)"));
         // Nothing to do on a board whose holes are all wide enough.
         assert_eq!(
             open_fine_thermal_holes_in(&out, 200_000, 125_000),
             (out.clone(), 0)
         );
+    }
+
+    /// Synth writes a board with each word on its own line, and the hole is
+    /// found there as it is in a board KiCad saved.
+    #[test]
+    fn a_fine_thermal_hole_is_opened_in_a_board_synth_wrote() {
+        let text = "(kicad_pcb\n\t(footprint\n\t\t\"x:QFN\"\n\t\t(layer \"F.Cu\")\n\t\t(at 10 10 180)\n\
+\t\t(pad \"9\" smd roundrect\n\t\t\t(at 0 0 270)\n\t\t\t(size 2.6 1.75)\n\t\t\t(layers \"F.Cu\")\n\t\t)\n\
+\t\t(pad \"9\" thru_hole circle\n\t\t\t(at -0.5 0.877 180)\n\t\t\t(size 0.45 0.45)\n\t\t\t(drill 0.1)\n\
+\t\t\t(layers \"*.Cu\")\n\t\t)\n\t)\n)";
+        let (out, opened) = open_fine_thermal_holes_in(text, 200_000, 150_000);
+        assert_eq!(opened, 1);
+        assert!(out.contains("(size 0.5 0.5)\n\t\t\t(drill 0.2)"), "{out}");
     }
 }
