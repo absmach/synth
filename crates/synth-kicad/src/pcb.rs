@@ -5171,10 +5171,18 @@ pub fn build_synthesized_footprint_module(
     Some(Sexp::list("footprint", children))
 }
 
+/// The model of a footprint that names none: the one its library has under
+/// the footprint's name. None when no such file is there, since a path made
+/// up from the name would send whoever opens the board after a model that
+/// never was.
 fn build_3d_model_sexp(lib_id: &str) -> Option<Sexp> {
-    let (lib, name) = lib_id.split_once(':')?;
-
-    let path = format!("${{KICAD10_3DMODEL_DIR}}/{lib}.3dshapes/{name}.step");
+    let path = synth_layout::qualify_facts::default_model(lib_id)?;
+    // Only emit this library URI when that exact KiCad model file exists.
+    // Qualification STEP files are searched separately by basename; treating
+    // one as proof that this library path exists would still emit a broken URI.
+    if !synth_layout::kicad_footprint_loader::model_file(&path).is_file() {
+        return None;
+    }
     Some(Sexp::list(
         "model",
         vec![
@@ -6107,6 +6115,11 @@ fn escape_sexp_str(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_footprint_with_no_model_file_gets_no_made_up_model() {
+        assert!(build_3d_model_sexp("footprints:NoSuchPartAnywhere").is_none());
+    }
     use synth_diagnostics::Span;
     use synth_registry::{ElectricalType, Lifecycle, Pin, PinNumber};
 

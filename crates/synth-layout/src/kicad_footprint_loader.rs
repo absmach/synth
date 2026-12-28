@@ -440,17 +440,136 @@ const PROPERTY_OVERRIDES: &[&str] = &[
 /// installed locally or the file is missing — the caller falls
 /// back to instance-only emission and pcbnew shows a
 /// "no body cached" warning rather than failing to open.
-/// Where KiCad's 3D models live on this machine; the root [`inline_body`]
-/// substitutes for KiCad's 3D-model variables.
-pub(crate) const MODEL_DIR: &str = "/usr/share/kicad/3dmodels";
+/// The variable that KiCad expands to its 3D-model directory. A model path
+/// goes into the board with it, never with a directory of this machine, so
+/// the board finds its models wherever it is opened.
+pub const MODEL_VAR: &str = "${KICAD10_3DMODEL_DIR}";
+
+/// What older footprints call the same directory.
+const OLD_MODEL_VARS: [&str; 5] = [
+    "${KICAD9_3DMODEL_DIR}",
+    "${KICAD8_3DMODEL_DIR}",
+    "${KICAD7_3DMODEL_DIR}",
+    "${KICAD6_3DMODEL_DIR}",
+    "${KISYS3DMOD}",
+];
+
+/// The variables that name KiCad's 3D-model directory on this machine.
+const MODEL_DIR_VARS: [&str; 2] = ["KICAD10_3DMODEL_DIR", "KICAD9_3DMODEL_DIR"];
+
+/// Read KiCad's configured path variables. Configure Paths values live in
+/// `kicad_common.json`; they are not necessarily exported to this process.
+fn configured_model_dirs(config_home: Option<&Path>) -> Vec<(String, std::ffi::OsString)> {
+    let Some(home) = config_home else {
+        return Vec::new();
+    };
+    let Ok(versions) = std::fs::read_dir(home) else {
+        return Vec::new();
+    };
+    let mut versions: Vec<_> = versions
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .collect();
+    // Prefer the newest KiCad config when multiple installed versions define
+    // the same variable. Version directory names sort lexically for supported
+    // KiCad series (for example 10.0 before 9.0).
+    versions.sort_by_key(|entry| std::cmp::Reverse(entry.file_name()));
+
+    versions
+        .into_iter()
+        .flat_map(|version| {
+            let file = version.path().join("kicad_common.json");
+            let Ok(data) = std::fs::read(file) else {
+                return Vec::new();
+            };
+            let Ok(json) = serde_json::from_slice::<serde_json::Value>(&data) else {
+                return Vec::new();
+            };
+            MODEL_DIR_VARS
+                .iter()
+                .filter_map(move |name| {
+                    json.get("environment")?
+                        .get("vars")?
+                        .get(*name)?
+                        .as_str()
+                        .map(|value| ((*name).to_owned(), std::ffi::OsString::from(value)))
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn kicad_config_home(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    if let Some(home) = var("KICAD_CONFIG_HOME") {
+        return Some(PathBuf::from(home));
+    }
+    #[cfg(target_os = "windows")]
+    let base = var("APPDATA").map(PathBuf::from)?;
+    #[cfg(target_os = "macos")]
+    let base = PathBuf::from(var("HOME")?).join("Library/Preferences");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let base = var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(base.join("kicad"))
+}
+
+/// Where KiCad's 3D models are on this machine, given how to read a variable
+/// and whether a directory exists: the directory a variable names, or else
+/// the `3dmodels` beside a footprint directory.
+fn model_dir_from(
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    configured: impl Fn(&str) -> Option<std::ffi::OsString>,
+    is_dir: impl Fn(&Path) -> bool,
+    footprint_roots: &[PathBuf],
+) -> PathBuf {
+    let named = MODEL_DIR_VARS
+        .iter()
+        .filter_map(|name| var(name).or_else(|| configured(name)))
+        .map(PathBuf::from);
+    let beside = footprint_roots
+        .iter()
+        .filter_map(|root| Some(root.parent()?.join("3dmodels")));
+    let mut dirs = named.chain(beside);
+    let fallback = PathBuf::from("/usr/share/kicad/3dmodels");
+    dirs.find(|dir| is_dir(dir)).unwrap_or(fallback)
+}
+
+/// The file on this machine that a model path of a footprint names.
+#[must_use]
+pub fn model_file(path: &str) -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let dir = DIR.get_or_init(|| {
+        model_dir_from(
+            |name| std::env::var_os(name),
+            {
+                let configured = configured_model_dirs(
+                    kicad_config_home(|name| std::env::var_os(name)).as_deref(),
+                );
+                move |name| {
+                    configured
+                        .iter()
+                        .find(|(key, _)| key == name)
+                        .map(|(_, value)| value.clone())
+                }
+            },
+            Path::is_dir,
+            &stock_footprint_roots(),
+        )
+    });
+    match path.strip_prefix(MODEL_VAR) {
+        Some(rest) => dir.join(rest.trim_start_matches(['/', '\\'])),
+        None => PathBuf::from(path),
+    }
+}
 
 pub fn inline_body(lib_id: &str) -> Option<String> {
-    let text = read_footprint(lib_id)?;
-    let text = text
-        .replace("${KICAD10_3DMODEL_DIR}", MODEL_DIR)
-        .replace("${KICAD8_3DMODEL_DIR}", MODEL_DIR)
-        .replace("${KICAD7_3DMODEL_DIR}", MODEL_DIR)
-        .replace("${KICAD6_3DMODEL_DIR}", MODEL_DIR);
+    let mut text = read_footprint(lib_id)?;
+    for old in OLD_MODEL_VARS {
+        if text.contains(old) {
+            text = text.replace(old, MODEL_VAR);
+        }
+    }
     let body_start = footprint_body_start(&text)?;
     let body_end = find_matching_close(&text, body_start)?;
     let body = &text[body_start..body_end];
@@ -1499,6 +1618,88 @@ fn default_synth_dims(pin_count: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_model_directory_is_the_named_one_or_the_one_beside_the_footprints() {
+        let roots = [PathBuf::from("/opt/kicad/footprints")];
+        let named =
+            |name: &str| (name == "KICAD10_3DMODEL_DIR").then(|| std::ffi::OsString::from("/m"));
+        assert_eq!(
+            model_dir_from(named, |_| None, |_| true, &roots),
+            PathBuf::from("/m")
+        );
+        assert_eq!(
+            model_dir_from(|_| None, |_| None, |_| true, &roots),
+            PathBuf::from("/opt/kicad/3dmodels")
+        );
+        assert_eq!(
+            model_dir_from(|_| None, |_| None, |_| false, &roots),
+            PathBuf::from("/usr/share/kicad/3dmodels")
+        );
+    }
+
+    #[test]
+    fn configured_kicad_model_directory_is_used_without_an_environment_variable() {
+        let config = tempfile::tempdir().unwrap();
+        let models = tempfile::tempdir().unwrap();
+        let version = config.path().join("10.0");
+        std::fs::create_dir_all(&version).unwrap();
+        std::fs::write(
+            version.join("kicad_common.json"),
+            serde_json::json!({"environment": {"vars": {
+                "KICAD10_3DMODEL_DIR": models.path().to_string_lossy()
+            }}})
+            .to_string(),
+        )
+        .unwrap();
+        let configured = configured_model_dirs(Some(config.path()));
+        let roots = [PathBuf::from("/opt/kicad/footprints")];
+        assert_eq!(
+            model_dir_from(
+                |_| None,
+                |name| configured
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone()),
+                Path::is_dir,
+                &roots,
+            ),
+            models.path()
+        );
+
+        let override_dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            model_dir_from(
+                |name| (name == "KICAD10_3DMODEL_DIR")
+                    .then(|| override_dir.path().as_os_str().to_owned()),
+                |name| configured
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.clone()),
+                Path::is_dir,
+                &roots,
+            ),
+            override_dir.path()
+        );
+    }
+
+    #[test]
+    fn a_model_path_keeps_a_variable_and_names_no_directory_of_this_machine() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = dir.path().join("Old.pretty");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(
+            lib.join("Part.kicad_mod"),
+            "(footprint \"Part\" (layer \"F.Cu\") (model \"${KICAD6_3DMODEL_DIR}/Old.3dshapes/Part.wrl\"))",
+        )
+        .unwrap();
+        register_user_footprint_dir(dir.path().to_path_buf());
+        let body = inline_body("Old:Part").unwrap();
+        assert!(
+            body.contains("(model \"${KICAD10_3DMODEL_DIR}/Old.3dshapes/Part.wrl\""),
+            "{body}"
+        );
+        assert!(!body.contains("/usr/share"), "{body}");
+    }
 
     /// A footprint taken from a board an older KiCad wrote carries the name,
     /// value and schematic link of the one part it was read from. Placed for
