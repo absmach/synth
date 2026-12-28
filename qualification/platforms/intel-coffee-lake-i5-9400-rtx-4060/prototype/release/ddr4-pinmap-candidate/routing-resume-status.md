@@ -7,14 +7,14 @@
 ## Measured progress
 
 - Starting checkpoint: 58 KiCad unconnected items.
-- The 12-layer incremental route reduced the independent KiCad count to 17 items: four GND zone links and 13 signal nets (`net_31`, `net_44`, `net_55`, `net_63`, `net_68`, `net_82`, `net_140`, `net_151`, `net_154`, `net_162`, `net_174`, `net_210`, and `net_211`). The 17-item report is retained in Git history at `1f9eb3fef`.
-- Expanding the same board to 14 copper layers, adding HDI CPU socket escapes, and routing from the preserved copper checkpoint closed nine of those signals. Independent KiCad 10 DRC on the current board reports eight unconnected items: four GND zone links and four signals (`net_55`, `net_63`, `net_154`, `net_210`).
-- Current DRC reports 45 violations total: 8 unconnected errors and 37 warnings (24 library footprint issues, 8 silk-over-copper, 5 dangling tracks, 4 footprint mismatches, and 4 dangling vias). The report is `ddr_signal_150_217_drc.json`.
-- Follow-up focused routes did not close the remaining four signals. The 14-layer checkpoint is the best measured result so far and is preserved as the canonical board.
+- The 12-layer incremental route reduced the independent KiCad count to 17 items: four GND zone links and 13 signals. Its checkpoint is retained in Git history at `1f9eb3fef`.
+- Expanding the same board to 14 copper layers, adding HDI CPU socket escapes, and routing from the preserved copper checkpoint closed nine signals. Independent KiCad DRC reported eight unconnected items.
+- An evidence-led rip-up of `net_101` opened the path for `net_210`; KRT routed `net_210` and rerouted `net_101` successfully. Independent KiCad 10 DRC now reports seven unconnected items: four GND zone links and three signals (`net_55`, `net_63`, and `net_154`).
+- Current DRC reports 44 violations total: 7 unconnected errors and 37 warnings (24 library footprint issues, 8 silk-over-copper, 5 dangling tracks, 4 footprint mismatches, and 3 dangling vias). The report is `ddr_signal_150_217_drc.json`.
 
 ## Remaining route blockers
 
-U1 is a custom 315-pad LGA concept at 0.914 mm pitch. The remaining CPU-linked signals are constrained by dense existing copper and static blockers. The 14-layer route successfully closed `net_31`, `net_44`, `net_68`, `net_82`, `net_140`, `net_151`, `net_162`, `net_174`, and `net_211`. `net_55`, `net_63`, `net_154`, and `net_210` remain open. KRT identified `net_50`, `net_97`, `net_245`, `net_192`, and DIMM rail copper among the blocking geometry. It also reports four dangling vias on the failed nets, which need removal or completion before final DRC.
+U1 is a custom 315-pad LGA concept at 0.914 mm pitch. Three signal nets remain open. KRT reports static blockers around the CPU escape and DIMM endpoints; `net_55` is blocked by dense copper including `net_50`, `net_97`, and `net_78`. The `net_63` and `net_154` passes also need selective blocker rip-up with the normal retry path enabled. Earlier quick passes with `--max-ripup 0` could not test this; the successful `net_210` pass used bounded rip-up and rerouted `net_101` without breaking other nets.
 
 ## Fabrication caveat
 
