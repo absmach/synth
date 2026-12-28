@@ -1150,8 +1150,9 @@ impl Parser {
         )?;
         // Trailing attributes may appear in any order, before and/or
         // after a `{ … }` body: `value`, the structured-value fields
-        // (`tolerance`, `voltage`, `power`, `dielectric`), `dnp`, and
-        // `placement_hint`. Redundant repetition is harmless.
+        // (`tolerance`, `voltage`, `power`, `dielectric`), per-instance
+        // sourcing, voltage-clearance approval, `dnp`, and `placement_hint`.
+        // Redundant repetition is harmless.
         let mut value = None;
         let mut properties: BTreeMap<String, String> = BTreeMap::new();
         let mut dnp = false;
@@ -1310,7 +1311,7 @@ impl Parser {
     }
 
     /// Consume one component attribute (`value`, a structured-value
-    /// field, or `dnp`). Returns `false` when the current token is not
+    /// field, voltage-clearance approval, or `dnp`). Returns `false` when the current token is not
     /// one of them, leaving the cursor untouched.
     fn parse_component_attribute(
         &mut self,
@@ -1374,7 +1375,13 @@ impl Parser {
         if let TokenKind::Ident(name) = self.peek_kind()
             && matches!(
                 name.as_str(),
-                "lcsc_pn" | "mpn" | "tempco" | "temp_range" | "vout_margin" | "covers"
+                "lcsc_pn"
+                    | "mpn"
+                    | "tempco"
+                    | "temp_range"
+                    | "vout_margin"
+                    | "covers"
+                    | "voltage_clearance_approval"
             )
         {
             let key = name.clone();
@@ -1383,7 +1390,18 @@ impl Parser {
                 "E-SYNTH-PARSE-002",
                 "expected a quoted value after the field keyword",
             ) {
-                properties.insert(key, s);
+                if key == "voltage_clearance_approval" && s.trim().is_empty() {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-002",
+                        "voltage-clearance approval needs a reason",
+                        "a non-empty reason citing the component's voltage/creepage rating",
+                        "an empty approval reason".to_string(),
+                        None,
+                    );
+                } else {
+                    properties.insert(key, s);
+                }
             }
             return true;
         }
@@ -4311,6 +4329,45 @@ mod tests {
         assert_eq!(
             c.properties.get("mpn").map(String::as_str),
             Some("RT0603BRD071KL")
+        );
+    }
+
+    #[test]
+    fn parse_component_voltage_clearance_approval_requires_a_reason() {
+        let accepted = parse(
+            lex(
+                r#"board "b" { component U1: ic "part" voltage_clearance_approval "datasheet rates the adjacent pins" }"#,
+            ),
+            "test.synth".into(),
+        );
+        assert!(
+            accepted.diagnostics.is_empty(),
+            "{:?}",
+            accepted.diagnostics
+        );
+        let ast = accepted.ast.unwrap();
+        let StatementAst::Component(component) = &ast.board.statements[0] else {
+            panic!("Expected component statement")
+        };
+        assert_eq!(
+            component
+                .properties
+                .get("voltage_clearance_approval")
+                .map(String::as_str),
+            Some("datasheet rates the adjacent pins")
+        );
+
+        let empty = parse(
+            lex(r#"board "b" { component U1: ic "part" voltage_clearance_approval "  " }"#),
+            "test.synth".into(),
+        );
+        assert!(
+            empty
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "E-SYNTH-PARSE-002"),
+            "{:?}",
+            empty.diagnostics
         );
     }
 

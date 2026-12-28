@@ -31,7 +31,7 @@
 // Board coordinates are far below f64's mantissa; see `dfm.rs`.
 #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use synth_geometry::nm_to_mm;
 use synth_ir::Board;
@@ -45,6 +45,9 @@ pub const CODE: &str = "E-SYNTH-DRC-025";
 /// clearance to it is unknown, not passed. A warning, because a board fresh
 /// from the export is refilled by KiCad under the `.kicad_dru` rules.
 pub const UNFILLED_CODE: &str = "W-SYNTH-DRC-025";
+/// Component property whose non-empty value records approval of the
+/// manufacturer's pad-to-pad voltage/creepage rating for that component.
+pub const APPROVAL_PROPERTY: &str = "voltage_clearance_approval";
 
 /// Component kinds whose power pins bring a rail onto the board from outside.
 const INPUT_KINDS: &[&str] = &["connector", "jack", "terminal_block", "terminal"];
@@ -176,9 +179,12 @@ struct Item {
     edges: Vec<(Point, Point)>,
     radius_nm: f64,
     bbox: (Point, Point),
-    /// For a pad's copper, which footprint it belongs to. Two pads of one
-    /// part are spaced by its package, not by the layout, and are not paired.
+    /// For a pad's copper, which footprint it belongs to. Pads of one
+    /// footprint are exempt only when that component has a recorded approval.
     part: Option<usize>,
+    /// The design explicitly attests this component's datasheet-rated
+    /// same-footprint pad spacing; absent by default.
+    part_voltage_clearance_approved: bool,
 }
 
 fn bbox_of(edges: &[(Point, Point)], radius_nm: f64) -> (Point, Point) {
@@ -220,6 +226,7 @@ fn item(
         radius_nm,
         bbox,
         part: None,
+        part_voltage_clearance_approved: false,
     }
 }
 
@@ -241,7 +248,7 @@ fn is_internal(layer: &str) -> bool {
 }
 
 #[allow(clippy::too_many_lines)]
-fn collect(pcb: &PcbBoard) -> Vec<Item> {
+fn collect(pcb: &PcbBoard, approved_refs: &BTreeSet<String>) -> Vec<Item> {
     let layers = copper_layers(pcb);
     // The net table first: the reader fills `net_name` with the code's
     // digits when an item writes only `(net 3)`.
@@ -275,12 +282,14 @@ fn collect(pcb: &PcbBoard) -> Vec<Item> {
         // A via's barrel is a hole through every layer it spans.
     }
     for (part, fp) in pcb.footprints.iter().enumerate() {
+        let part_voltage_clearance_approved = approved_refs.contains(&fp.reference);
         for pad in &fp.pads {
             let net = name(pad.net, pad.net_name.as_ref());
             let outline = pad.outline_points_nm(PAD_OUTLINE_STEP_NM);
             for layer in layers.iter().filter(|l| pad.copper_on(l)) {
                 items.push(Item {
                     part: Some(part),
+                    part_voltage_clearance_approved,
                     ..item(
                         net.clone(),
                         layer,
@@ -459,7 +468,8 @@ pub fn check_voltage_clearance(
             None => Some(CHASSIS),
         }
     };
-    let items = collect(pcb);
+    let approved_refs = voltage_clearance_approvals(board);
+    let items = collect(pcb, &approved_refs);
     // An item is hot when, against chassis, its voltage needs more than some
     // floor. Only hot items start a comparison, which keeps the pairs few.
     let lowest_floor = [Kind::Copper, Kind::Hole, Kind::Edge]
@@ -502,7 +512,11 @@ pub fn check_voltage_clearance(
             if i == j || b.layer != a.layer || b.net == a.net {
                 continue;
             }
-            if a.part.is_some() && a.part == b.part {
+            if a.part.is_some()
+                && a.part == b.part
+                && a.part_voltage_clearance_approved
+                && b.part_voltage_clearance_approved
+            {
                 continue;
             }
             // An unknown net is measured as 0 V: the conservative difference
@@ -656,11 +670,40 @@ fn unfilled_zones(pcb: &PcbBoard, net_ids: &BTreeMap<&str, synth_ir::NetId>) -> 
 /// is lower than the net's own netclass clearance: a custom rule replaces the
 /// netclass value, so a smaller one would loosen it. Only spacings past the
 /// flat floors get a rule, so a board with no such net exports as before.
-/// What a clearance rule leaves out: two pads of one part. Their spacing is
-/// the package's, set and rated by its maker, and no layout can change it; the
-/// table sizes the copper a layout draws. `E-SYNTH-DRC-025` leaves the same
-/// pairs out.
-const WITHIN_A_PART: &str = " && !(A.Type == 'Pad' && B.Type == 'Pad' && A.Parent == B.Parent)";
+/// Refdes whose authors explicitly attest the component's datasheet rating
+/// for its exposed pad spacing. Approval is opt-in and reason-bearing.
+fn voltage_clearance_approvals(board: &Board) -> BTreeSet<String> {
+    board
+        .components
+        .iter()
+        .filter(|component| {
+            component
+                .properties
+                .get(APPROVAL_PROPERTY)
+                .is_some_and(|reason| !reason.trim().is_empty())
+        })
+        .map(|component| component.refdes.clone())
+        .collect()
+}
+
+/// KiCad rule condition for excluding only pads of explicitly approved parts.
+/// With no approvals the generated rule keeps checking every distinct-net
+/// pad pair, including pads on one footprint.
+fn approved_within_a_part_condition(board: &Board) -> String {
+    let approvals = voltage_clearance_approvals(board);
+    if approvals.is_empty() {
+        return String::new();
+    }
+    let refs = approvals
+        .iter()
+        .map(|reference| {
+            let reference = rule_literal(reference);
+            format!("(A.Reference == '{reference}' && B.Reference == '{reference}')")
+        })
+        .collect::<Vec<_>>()
+        .join(" || ");
+    format!(" && !(A.Type == 'Pad' && B.Type == 'Pad' && A.Parent == B.Parent && ({refs}))")
+}
 
 #[must_use]
 pub fn kicad_rules(board: &Board, profile: &ManufacturerProfile) -> String {
@@ -677,6 +720,7 @@ pub fn kicad_rules(board: &Board, profile: &ManufacturerProfile) -> String {
             .map_or(0, |l| l.0)
     };
     let names: Vec<&str> = voltages.keys().map(String::as_str).collect();
+    let within_a_part = approved_within_a_part_condition(board);
     let mut out = String::new();
     for (index, (name, &v)) in voltages.iter().enumerate() {
         let a = rule_literal(name);
@@ -693,7 +737,7 @@ pub fn kicad_rules(board: &Board, profile: &ManufacturerProfile) -> String {
             if chassis > profile.min_copper_clearance_nm {
                 let _ = writeln!(
                     out,
-                    "(rule \"voltage {label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}'{others_unknown}{WITHIN_A_PART}\"))"
+                    "(rule \"voltage {label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}'{others_unknown}{within_a_part}\"))"
                 );
             }
             if chassis > profile.min_drill_to_copper_nm {
@@ -718,7 +762,7 @@ pub fn kicad_rules(board: &Board, profile: &ManufacturerProfile) -> String {
                 if pair > profile.min_copper_clearance_nm {
                     let _ = writeln!(
                         out,
-                        "(rule \"voltage {label} to {other_label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}' && B.NetName == '{b}'{WITHIN_A_PART}\"))"
+                        "(rule \"voltage {label} to {other_label} clearance {layer}\"\n  (layer {layer})\n  (constraint clearance (min {mm}mm))\n  (condition \"A.NetName == '{a}' && B.NetName == '{b}'{within_a_part}\"))"
                     );
                 }
                 if pair > profile.min_drill_to_copper_nm {
@@ -851,11 +895,10 @@ electrical_type = "ground_reference"
         )
     }
 
-    /// Two pads of one part sit where its package puts them, and no layout
-    /// can move them apart: they are not measured against each other. The
-    /// same two pads on two parts are the layout's spacing, and are.
+    /// A same-footprint spacing remains checked until that component has an
+    /// explicit datasheet-backed approval; approval does not exempt other parts.
     #[test]
-    fn pads_of_one_part_are_not_measured_against_each_other() {
+    fn same_part_pad_clearance_requires_explicit_component_approval() {
         let pad = |number: &str, x: f64, net: &str| {
             format!("(pad \"{number}\" smd rect (at {x} 0) (size 1 1) (layers \"F.Cu\") {net})")
         };
@@ -866,17 +909,52 @@ electrical_type = "ground_reference"
         };
         let vin = pad("1", 0.0, "(net 1 \"VIN\")");
         let one = part("U1", 20.0, &format!("{vin} {}", pad("2", 1.15, "")));
-        let found = run("", 5.0, &one);
-        assert!(found.is_empty(), "{found:?}");
+        let pcb_one = pcb(5.0, &one);
+        let mut design = board("");
+        let found =
+            check_voltage_clearance(&design, &pcb_one, &ManufacturerProfile::jlc_standard());
+        assert_eq!(found.len(), 1, "unapproved same-part pads must be checked");
+
+        design
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "U1")
+            .unwrap()
+            .properties
+            .insert(
+                APPROVAL_PROPERTY.to_string(),
+                "datasheet specifies reinforced insulation at this pin spacing".to_string(),
+            );
+        let found =
+            check_voltage_clearance(&design, &pcb_one, &ManufacturerProfile::jlc_standard());
+        assert!(found.is_empty(), "approved same-part pads: {found:?}");
+
         let two = format!(
             "{} {}",
             part("U1", 20.0, &vin),
             part("U2", 21.15, &pad("1", 0.0, ""))
         );
-        let found = run("", 5.0, &two);
-        assert_eq!(found.len(), 1, "{found:?}");
-        // The rule KiCad checks leaves out the same pairs.
-        let rules = kicad_rules(&board(""), &ManufacturerProfile::jlc_standard());
+        let found = check_voltage_clearance(
+            &design,
+            &pcb(5.0, &two),
+            &ManufacturerProfile::jlc_standard(),
+        );
+        assert_eq!(
+            found.len(),
+            1,
+            "approval of U1 must not exempt U2: {found:?}"
+        );
+
+        // KiCad's rule is strict by default, and only names the approved refdes.
+        let strict_rules = kicad_rules(&board(""), &ManufacturerProfile::jlc_standard());
+        let strict_clearance = strict_rules.matches("(constraint clearance").count();
+        assert!(strict_clearance > 0, "{strict_rules}");
+        assert!(
+            !strict_rules.contains("A.Parent == B.Parent"),
+            "{strict_rules}"
+        );
+
+        let rules = kicad_rules(&design, &ManufacturerProfile::jlc_standard());
         let clearance = rules.matches("(constraint clearance").count();
         assert!(clearance > 0, "{rules}");
         assert_eq!(
@@ -884,6 +962,11 @@ electrical_type = "ground_reference"
             clearance,
             "{rules}"
         );
+        assert!(
+            rules.contains("A.Reference == 'U1' && B.Reference == 'U1'"),
+            "{rules}"
+        );
+        assert!(!rules.contains("A.Reference == 'U2'"), "{rules}");
     }
 
     #[test]

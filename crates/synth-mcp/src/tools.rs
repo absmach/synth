@@ -1583,6 +1583,11 @@ fn execute_language_reference(_args: &Value) -> Value {
                     "example": "component R1: resistor \"r_generic_0603\" value \"10k\""
                 },
                 {
+                    "form": "component <REFDES>: <kind> \"<part_id>\" { voltage_clearance_approval \"<datasheet-based reason>\" }",
+                    "description": "Explicitly approves omitting voltage-clearance checks between distinct-net pads on this component only. This is a human sign-off that the selected component's datasheet supports the working voltage and creepage for its exposed pad spacing; Synth does not infer that rating. The reason must be non-empty. Without this attribute, same-footprint pad pairs remain checked. Approval never exempts pads on another component, tracks, holes, or the board edge.",
+                    "example": "component K1: relay \"relay_12v\" { voltage_clearance_approval \"datasheet specifies 3 kV isolation and 8 mm creepage between coil and contact pins\" }"
+                },
+                {
                     "form": "component <REFDES>: <kind> \"<part_id>\" { escape { [method <channel|underpad|connector_dogbone>] [layers \"<layer>\", …] [off] } }",
                     "description": "How this package's pins leave it. A dense grid array — three pad rows and three columns, at or below 1.3 mm pitch — is escaped before routing whether or not it says so, because a fine-pitch array left to a general router comes back with a stub on every lane. This block overrides that: `method` picks the engine (`underpad` drops a via inside each pad, the only method a fully populated array leaves open; `channel` routes out between the pads, `connector_dogbone` gives each pad of a two-row fine-pitch connector a stub into the channel between the rows and a one-pair laser microvia on a staggered grid there, landing on the layer next to the pads (In1.Cu under F.Cu, the last inner layer over B.Cu), so `layers` must list that layer), `layers` limits which copper the escape may use, and `off` leaves the package to the general router. `off` wins over a method on the same package. The escape via is sized from the declared manufacturer's floor, not from this block.",
                     "example": "component U1: fpga \"ice40hx4k_bg121\" { escape { method underpad layers \"In1.Cu\", \"In2.Cu\" } }"
@@ -12978,6 +12983,31 @@ mod language_reference_tests {
             entry["example"].as_str().unwrap()
         );
         let parse = synth_parser::parse(&source, "stackup_example.synth".to_string());
+        assert!(parse.diagnostics.is_empty(), "{:?}", parse.diagnostics);
+    }
+
+    #[test]
+    fn language_reference_documents_a_reasoned_voltage_clearance_approval() {
+        let result = execute_language_reference(&serde_json::json!({}));
+        let entry = result["grammar"]["statements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|statement| {
+                statement["form"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("voltage_clearance_approval")
+            })
+            .expect("component approval statement documented");
+        assert!(
+            entry["description"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("datasheet")
+        );
+        let source = format!("board \"b\" {{ {} }}", entry["example"].as_str().unwrap());
+        let parse = synth_parser::parse(&source, "approval_example.synth".to_string());
         assert!(parse.diagnostics.is_empty(), "{:?}", parse.diagnostics);
     }
 
