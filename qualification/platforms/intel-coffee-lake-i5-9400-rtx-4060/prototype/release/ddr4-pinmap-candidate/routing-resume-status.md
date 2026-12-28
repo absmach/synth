@@ -16,6 +16,8 @@ Synth validation found DIMM B bulk capacitors C67 and C69 had floating VDDQ pads
 
 The SPD address pins were also floating. J1 is hard-strapped to `000` (0x50), and J2 to `001` (0x51). KiCadRoutingTools routed the +3V3 connection (50/50 pads, 0 failed edges, 2 vias); GND straps connect through the refilled ground copper. Independent DRC reports 0 errors, 0 unconnected items, and 49 warnings. Synth-to-board pad/net parity is 1,519/1,519. See `review-pass31-spd-address.json`. The source and board both use the routed project's conceptual DIMM footprint, not the TE socket's exact mechanical pattern.
 
+The rear USB 3 connector J16 and audio jacks J17–J19 already have the reviewed 270° orientation in both the placement sidecar and saved KiCad footprints. They sit at the left I/O edge (J16 at x=11.2 mm; audio jacks at x=3.5 mm). No copper was changed for this check. Their remaining edge-adjacent silkscreen warnings are listed in the DRC report.
+
 ## Open electrical and qualification issues
 
 - ATX `+5VSB`, `PS_ON_N`, and `PWR_OK` remain singleton nets; no complete standby/startup sequencing is represented.
