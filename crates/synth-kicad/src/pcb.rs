@@ -974,8 +974,7 @@ fn ground_plane_layers(layer_count: u32, hdi: bool) -> Vec<&'static str> {
             let center = Layer::INNER
                 .get((layer_count.saturating_sub(2) / 2) as usize)
                 .copied()
-                .map(Layer::name)
-                .unwrap_or("In1.Cu");
+                .map_or("In1.Cu", Layer::name);
             vec!["F.Cu", "In1.Cu", center, "B.Cu"]
         }
         8..=32 => copper_layers(layer_count),

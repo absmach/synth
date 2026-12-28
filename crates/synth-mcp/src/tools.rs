@@ -213,7 +213,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_route".into(),
-            description: "Route the board, review placement, and independently validate copper. For staged KRT work, select a net batch with krt_nets; if it is partial, pass the returned resume_board_path as resume_from_pcb_path on the next call and target only the remaining nets. Saved copper is merged only when current nets, pads, parts, and placement match, and remains a draft until all release gates pass.".into(),
+            description: "Route and qualify PCB copper. Stage KRT with krt_nets; on partial results resume from resume_board_path and target only remaining nets. Saved copper merges only when nets, pads, parts, and placement match. Partial results remain drafts.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -289,7 +289,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_routers_setup".into(),
-            description: "Provision routing engines into ~/.local/share/synth (embedded helpers, pinned FreeRouting JAR, KRT/Trouting checkouts+venvs, FastRoute binary, Oxitrace build, pcb-router wheel) so routing works out of the box for any install. Idempotent; long on a fresh machine (clones + builds). Pass engine for one, or confirm=true for all (bare call refuses). Then synth_router_capabilities reports available.".into(),
+            description: "Install routing engines under ~/.local/share/synth. Idempotent; a fresh setup clones/builds tools and may take time. Pass engine for one, or confirm=true for all. Check results with synth_router_capabilities.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -384,7 +384,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_render_schematic".into(),
-            description: "Render the generated schematic to PNG so you can inspect your own output. Compiles the design, applies the schematic layout sidecar, plots it with `kicad-cli sch export svg`, and rasterizes with the pinned deterministic renderer. Returns per-sheet pixel size and file paths; with inline=true (default) each PNG is also an MCP image block so the model can look at it. Use synth_schematic_baseline to detect drift, and fix what connectivity checks cannot: overlapping labels, confusing wire crossings, components outside their group box, content past the page edge.".into(),
+            description: "Compile and render the schematic to PNG using its layout sidecar. Returns image paths and, by default, inline images. Inspect labels, crossings, group bounds, and page fit; use synth_schematic_baseline to detect visual drift.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -401,7 +401,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_schematic_baseline".into(),
-            description: "Store or compare a visual baseline for the generated schematic. action=set captures the current render (PNG + source/layout hash + renderer identity) next to the design; action=compare re-renders and reports PASS or DRIFT against the stored baseline with the changed region's bounding box; action=clear removes it. Compares drift against the drawing (content pixels), not the blank page, so a small real change is not diluted to nothing. 'no_baseline' is a normal result, not an error.".into(),
+            description: "Set, compare, or clear a schematic visual baseline. Compare re-renders and reports PASS or DRIFT with the changed region; no_baseline is a normal result. Drift measures drawing pixels, not blank page area.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -419,7 +419,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_review_schematic".into(),
-            description: "One-pass schematic review packet: compile, run ERC and the readability rules (E-SYNTH-SCHEM-*), render the sheet, summarize the layout (sheet size, component/wire/label/flag counts, group boxes), and optionally compare against the stored visual baseline. Returns diagnostics with counts plus the render so the model can evaluate grouping, label overlap, signal flow and page fit in a single call instead of N round-trips. Feed the diagnostics back through synth_fix or edit the .synth source, then call this again.".into(),
+            description: "Compile, run ERC and schematic readability checks, render the sheet, and summarize layout counts and group boxes. Optionally compare a visual baseline. Fix reported issues with synth_fix or source edits, then review again.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -507,7 +507,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_compact_layout".into(),
-            description: "Compact a pinned placement sidecar until the router no longer closes. Each call is ONE attempt: scale inward (3%/step, or gap mode: slide parts together), export to out_dir/step_<n> under the full release gates, record pass/fail in out_dir/compact.json; after the first failure it bisects. Call again until `done`; the best passing layout lands in the sidecar (original kept as <sidecar>.pre-compact). Connectors stay flush.".into(),
+            description: "Try one compaction step on a pinned placement sidecar and check all release gates. Call again until done; the best passing layout is saved and the original is kept as .pre-compact. Connectors stay flush.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -528,7 +528,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_place_with_hints".into(),
-            description: "Run the PCB placer with explicit hints (region, edge, near/side, or a soft footprint-origin target); does not modify the source. Target coordinates are advisory: the placer may move parts to legalize collisions and board bounds. Returns placements, hint satisfaction, visual-review findings, warnings, unrouted count and DRC reports. Call with run_routing=false first; if visual_review.requires_revision is true, revise hints and rerun before routing (allow_placement_warnings=true is debug-only).".into(),
+            description: "Place PCB parts from region, edge, proximity, or soft-origin hints without editing the source. Targets may move to satisfy bounds and collisions. Review hints and visual findings with run_routing=false before routing; warning overrides are for debugging.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -566,7 +566,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_resolve_footprints".into(),
-            description: "Find a real `.kicad_mod` for parts whose `kicad_footprint` names one that is not installed. A wrong footprint name is the common failure; the right one is usually in the local KiCad libraries, so this searches them by name and scores candidates. With apply=true it writes confident, unambiguous corrections into the Tier-2 user registry (marked unverified, so W-SYNTH-PART-UNVERIFIED still fires). synth_export runs the same resolver automatically. A match is applied only when it is both confident and clearly ahead of the runner-up; an ambiguous result is reported, never guessed. Pin numbers are never touched; run synth_validate and act on E-SYNTH-PIN-001, since an invented pin designator gives an unbuildable board that passes every check.".into(),
+            description: "Find installed KiCad footprints for unresolved kicad_footprint names and rank candidates. With apply=true, only a confident, clearly best match is written to the Tier-2 registry and remains unverified. Ambiguous matches are reported; pin numbers are never changed. Validate pin maps separately.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -606,7 +606,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_write_layout_override".into(),
-            description: "Write/update a placement override or forced net label. layout_file_path = <design>.placement.layout.toml (PCB, board mm) or <design>.schematic.layout.toml (schematic, sheet mm) — same schema, different spaces; the wrong file silently misplaces parts. Preserves existing overrides; prefer relative_to + dx_mm/dy_mm for agent revisions.".into(),
+            description: "Write a placement override or forced net label to a PCB sidecar (board mm) or schematic sidecar (sheet mm). Choose the matching layout_file_path; existing overrides are preserved. Prefer relative_to with dx_mm/dy_mm for revisions.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {

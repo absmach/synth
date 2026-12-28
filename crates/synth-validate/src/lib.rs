@@ -3608,7 +3608,7 @@ fn accepted_refdes_prefixes(kind: &str) -> Option<&'static [&'static str]> {
         "ic" | "mcu" | "fpga" | "sensor" | "regulator" | "opamp" | "memory" | "modem"
         | "charger" | "secure_element" | "display" | "level_shifter" => &["U"][..],
         // Mechanical / test parts (Phase D2).
-        "mounting_hole" => &["H", "MH"][..],
+        "mounting_hole" | "mechanical" => &["H", "MH"][..],
         "testpoint" => &["TP"][..],
         "fiducial" => &["FID"][..],
         _ => return None,
@@ -3619,7 +3619,7 @@ fn accepted_refdes_prefixes(kind: &str) -> Option<&'static [&'static str]> {
 /// mechanical and test parts. They are exempt from the connectivity
 /// rules that assume a part must be wired (orphan, no-driver, …).
 fn is_non_electrical_kind(kind: &str) -> bool {
-    matches!(kind, "mounting_hole" | "fiducial")
+    matches!(kind, "mounting_hole" | "mechanical" | "fiducial")
 }
 
 struct RefdesPrefixRule;

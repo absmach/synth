@@ -1256,7 +1256,10 @@ pub const MOUNTING_REGION: &str = "MOUNTING";
 /// alike.
 #[must_use]
 pub fn is_board_feature_kind(kind: &str) -> bool {
-    matches!(kind, "mounting_hole" | "testpoint" | "fiducial")
+    matches!(
+        kind,
+        "mounting_hole" | "mechanical" | "testpoint" | "fiducial"
+    )
 }
 
 /// The region a component belongs to: its declared `group`, else the

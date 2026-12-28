@@ -2097,10 +2097,12 @@ mod tests {
             RouterEngine::KiCadRoutingTools,
         );
 
-        request.use_profile_floor("jlc-filled-via", 2);
+        // The filled/capped option is offered starting at four layers; a
+        // two-layer declaration correctly resolves back to the standard tier.
+        request.use_profile_floor("jlc-filled-via", 4);
         assert!(request.policy.process_fills_via_in_pad);
 
-        request.use_profile_floor("jlcpcb", 2);
+        request.use_profile_floor("jlcpcb", 4);
         assert!(!request.policy.process_fills_via_in_pad);
     }
 

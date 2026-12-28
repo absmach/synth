@@ -669,6 +669,14 @@ fn corpus() -> Vec<PathBuf> {
         }
     }
     boards.sort();
+    if let Some(filter) = std::env::var_os("SYNTH_KICAD_ROUNDTRIP_FILTER") {
+        let filter = filter.to_string_lossy();
+        boards.retain(|path| path.to_string_lossy().contains(filter.as_ref()));
+        assert!(
+            !boards.is_empty(),
+            "SYNTH_KICAD_ROUNDTRIP_FILTER matched no checked-in qualification boards"
+        );
+    }
     assert!(!boards.is_empty(), "the qualification corpus is not empty");
     boards
 }
