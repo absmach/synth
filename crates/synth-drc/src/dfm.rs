@@ -405,6 +405,7 @@ fn via_as_pad(via: &Via) -> Pad {
         corner_ratio: 0.0,
         drill_nm: (via.drill_nm, via.drill_nm),
         drill_offset_nm: (0, 0),
+        clearance_nm: 0,
         solder_mask_margin_nm: 0,
         kept_off_zones: false,
         copper_extensions: Vec::new(),

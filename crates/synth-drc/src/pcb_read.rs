@@ -468,6 +468,11 @@ pub struct Pad {
     /// from its hole, in the pad's own frame, in nanometres. The hole stays at
     /// the pad's `at`; the copper is centred at `at + offset`.
     pub drill_offset_nm: (i64, i64),
+    /// This pad's clearance override for other nets' copper, in nanometres:
+    /// its own `(clearance …)`, else its footprint's, and zero when neither
+    /// sets one. In KiCad 9+, an explicit pad clearance of zero overrides the
+    /// footprint value; an absent pad clearance inherits it.
+    pub clearance_nm: i64,
     /// The footprint's `solder_mask_margin` plus the pad's own, in
     /// nanometres. The board's `pad_to_mask_clearance` is added by the DFM
     /// rule that needs the opening, because it is a property of the board
@@ -1508,7 +1513,9 @@ impl PcbBoard {
         // correctly routed board is reported as one whose nets went missing.
 
         for footprint in root.find_all("footprint") {
-            board.footprints.push(parse_footprint(footprint));
+            board
+                .footprints
+                .push(parse_footprint(footprint, board.version.as_deref()));
         }
         for (footprint, source) in board
             .footprints
@@ -2318,7 +2325,7 @@ fn kept_off_zones(footprint: &Node, pad: &Node) -> bool {
 }
 
 #[allow(clippy::too_many_lines)]
-fn parse_footprint(node: &Node) -> Footprint {
+fn parse_footprint(node: &Node, board_version: Option<&str>) -> Footprint {
     let lib_id = node
         .body()
         .first()
@@ -2348,7 +2355,7 @@ fn parse_footprint(node: &Node) -> Footprint {
 
     let pads = node
         .find_all("pad")
-        .filter_map(|pad| parse_pad(pad, node, to_board))
+        .filter_map(|pad| parse_pad(pad, node, board_version, to_board))
         .collect();
 
     let silk = footprint_silk(node, to_board);
@@ -2379,8 +2386,30 @@ fn parse_footprint(node: &Node) -> Footprint {
     .with_pad_references()
 }
 
+/// Resolve a pad clearance override using the semantics of the board format.
+/// KiCad 9 changed an explicit pad-level zero from “inherit” to zero; a blank
+/// pad value still inherits the footprint value in every supported version.
+fn pad_clearance_mm(pad: &Node, footprint: &Node, board_version: Option<&str>) -> f64 {
+    const KICAD_9_BOARD_VERSION: u32 = 20_241_229;
+
+    let inherited = || footprint.child_f64("clearance").unwrap_or(0.0);
+    let pad_clearance = pad.child_f64("clearance");
+    let kicad_9_or_later = board_version
+        .and_then(|version| version.parse::<u32>().ok())
+        .is_some_and(|version| version >= KICAD_9_BOARD_VERSION);
+    match pad_clearance {
+        Some(clearance) if clearance != 0.0 || kicad_9_or_later => clearance,
+        _ => inherited(),
+    }
+}
+
 /// One `(pad …)` of `footprint`, in board coordinates.
-fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) -> Option<Pad> {
+fn parse_pad(
+    pad: &Node,
+    footprint: &Node,
+    board_version: Option<&str>,
+    to_board: impl Fn(Point) -> Point,
+) -> Option<Pad> {
     let number = pad.body().first().and_then(Node::as_str)?.to_string();
     let kind = pad
         .body()
@@ -2444,6 +2473,7 @@ fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) ->
         corner_ratio,
         drill_nm: pad_drill_nm(pad),
         drill_offset_nm: pad_drill_offset_nm(pad),
+        clearance_nm: mm_to_nm(pad_clearance_mm(pad, footprint, board_version)),
         solder_mask_margin_nm: solder_mask_margin_nm(footprint, pad),
         kept_off_zones: kept_off_zones(footprint, pad),
         zone_connect: pad
@@ -2721,6 +2751,7 @@ mod tests {
             corner_ratio: ratio,
             drill_nm: (0, 0),
             drill_offset_nm: (0, 0),
+            clearance_nm: 0,
             solder_mask_margin_nm: 0,
             kept_off_zones: false,
             copper_extensions: Vec::new(),
@@ -3040,6 +3071,31 @@ mod tests {
             Some("100nF")
         );
         assert_eq!(part.pads[0].id(), "C7.1");
+    }
+
+    #[test]
+    fn pad_clearance_zero_overrides_footprint_only_in_kicad_9_and_later() {
+        let board = PcbBoard::parse(
+            r#"(kicad_pcb (version 20241229)
+              (footprint "F" (layer "F.Cu") (at 0 0) (clearance 1)
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu"))
+                (pad "2" smd rect (at 2 0) (size 1 1) (layers "F.Cu") (clearance 0))))"#,
+        )
+        .expect("KiCad 9 board parses");
+        let pads: Vec<_> = board.pads().collect();
+        assert_eq!(pads[0].clearance_nm, mm_to_nm(1.0));
+        assert_eq!(pads[1].clearance_nm, 0);
+
+        let legacy = PcbBoard::parse(
+            r#"(kicad_pcb (version 20240108)
+              (footprint "F" (layer "F.Cu") (at 0 0) (clearance 1)
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (clearance 0))))"#,
+        )
+        .expect("legacy board parses");
+        assert_eq!(
+            legacy.pads().next().expect("pad").clearance_nm,
+            mm_to_nm(1.0)
+        );
     }
 
     #[test]
