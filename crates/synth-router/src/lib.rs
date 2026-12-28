@@ -1095,6 +1095,25 @@ fn repair_dropped_stubs(candidate: &Path) -> (Vec<String>, Vec<String>) {
     }
 }
 
+/// Tie the pour islands a route left, unless the router does that itself.
+///
+/// Tau joins what the pour leaves apart and checks the board it hands back
+/// against the pour KiCad makes. A via added to that board afterwards is
+/// copper no router laid and no check of the route saw: on one board a ground
+/// via put in to tie an island went through the neck of a supply plane and
+/// cut two pads off it.
+fn tie_islands_after(
+    engine: RouterEngine,
+    candidate: &Path,
+    ground: &island_vias::Ground,
+    kicad_cli: &str,
+) -> Result<island_vias::TieOutcome, String> {
+    if engine == RouterEngine::Tau {
+        return Ok(island_vias::TieOutcome::default());
+    }
+    island_vias::tie_islands_for(candidate, ground, kicad_cli)
+}
+
 /// Promote a router-produced candidate into a report, installing it only if
 /// it survives independent validation.
 ///
@@ -1188,7 +1207,12 @@ pub fn finalize_candidate(
         ground = ground.with_in_pad_via(drill + request.policy.via_in_pad_land_extra_nm, drill);
     }
     let kicad_cli = request.tools.kicad_cli_binary();
-    match island_vias::tie_islands_for(&candidate.candidate_path, &ground, &kicad_cli) {
+    match tie_islands_after(
+        request.engine,
+        &candidate.candidate_path,
+        &ground,
+        &kicad_cli,
+    ) {
         Ok(outcome) => {
             repair_blocking = outcome.unresolved;
             repair_advisory = outcome.advisory;
@@ -2749,6 +2773,34 @@ mod baseline_copper_tests {
         std::fs::write(&board, bare.replace("TRACK", "")).expect("write board");
         request.preserve_baseline().expect("baseline");
         assert_eq!(baseline_copper(&request), Some((0, 0)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod island_tie_tests {
+    use super::*;
+
+    /// A board Tau hands back is not given vias afterwards: the file is not
+    /// even read, so one that is no board at all comes back untouched. Any
+    /// other engine's board is filled and tied, and that one fails to read.
+    #[test]
+    fn a_board_tau_routed_is_given_no_via_after_the_route() {
+        let dir = std::env::temp_dir().join(format!("synth_tie_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let board = dir.join("demo.kicad_pcb");
+        std::fs::write(&board, "not a board").expect("write board");
+        let ground = island_vias::Ground::new(&["GND".to_string()]);
+        let tau = tie_islands_after(RouterEngine::Tau, &board, &ground, "no-such-kicad-cli");
+        assert_eq!(tau, Ok(island_vias::TieOutcome::default()));
+        assert_eq!(std::fs::read_to_string(&board).unwrap(), "not a board");
+        let other = tie_islands_after(
+            RouterEngine::Freerouting,
+            &board,
+            &ground,
+            "no-such-kicad-cli",
+        );
+        assert!(other.is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
