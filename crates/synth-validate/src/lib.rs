@@ -3959,7 +3959,11 @@ impl ErcRule for ProcessLayerApplicabilityRule {
         if board.manufacturer_def().is_some() {
             return Vec::new();
         }
-        let profile = synth_drc::ManufacturerProfile::for_layers(declared, board.layers);
+        // Resolve the name before applying the layer-count check. `for_layers`
+        // deliberately falls back to the standard floor for unsupported
+        // stacks, which is right for routing but erases the mismatch this rule
+        // is responsible for reporting.
+        let profile = synth_drc::ManufacturerProfile::from_name(declared);
         if profile.supports_layers(board.layers) {
             return Vec::new();
         }

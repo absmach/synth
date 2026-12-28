@@ -117,7 +117,7 @@ fn kicad_drc_with(
     rules_stem: &str,
     label: &str,
 ) -> DrcRun {
-    kicad_drc_with_setup(program, path, rules_dir, rules_stem, label, None)
+    kicad_drc_with_setup(program, path, rules_dir, rules_stem, label, None, None)
 }
 
 /// DRC with an optional source board whose KiCad board-level setup should be
@@ -131,6 +131,7 @@ fn kicad_drc_with_setup(
     rules_stem: &str,
     label: &str,
     setup_source: Option<&Path>,
+    keepout_source: Option<&Path>,
 ) -> DrcRun {
     let dir = scratch(label);
     let board = dir.join("gate.kicad_pcb");
@@ -147,6 +148,13 @@ fn kicad_drc_with_setup(
         match normalize_board_net_classes(&board, setup_source) {
             Ok(()) => {}
             Err(error) => return DrcRun::Failed(error),
+        }
+    }
+    if let Some(keepout_source) = keepout_source
+        && keepout_source != path
+    {
+        if let Err(error) = normalize_board_keepouts(&board, keepout_source) {
+            return DrcRun::Failed(error);
         }
     }
     for extension in ["kicad_pro", "kicad_dru"] {
@@ -359,6 +367,54 @@ fn normalize_board_net_classes(target: &Path, source: &Path) -> Result<(), Strin
     };
     std::fs::write(target, normalized)
         .map_err(|error| format!("the normalized board could not be written: {error}"))
+}
+
+/// Apply the exported board's rule areas to the original before comparing
+/// DRC. Synth derives mechanical copper keepouts around mounting-hole screw
+/// heads during export; both copper layouts must be judged with those same
+/// keepouts, while their copper geometry remains compared separately.
+fn normalize_board_keepouts(target: &Path, source: &Path) -> Result<(), String> {
+    let source_text = std::fs::read_to_string(source)
+        .map_err(|error| format!("the exported board keepouts could not be read: {error}"))?;
+    let target_text = std::fs::read_to_string(target)
+        .map_err(|error| format!("the original board keepouts could not be read: {error}"))?;
+    let keepout_spans = |text: &str| -> Result<Vec<(usize, usize)>, String> {
+        Ok(top_level_form_spans(text, "zone")?
+            .into_iter()
+            .filter(|&(start, end)| text[start..end].contains("(keepout"))
+            .collect())
+    };
+    let source_spans = keepout_spans(&source_text)?;
+    let target_spans = keepout_spans(&target_text)?;
+    let source_forms = source_spans
+        .iter()
+        .map(|&(start, end)| &source_text[start..end])
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut normalized = String::with_capacity(target_text.len() + source_forms.len());
+    let mut cursor = 0;
+    for (index, (start, end)) in target_spans.into_iter().enumerate() {
+        normalized.push_str(&target_text[cursor..start]);
+        if index == 0 {
+            normalized.push_str(&source_forms);
+            normalized.push('\n');
+        }
+        cursor = end;
+    }
+    if cursor == 0 {
+        let insert_at = target_text
+            .rfind(')')
+            .ok_or_else(|| "the original board has no root form".to_string())?;
+        normalized.push_str(&target_text[..insert_at]);
+        normalized.push('\n');
+        normalized.push_str(&source_forms);
+        normalized.push('\n');
+        normalized.push_str(&target_text[insert_at..]);
+    } else {
+        normalized.push_str(&target_text[cursor..]);
+    }
+    std::fs::write(target, normalized)
+        .map_err(|error| format!("the original board keepouts could not be normalized: {error}"))
 }
 
 /// The copper a board carries that the sidecar is expected to carry over.
@@ -705,6 +761,7 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
         stem,
         &format!("drc-{stem}-original"),
         Some(board_path),
+        Some(&exported_pcb),
     );
     let after = kicad_drc_with_setup(
         Path::new("kicad-cli"),
@@ -713,6 +770,7 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
         stem,
         &format!("drc-{stem}-roundtrip"),
         Some(board_path),
+        None,
     );
     match (before, after) {
         // Compare error and unconnected counts: the round trip must not add
