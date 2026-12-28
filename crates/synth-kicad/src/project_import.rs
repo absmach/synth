@@ -1079,9 +1079,10 @@ fn library_has_other_pads(footprint: &Footprint) -> bool {
 /// another count, number or kind of pad, another outline, or a place, size,
 /// turn, hole or corner further off than a library release nudges one. A
 /// rounded rectangle and a square-cornered one of the same size are one
-/// outline, and layers are not compared: the library and a board write the
-/// same layers in different ways. Nor is anything a board adds to a pad that
-/// is not its copper, such as the pin it stands for.
+/// outline. Of a surface pad's layers only the side its copper is on is
+/// compared: the library and a board write the same layers in different ways.
+/// Nor is anything a board adds to a pad that is not its copper, such as the
+/// pin it stands for.
 fn pads_differ(a: &str, b: &str) -> bool {
     let (a, mut b) = (pad_shapes(a), pad_shapes(b));
     if a.len() != b.len() {
@@ -1107,7 +1108,7 @@ const SAME_PAD_RATIO: f64 = 0.01;
 
 /// The copper of a pad, for [`pads_differ`].
 struct PadShape {
-    /// Number, kind and outline.
+    /// Number, kind and outline, and the sides a surface pad is on.
     identity: String,
     at: Vec<f64>,
     turn: f64,
@@ -1193,9 +1194,17 @@ fn pad_shapes(module: &str) -> Vec<PadShape> {
             "rect" | "oval" => 180.0,
             _ => 360.0,
         };
+        let layers = clause("(layers ");
+        let on = |side: &str| {
+            !kind.ends_with("thru_hole")
+                && [side, "*.Cu", "F&B.Cu"]
+                    .iter()
+                    .any(|name| layers.contains(name))
+        };
+        let (front, back) = (on("F.Cu"), on("B.Cu"));
         let at = numbers(pad, "(at ");
         pads.push(PadShape {
-            identity: format!("{name} {kind} {outline}"),
+            identity: format!("{name} {kind} {outline} {front} {back}"),
             at: at.iter().take(2).copied().collect(),
             turn: at.get(2).copied().unwrap_or(0.0),
             symmetry,
@@ -4563,7 +4572,7 @@ mod tests {
             "(pad \"1\" smd rect (at -0.9 0) (size 0.8 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" smd rect (at -0.8 0) (size 1.0 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" thru_hole rect (at -0.8 0) (size 0.8 0.95) (drill 0.4) (layers \"*.Cu\"))",
-            "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95)) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\")) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" smd rect (at -0.8 0 90) (size 0.8 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" smd roundrect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\") (roundrect_rratio 0.4))",
         ] {
@@ -4583,6 +4592,12 @@ mod tests {
                 "thru_hole circle (at 0 0) (size 1 1) (drill 0.4 (offset 0.1 0))",
             ),
         ];
+        let front = "(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\"))";
+        assert!(super::pads_differ(front, &front.replace("F.", "B.")));
+        assert!(!super::pads_differ(
+            front,
+            &front.replace("\"F.Cu\" \"F.Mask\"", "F.Mask F.Cu")
+        ));
         for (one, other) in pairs {
             let pad = |rest: &str| format!("(pad \"1\" {rest} (layers \"F.Cu\"))");
             assert!(super::pads_differ(&pad(one), &pad(other)), "{other}");
