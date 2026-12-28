@@ -1000,6 +1000,11 @@ fn retain_partial(
     mut failure: RouterFailure,
 ) -> RouterFailure {
     let partial = request.partial_candidate_path();
+    // The copper it has gets the same finishing a whole route gets, so that
+    // what the board check then reports is what is really left to do.
+    if routed.is_file() {
+        crate::finish_copper(request, routed);
+    }
     let saved = routed.is_file() && fs::copy(routed, &partial).is_ok();
     failure.detail = match (&followed.ended, saved) {
         (Some(why), true) => format!(

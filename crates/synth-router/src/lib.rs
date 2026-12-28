@@ -1396,6 +1396,20 @@ fn tune_lengths(
     }
 }
 
+/// The finishing every routed board gets whether or not all of it is joined:
+/// a via left in a pad that may not hold one is moved off it, and a fine via
+/// outside a pad takes the board's via floor. A step that cannot run is left out; the board check says
+/// what it would have mended.
+pub(crate) fn finish_copper(request: &RouteRequest, board: &Path) {
+    let underpad = underpad_components(request);
+    if let Err(detail) = repair_vias_in_pads(board, &request.policy, &underpad) {
+        warn!("vias in pads were not repaired: {detail}");
+    }
+    if let Err(detail) = island_vias::grow_undersized_vias(board) {
+        warn!("undersized vias were not enlarged: {detail}");
+    }
+}
+
 /// The components that declare `escape { method underpad }` and are not declared
 /// `escape { off }`: the one definition, shared with the DRC and the exporter, of
 /// where a filled and capped via in a pad is allowed.
