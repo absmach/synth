@@ -461,10 +461,18 @@ fn search(
     Ok((run, followed, pitch, rounds))
 }
 
-/// The longest main search `tau autoroute` gets, whatever the budget. Its
-/// repairs and KiCad's checks come on top, within the budget. Tau ends by
-/// itself once nothing is shared, and [`Follow`] ends a search that is stuck.
-const SEARCH_SECS: u64 = 1200;
+/// How long the main search of `tau autoroute` gets: a third of the budget.
+/// Its repairs and KiCad's checks come on top, within the budget. Tau ends
+/// by itself once nothing is shared, and [`Follow`] ends a search that is
+/// stuck, so a small board does not spend its third.
+///
+/// There was a ceiling of twenty minutes whatever the budget. One round of
+/// a twelve-layer board with a 784-ball part takes five, and its search was
+/// cut after the sixth with the count of shared cells still falling by a
+/// quarter each round.
+fn search_secs(budget: std::time::Duration) -> u64 {
+    (budget.as_secs() / 3).max(1)
+}
 
 /// The measured USB pair, and a board with no through vias, exist only in
 /// `tau route-project`.
@@ -813,6 +821,31 @@ fn follow(
             let _ = fs::write(file, "");
         }
     });
+    // Tau writes the board as it stands every little while. Each one is
+    // copied to where the caller keeps the run's checkpoint, so that a route
+    // cut short by a kill, a crash or the machine going down is not lost.
+    let standing = args
+        .iter()
+        .position(|arg| arg == "--output")
+        .and_then(|at| args.get(at + 1))
+        .map(std::path::PathBuf::from);
+    let keep_to = std::env::var_os(KEEP_TO_ENV)
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from);
+    // Looked at every few seconds and not only when Tau speaks: it says
+    // nothing while it checks and mends the board after the search.
+    let (gone, going) = std::sync::mpsc::channel::<()>();
+    let keeper = std::thread::spawn(move || {
+        let mut kept = None;
+        loop {
+            let over =
+                going.recv_timeout(KEEP_LOOK) != Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+            keep_standing(standing.as_deref(), keep_to.as_deref(), &mut kept);
+            if over {
+                break;
+            }
+        }
+    });
     let run = spawn(request, bin, &args, timeout, &mut |line| {
         if let Some(now) = line.strip_prefix("progress ") {
             let _ = writeln!(log, "{now}");
@@ -825,7 +858,42 @@ fn follow(
     });
     drop(done);
     let _ = timer.join();
+    // Once more when Tau has gone, however it went.
+    drop(gone);
+    let _ = keeper.join();
     Ok((run?, follow))
+}
+
+/// Names the file a route's standing board is copied to while Tau runs: the
+/// same file a later run names with [`ROUTE_FROM_ENV`] to go on from it.
+pub const KEEP_TO_ENV: &str = "SYNTH_TAU_KEEP_TO";
+
+/// How often the standing board is looked at while Tau runs.
+const KEEP_LOOK: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Copy the board Tau last wrote to `to`, if it changed since `seen`. The
+/// copy replaces the file whole: a reader never meets half a board.
+fn keep_standing(
+    standing: Option<&Path>,
+    to: Option<&Path>,
+    seen: &mut Option<std::time::SystemTime>,
+) {
+    let (Some(standing), Some(to)) = (standing, to) else {
+        return;
+    };
+    let Ok(written) = fs::metadata(standing).and_then(|file| file.modified()) else {
+        return;
+    };
+    if *seen == Some(written) {
+        return;
+    }
+    let part = to.with_extension("part");
+    if let Some(dir) = to.parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    if fs::copy(standing, &part).is_ok() && fs::rename(&part, to).is_ok() {
+        *seen = Some(written);
+    }
 }
 
 /// How long into its budget Tau is told to finish. What is left is for its
@@ -938,7 +1006,7 @@ fn board(
     let name = baseline.file_name().expect("baseline filename");
     let routed = work.join(name);
     let (input, removed, carried) = write_input(request, &source, &work)?;
-    let search = (request.limits.wall_clock.as_secs() / 3).clamp(1, SEARCH_SECS);
+    let search = search_secs(request.limits.wall_clock);
     let args = vec![
         "autoroute".to_string(),
         input.display().to_string(),
@@ -1326,6 +1394,47 @@ mod tests {
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Rejected);
         run.timed_out = true;
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Timeout);
+    }
+
+    #[test]
+    fn the_search_gets_a_third_of_whatever_the_budget_is() {
+        let secs = |s| search_secs(std::time::Duration::from_secs(s));
+        assert_eq!(
+            (secs(0), secs(300), secs(2400), secs(7200)),
+            (1, 100, 800, 2400)
+        );
+    }
+
+    #[test]
+    fn a_standing_board_is_copied_when_it_changes_and_only_then() {
+        let dir = std::env::temp_dir().join(format!("synth_keep_{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (standing, to) = (dir.join("out.kicad_pcb"), dir.join("kept/run.kicad_pcb"));
+        let mut seen = None;
+        // Nothing written yet, and nothing kept.
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert!(!to.exists());
+        fs::write(&standing, "(first)").unwrap();
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "(first)");
+        // Unchanged: a file put there since is not written over.
+        fs::write(&to, "(other)").unwrap();
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "(other)");
+        fs::write(&standing, "(second, longer)").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        fs::File::options()
+            .write(true)
+            .open(&standing)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        keep_standing(Some(&standing), Some(&to), &mut seen);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "(second, longer)");
+        assert!(!to.with_extension("part").exists());
+        // No place named: nothing is done.
+        keep_standing(Some(&standing), None, &mut seen);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn finished(code: i32, stdout: &Value) -> Invocation {
