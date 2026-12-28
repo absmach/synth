@@ -1168,7 +1168,7 @@ expression: schematic
 		)
 		(stroke
 			(width 0.254)
-			(type solid)
+			(type dot)
 			(color 49 66 150 1)
 		)
 		(uuid "3e8601c9-71c3-5011-be4c-384cf44d13f3")
@@ -1180,7 +1180,7 @@ expression: schematic
 		)
 		(stroke
 			(width 0.254)
-			(type solid)
+			(type dot)
 			(color 49 66 150 1)
 		)
 		(uuid "9f7db7d7-85cf-58a9-89c9-0c9cf58a3c05")
@@ -1192,7 +1192,7 @@ expression: schematic
 		)
 		(stroke
 			(width 0.254)
-			(type solid)
+			(type dot)
 			(color 49 66 150 1)
 		)
 		(uuid "d323e51b-e3d7-57d7-b1cb-d4a0195add88")
@@ -1204,7 +1204,7 @@ expression: schematic
 		)
 		(stroke
 			(width 0.254)
-			(type solid)
+			(type dot)
 			(color 49 66 150 1)
 		)
 		(uuid "3c7537b9-9541-5fc8-b470-a5187209df1b")
