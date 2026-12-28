@@ -2,7 +2,7 @@ id = "intel_b360_pch_prototype"
 kind = "ic"
 version = 1
 lifecycle = "active"
-description = "Intel B360 PCH prototype with source-backed active ball names and ball IDs; unmodeled positions are F.Fab-only; package pitch/outline are approximate."
+description = "Intel B360 PCH prototype with source-backed active ball names and ball IDs, including SMBCLK/SMBDATA at BE26/BF26 from the Intel 300-series PCH EDS; unmodeled positions are F.Fab-only; package pitch/outline are approximate."
 kicad_footprint = "DesktopProto:B360_FCBGA645_Prototype"
 mpn = "FH82B360"
 
@@ -16,7 +16,7 @@ source = "authored"
 generator = "generate_desktop_board.py"
 license = "NOASSERTION"
 reviewed_by = ""
-datasheet_revision = "prototype; not manufacturing-qualified"
+datasheet_revision = "Intel 300-series PCH EDS rev 009 ballout; package remains prototype and not manufacturing-qualified"
 
 [[pins]]
 name = "PCIE1_TXN"
@@ -133,6 +133,18 @@ required = false
 [[pins]]
 name = "SATA2_TXN"
 number = "B40"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SMBCLK"
+number = "BE26"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SMBDATA"
+number = "BF26"
 electrical_type = "bidirectional"
 required = false
 

@@ -1752,3 +1752,23 @@ rotation = 0
 source = "imported"
 x = 57.23
 y = 175.48
+
+[components.R21]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 153
+y = 138
+
+[components.R22]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "imported"
+x = 153
+y = 142
