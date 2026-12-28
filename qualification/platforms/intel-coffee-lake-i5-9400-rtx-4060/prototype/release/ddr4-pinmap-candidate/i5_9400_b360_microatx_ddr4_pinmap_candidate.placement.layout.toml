@@ -3,6 +3,22 @@ fit_sheet = false
 forced_net_labels = []
 schema_version = 2
 
+[[outline]]
+x = 0.0
+y = 0.0
+
+[[outline]]
+x = 244.0
+y = 0.0
+
+[[outline]]
+x = 244.0
+y = 244.0
+
+[[outline]]
+x = 0.0
+y = 244.0
+
 [components.U1]
 dx = 0.0
 dy = 0.0
