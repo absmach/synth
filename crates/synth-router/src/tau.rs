@@ -461,10 +461,18 @@ fn search(
     Ok((run, followed, pitch, rounds))
 }
 
-/// The longest main search `tau autoroute` gets, whatever the budget. Its
-/// repairs and KiCad's checks come on top, within the budget. Tau ends by
-/// itself once nothing is shared, and [`Follow`] ends a search that is stuck.
-const SEARCH_SECS: u64 = 1200;
+/// How long the main search of `tau autoroute` gets: a third of the budget.
+/// Its repairs and KiCad's checks come on top, within the budget. Tau ends
+/// by itself once nothing is shared, and [`Follow`] ends a search that is
+/// stuck, so a small board does not spend its third.
+///
+/// There was a ceiling of twenty minutes whatever the budget. One round of
+/// a twelve-layer board with a 784-ball part takes five, and its search was
+/// cut after the sixth with the count of shared cells still falling by a
+/// quarter each round.
+fn search_secs(budget: std::time::Duration) -> u64 {
+    (budget.as_secs() / 3).max(1)
+}
 
 /// The measured USB pair, and a board with no through vias, exist only in
 /// `tau route-project`.
@@ -998,7 +1006,7 @@ fn board(
     let name = baseline.file_name().expect("baseline filename");
     let routed = work.join(name);
     let (input, removed, carried) = write_input(request, &source, &work)?;
-    let search = (request.limits.wall_clock.as_secs() / 3).clamp(1, SEARCH_SECS);
+    let search = search_secs(request.limits.wall_clock);
     let args = vec![
         "autoroute".to_string(),
         input.display().to_string(),
@@ -1386,6 +1394,15 @@ mod tests {
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Rejected);
         run.timed_out = true;
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Timeout);
+    }
+
+    #[test]
+    fn the_search_gets_a_third_of_whatever_the_budget_is() {
+        let secs = |s| search_secs(std::time::Duration::from_secs(s));
+        assert_eq!(
+            (secs(0), secs(300), secs(2400), secs(7200)),
+            (1, 100, 800, 2400)
+        );
     }
 
     #[test]
