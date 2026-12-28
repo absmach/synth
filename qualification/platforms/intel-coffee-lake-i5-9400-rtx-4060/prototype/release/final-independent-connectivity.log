@@ -1,4 +1,0 @@
-Independent KiCad 10.0.9 DRC after --refill-zones: 6 unconnected items remain.
-Open nets: +12V (2), GND (1), VCCSA (1), CPU_RESETN (1), VCORE (1).
-DRC errors: 0. Warnings: 30 (28 footprint-library configuration, 2 silk-edge).
-This is a partial routing checkpoint, not a routing pass.

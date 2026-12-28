@@ -47,13 +47,14 @@ what was checked, on which commit, and what remains unverified.
 
 ## Complex-board qualification (#702)
 
-Status: the desktop-board routing and independent KiCad checks are now complete
-on the saved MicroATX prototype (2026-12-26). See the Intel platform's
-[`prototype/release/README.md`](../qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/README.md)
-for the board, fab files, and reports. All 336 nets are connected; KiCad ERC
-has zero violations and DRC has zero errors/unconnected items. The Synth audit
-still has 27 differential-pair skew errors and SI warnings, and the CPU/PCH
-contact maps are conceptual. Treat this as a completed routed workflow
+Status: the saved 14-layer MicroATX prototype has connected topology and
+independent KiCad DRC/netlist evidence. See the Intel platform's
+[`prototype/draft/README.md`](../qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/README.md)
+for the canonical board and current limits. It has 468 nets and 1,591 assigned
+pad endpoints; KiCad DRC reports zero unconnected items and 25 warnings. No
+schematic/ERC or fabrication bundle is supplied. The `+12V` route still
+contains 0.127 mm tracks, and the CPU/PCH contact maps are conceptual, so this
+is not safe to power or manufacture.
 prototype, not a vendor-qualified desktop motherboard or high-speed signoff.
 
 ### Desktop motherboard prompt
@@ -898,14 +899,12 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
 
 ### Final motherboard route checkpoint
 
-The current i5-9400/B360 MicroATX route is the single retained 175-footprint,
-14-copper-layer board under
-`qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/`.
-It has 449 nets with exact parity across 1,487 endpoints and independent KiCad
-DRC reports zero unconnected items and 41 warnings. Synth MCP compile/design
-validation passes with ERC and schematic-readability warnings. Its strict KRT
-report retains one 0.186 mm via-to-hole measurement against the original
-0.25 mm rule; it remains a prototype, not manufacturing signoff.
+The current i5-9400/B360 MicroATX route is the single retained 14-layer board
+under
+`qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/`.
+Its final saved-board reports and known routing limits are documented in the
+Intel platform draft README; older route checkpoints and the superseded board
+were removed.
 
 Intermediate route checkpoints were removed. The source, final routed PCB,
 final DRC/MCP evidence, and current 3D and copper images are retained. The

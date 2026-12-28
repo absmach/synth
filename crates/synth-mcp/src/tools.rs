@@ -14152,6 +14152,8 @@ mod tool_registration_tests {
             tool.input_schema["properties"]["user_registry"].is_object(),
             "synth_synthesize must expose the Tier-2 profile it compiles"
         );
+        assert!(tool.input_schema["properties"]["kicad_routing_tools_repo"].is_object());
+        assert!(tool.input_schema["properties"]["kicad_routing_tools_python"].is_object());
         let build = list_tools()
             .into_iter()
             .find(|tool| tool.name == "synth_build")

@@ -6,11 +6,14 @@ DDR4-2666, one PCIe x16 graphics slot, M.2 NVMe boot storage, and SATA storage.
 The existing PNY RTX 4060 profile can be reused as an off-board card: the board
 provides PCIe 3.0 x16 and the card's own auxiliary power comes from the PSU.
 
-The repository now contains a single Synth-generated and fully routed
-MicroATX prototype, independent KiCad reports, pad/net parity evidence, and a
-fabrication-output bundle in [`prototype/release/`](prototype/release/README.md).
-It passes connectivity, ERC, and KiCad physical DRC. It retains 27 Synth
-differential-pair skew findings and is not high-speed SI qualified. Its CPU,
+The repository now contains a single Synth-generated MicroATX topology
+prototype, an incrementally routed KiCad board, independent KiCad DRC and
+pad/net parity evidence in [`prototype/draft/`](prototype/draft/README.md).
+There is no current fabrication bundle or schematic/ERC result. The saved
+board has a connected topology and a clean KiCad connectivity DRC, but its
+`+12V` power route still contains 0.127 mm tracks and is not current-capable.
+It retains 27 Synth differential-pair skew findings and is not high-speed SI
+qualified. Its CPU,
 PCH, socket, and memory contact maps are conceptual prototype mappings, not
 vendor-verified land maps. Intel's
 combined 8th/9th-generation S-processor datasheet documents the LGA1151
