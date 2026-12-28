@@ -1931,6 +1931,7 @@ fn planes(
     let mut covered = CoverageMap::new();
     // Split grounds share a layer, so measure the union of all ground nets.
     let mut grounded: BTreeMap<String, Vec<CoveragePolygon>> = BTreeMap::new();
+    let mut poured: BTreeMap<(String, String), f64> = BTreeMap::new();
     for zone in board.zones.iter().filter(|zone| !zone.rule_area) {
         let Some(net) = zone.net_name.as_deref() else {
             continue;
@@ -1939,6 +1940,29 @@ fn planes(
             continue;
         }
         let ground = net_voltage(net) == Some(0.0);
+        // What a supply's pour really covers is its fill: the outline of a
+        // pour that others are cut out of spans the whole layer, and a layer
+        // split between rails would read as a plane of each of them.
+        if !ground {
+            for (layer, fills) in &zone.fills {
+                let size: f64 = fills
+                    .iter()
+                    .map(|fill| {
+                        let points: CoveragePolygon = fill
+                            .iter()
+                            .map(|p| {
+                                (
+                                    synth_geometry::nm_to_mm(p.x_nm),
+                                    synth_geometry::nm_to_mm(p.y_nm),
+                                )
+                            })
+                            .collect();
+                        area(&points)
+                    })
+                    .sum();
+                *poured.entry((layer.clone(), net.to_string())).or_default() += size;
+            }
+        }
         for (layer, points) in &zone.outlines {
             if !ground && !layer.starts_with("In") {
                 continue;
@@ -1965,20 +1989,46 @@ fn planes(
     if whole <= 0.0 {
         return planes;
     }
+    // A layer is the plane of one supply. Two that both cover half of it by
+    // their outlines share it by region, and written as two planes each
+    // would be poured over the whole board, one starving the other.
+    let mut supply: BTreeMap<String, (f64, String)> = BTreeMap::new();
     for ((layer, net), polygons) in covered {
-        let size = if net_voltage(&net) == Some(0.0) {
-            grounded.get(&layer).map_or_else(
+        if net_voltage(&net) == Some(0.0) {
+            let size = grounded.get(&layer).map_or_else(
                 || polygon_union_area(&polygons),
                 |ground| polygon_union_area(ground),
-            )
-        } else {
-            polygon_union_area(&polygons)
-        };
-        if size >= PLANE_SHARE * whole {
-            planes.entry(net).or_default().push(layer);
+            );
+            if size >= PLANE_SHARE * whole {
+                planes.entry(net).or_default().push(layer);
+            }
+            continue;
         }
+        let size = poured
+            .get(&(layer.clone(), net.clone()))
+            .copied()
+            .filter(|size| *size > 0.0)
+            .unwrap_or_else(|| polygon_union_area(&polygons));
+        hold_layer(&mut supply, whole, layer, net, size);
+    }
+    for (layer, (_, net)) in supply {
+        planes.entry(net).or_default().push(layer);
     }
     planes
+}
+
+/// Give `layer` to `net` as its plane when its copper covers enough of a
+/// board of area `whole`, and more than the supply holding the layer so far.
+fn hold_layer(
+    supply: &mut BTreeMap<String, (f64, String)>,
+    whole: f64,
+    layer: String,
+    net: String,
+    size: f64,
+) {
+    if size >= PLANE_SHARE * whole && supply.get(&layer).is_none_or(|held| size > held.0) {
+        supply.insert(layer, (size, net));
+    }
 }
 
 /// Read the outer Edge.Cuts loop. Cutouts (inner loops) are reported, not
@@ -2676,6 +2726,28 @@ mod tests {
     fn usable_and_distinct_references_come_back_unchanged() {
         let board = board_with(&["R1", "U1", "C12", "J_USB"]);
         assert_eq!(footprint_names(&board), ["R1", "U1", "C12", "J_USB"]);
+    }
+
+    /// A layer goes to the one supply that covers most of it, and to none
+    /// when each rail on it holds less than half the board.
+    #[test]
+    fn a_layer_is_the_plane_of_one_supply() {
+        let mut supply = std::collections::BTreeMap::new();
+        for (layer, net, size) in [
+            ("In4.Cu", "+1V8", 60.0),
+            ("In4.Cu", "+5V", 75.0),
+            ("In4.Cu", "+12V", 70.0),
+            ("In5.Cu", "VCC", 30.0),
+            ("In5.Cu", "+1V8", 49.0),
+            ("In2.Cu", "+3V3", 95.0),
+        ] {
+            super::hold_layer(&mut supply, 100.0, layer.into(), net.into(), size);
+        }
+        let held: Vec<_> = supply
+            .iter()
+            .map(|(layer, held)| (layer.as_str(), held.1.as_str()))
+            .collect();
+        assert_eq!(held, [("In2.Cu", "+3V3"), ("In4.Cu", "+5V")]);
     }
 
     #[test]
