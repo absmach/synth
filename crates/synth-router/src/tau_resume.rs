@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pcb_read::{PcbBoard, Point};
+use crate::pcb_read::{Pad, PcbBoard, Point};
 
 /// How far from a pad that moved or appeared the copper of another net is
 /// not trusted to still be clear of it, beyond the pad's own reach.
@@ -78,14 +78,18 @@ fn pads_by_net(board: &PcbBoard) -> BTreeMap<String, BTreeSet<PadKey>> {
     nets
 }
 
-/// Where each pad of the board stands, with how far its copper reaches from
-/// its centre and the net it carries.
-fn pad_sites(board: &PcbBoard) -> BTreeMap<(String, String, i64, i64), (i64, String)> {
+/// Where each pad of the board stands, with its copper geometry and net.
+/// Net codes are omitted from the geometry: KiCad may renumber them on save.
+fn pad_sites(board: &PcbBoard) -> BTreeMap<(String, String, i64, i64), (Pad, String)> {
     let mut sites = BTreeMap::new();
     for footprint in &board.footprints {
         for pad in &footprint.pads {
             let name = net_name(board, pad.net, pad.net_name.as_ref());
-            let reach = pad.size_nm.0.max(pad.size_nm.1) / 2;
+            let mut geometry = pad.clone();
+            geometry.net = None;
+            geometry.net_name = None;
+            // KiCad may reorder equivalent layer lists when it saves a board.
+            geometry.layers.sort();
             sites.insert(
                 (
                     pad.footprint.clone(),
@@ -93,7 +97,7 @@ fn pad_sites(board: &PcbBoard) -> BTreeMap<(String, String, i64, i64), (i64, Str
                     pad.at.x_nm,
                     pad.at.y_nm,
                 ),
-                (reach, name),
+                (geometry, name),
             );
         }
     }
@@ -171,14 +175,21 @@ pub(crate) fn with_previous_copper(bare: &str, previous: &str) -> Option<(String
         .filter(|(net, pads)| then.get(*net) == Some(*pads))
         .map(|(net, _)| net.as_str())
         .collect();
-    // Pads that were not there, or not there in that place: the earlier
-    // copper was laid without them.
+    // Pads that are new, moved, reassigned, or have different copper geometry:
+    // the earlier copper was laid without this exact pad. Reopen their own
+    // nets and nearby nets whose old copper may no longer clear them.
     let before = pad_sites(&old);
-    let moved: Vec<(i64, i64, i64, String)> = pad_sites(&new)
+    let changed: Vec<(i64, i64, i64, String)> = pad_sites(&new)
         .into_iter()
-        .filter(|(site, _)| !before.contains_key(site))
-        .map(|((_, _, x, y), (reach, net))| (x, y, reach + NEAR_MOVED_PAD_NM, net))
+        .filter(|(site, current)| before.get(site) != Some(current))
+        .map(|((_, _, x, y), (pad, net))| {
+            let reach = pad.size_nm.0.max(pad.size_nm.1) / 2;
+            (x, y, reach + NEAR_MOVED_PAD_NM, net)
+        })
         .collect();
+    for (_, _, _, net) in &changed {
+        kept.remove(net.as_str());
+    }
     let all = pieces(&old);
     let had: BTreeSet<&str> = all
         .iter()
@@ -189,7 +200,7 @@ pub(crate) fn with_previous_copper(bare: &str, previous: &str) -> Option<(String
         if !kept.contains(piece.net.as_str()) {
             continue;
         }
-        let near = moved.iter().any(|(x, y, reach, net)| {
+        let near = changed.iter().any(|(x, y, reach, net)| {
             *net != piece.net
                 && piece
                     .points
@@ -372,6 +383,22 @@ mod tests {
         // C1 moves onto the track of net A.
         let moved = board(20.0, "").replace("(at 40 10)", "(at 16 10)");
         assert_eq!(with_previous_copper(&moved, &board(20.0, ROUTED)), None);
+    }
+
+    #[test]
+    fn a_pad_resized_at_the_same_site_reopens_nearby_old_copper() {
+        let bare = board(20.0, "").replace(
+            r#"(pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (net 2 "B"))"#,
+            r#"(pad "1" smd rect (at -1 0) (size 3 3) (layers "F.Cu") (net 2 "B"))"#,
+        );
+        let previous = board(20.0, ROUTED).replace(
+            "\n)",
+            "\n  (segment (start 38 11.2) (end 42 11.2) (width 0.2) (layer \"F.Cu\") (net 1) (uuid \"a2\"))\n)",
+        );
+
+        // The old A track cleared the small B pad, but the enlarged pad now
+        // overlaps it. Neither net's old copper should be carried into Tau.
+        assert_eq!(with_previous_copper(&bare, &previous), None);
     }
 
     /// The new board numbers its nets another way: the copper follows the
