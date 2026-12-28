@@ -275,19 +275,11 @@
       "+12V": 0.6,
       "GND": 0.2
     },
-    "records_rev": 43,
+    "records_rev": 44,
     "repo_rules": {
       "min_via_drill": 0.1
     },
     "route_laps": [
-      {
-        "lost": [],
-        "gained": [
-          "net_292"
-        ],
-        "verdict": "accept",
-        "attackers": {}
-      },
       {
         "lost": [],
         "gained": [
@@ -317,6 +309,14 @@
         "lost": [],
         "gained": [
           "net_210"
+        ],
+        "verdict": "accept",
+        "attackers": {}
+      },
+      {
+        "lost": [],
+        "gained": [
+          "net_63"
         ],
         "verdict": "accept",
         "attackers": {}

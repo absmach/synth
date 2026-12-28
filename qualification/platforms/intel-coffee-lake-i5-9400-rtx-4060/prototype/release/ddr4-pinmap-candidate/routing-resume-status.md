@@ -8,13 +8,13 @@
 
 - Starting checkpoint: 58 KiCad unconnected items.
 - The 12-layer incremental route reduced the independent KiCad count to 17 items: four GND zone links and 13 signals. Its checkpoint is retained in Git history at `1f9eb3fef`.
-- Expanding the same board to 14 copper layers, adding HDI CPU socket escapes, and routing from the preserved copper checkpoint closed nine signals. Independent KiCad DRC reported eight unconnected items.
-- An evidence-led rip-up of `net_101` opened the path for `net_210`; KRT routed `net_210` and rerouted `net_101` successfully. Independent KiCad 10 DRC now reports seven unconnected items: four GND zone links and three signals (`net_55`, `net_63`, and `net_154`).
-- Current DRC reports 44 violations total: 7 unconnected errors and 37 warnings (24 library footprint issues, 8 silk-over-copper, 5 dangling tracks, 4 footprint mismatches, and 3 dangling vias). The report is `ddr_signal_150_217_drc.json`.
+- Expanding the same board to 14 copper layers and routing from the preserved copper checkpoint closed nine signals. A bounded rip-up then closed `net_210` while successfully rerouting `net_101`.
+- The latest bounded rip-up closed `net_63` and rerouted `net_245` and `net_24`. Independent KiCad 10 DRC now reports six unconnected items: four GND zone links and two signals (`net_55`, `net_154`).
+- Current DRC reports 43 warnings: 24 library footprint issues, 8 silk-over-copper, 5 dangling tracks, 4 footprint mismatches, and 2 dangling vias. The report is `ddr_signal_150_217_drc.json`.
 
 ## Remaining route blockers
 
-U1 is a custom 315-pad LGA concept at 0.914 mm pitch. Three signal nets remain open. KRT reports static blockers around the CPU escape and DIMM endpoints; `net_55` is blocked by dense copper including `net_50`, `net_97`, and `net_78`. The `net_63` and `net_154` passes also need selective blocker rip-up with the normal retry path enabled. Earlier quick passes with `--max-ripup 0` could not test this; the successful `net_210` pass used bounded rip-up and rerouted `net_101` without breaking other nets.
+U1 is a custom 315-pad LGA concept at 0.914 mm pitch. Two signal nets remain open. `net_55` is blocked by dense CPU escape copper including `net_50`, `net_97`, and `net_78`. `net_154` is blocked around its CPU escape and DIMM endpoint. Bounded KRT rip-up is now confirmed to work: successful retries moved blocker nets and preserved netlist connectivity. Use the same normal retry path for these two remaining signals; quick routing with `--max-ripup 0` cannot test blocker removal.
 
 ## Fabrication caveat
 
