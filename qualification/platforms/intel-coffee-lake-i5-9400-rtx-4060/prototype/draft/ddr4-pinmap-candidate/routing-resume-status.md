@@ -1,11 +1,17 @@
 # Canonical 14-layer route status
 
-The branch is based on its current local `origin/main` (`957c2daafda95e618002537913ab43c0e33c4729`); `git rebase origin/main` was a no-op. A live fetch was blocked by the local SSH config permissions, and GitHub API access was unavailable during this pass.
+The selected board is the routed 14-layer MicroATX PCB at `i5_9400_b360_ddr_signal_150_217.kicad_pcb`. The matching Synth source and placement sidecar are `i5_9400_b360_microatx_ddr4_pinmap_candidate.synth` and `.placement.layout.toml`. The current branch was rebased against local `origin/main` with no changes; fetching live `main` was blocked by local SSH configuration permissions and GitHub API access was unavailable.
 
-The sole board candidate is the routed 14-layer MicroATX PCB. Its saved board is `i5_9400_b360_ddr_signal_150_217.kicad_pcb`; its Synth source and placement sidecar are the matching `i5_9400_b360_microatx_ddr4_pinmap_candidate` files. Eight 10 nF SATA TX coupling capacitors (C76–C83) were added to SATA0/2/3/4. KRT closed all four connector-side pairs together, and the CPU-side nets are connected from the LGA/BGA escape to each capacitor. CPU-side pair lengths are not yet matched to the declared 0.5 mm skew: SATA0 7.95 mm, SATA2 7.40 mm, SATA3 0.12 mm, SATA4 13.11 mm.
+Eight 10 nF SATA TX coupling capacitors (C76–C83) are defined for SATA0/2/3/4. Connector-side TX pairs and CPU-side TX nets are routed. The final CPU-side route explicitly uses F.Cu and In2.Cu, keeping the In1.Cu ground plane clear. Synth copper follows all connections with zero split nets. Lengths from the current KRT-routed checkpoint:
 
-Synth validation passes with the Intel platform user registry. Synth IR-to-PCB pad/net parity is exact: 204 components, 476 nets, 1,607/1,607 endpoints. `synth copper` reports zero split nets.
+- SATA0 PCH TX pair skew: 0.233 mm
+- SATA2 PCH TX pair skew: 0.266 mm
+- SATA3 PCH TX pair skew: 0.258 mm
+- SATA4 PCH TX pair skew: 0.280 mm
+- SATA connector-side pair skew: approximately 0.018 mm each
 
-Full-severity KiCad 10.0.9 DRC reports 906 violations and zero unconnected items (871 errors, 35 warnings). The pre-change routed board reported 884 (859 errors, 25 warnings) under the same full-severity invocation, so this pass added 12 solder-mask errors and 10 silkscreen warnings. The earlier checked-in 25-warning report did not include full-severity errors. Do not describe this board as DRC-clean, fabrication-ready, PSU-safe, or bootable.
+These are within the source's 0.5 mm SATA pair-skew limit. Synth validation passed with the Intel platform user registry. IR-to-PCB pad/net parity was exact: 204 components, 476 nets, and 1,607/1,607 endpoints.
 
-Remaining review work includes routing pair skew within limits, resolving the newly introduced mask/silkscreen findings, validating connector mating/orientation and rear-I/O geometry, auditing standby/startup/power/clock and passives against the source and package data, and then rerunning full DRC, parity, renders, and fabrication outputs. Keep the goal active and do not update CI or claim the PR complete before that audit passes.
+Independent full-severity KiCad 10.0.9 DRC for board SHA256 `4c224560ff81f73324e3da9ce95632b1eabb908a11b856b81668b79ed4201ec9` reports 906 violations: 871 errors and 35 warnings. It reports zero unconnected items. The prior routed-board baseline under the same full-severity invocation had 884 violations (859 errors, 25 warnings); this pass added 12 solder-mask errors and 10 silkscreen warnings, associated with the newly placed passives and their silk/edge clearances. The earlier checked-in 25-warning report did not include full-severity errors.
+
+The board is not DRC-clean, fabrication-ready, PSU-safe, or validated as bootable. Remaining review work includes reducing the DRC findings, verifying connector orientation and rear-I/O geometry, auditing standby/startup/power/clock and passive support against component data, refreshing board renders/fabrication outputs, and updating the PR description. Keep the goal open and do not run CI or claim the PR complete before the board audit is finished.
