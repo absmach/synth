@@ -14908,7 +14908,7 @@
 	(libraries
 		(library
 			(logical "synth")
-			(uri "${KIPRJMOD}/m8sbc-486-mini-itx-phase2b.kicad_sym")
+			(uri "${KIPRJMOD}/m8sbc-486-mini-itx-phase2h.kicad_sym")
 		)
 	)
 	(nets

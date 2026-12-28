@@ -1,4 +1,4 @@
-CMD: python /tmp/synth-702-krt-install/py_router/check_connected.py qualification/fixtures/m8sbc-486/checkpoints/m8sbc-486-mini-itx-phase2h.kicad_pcb --quiet
+CMD: python /tmp/synth-702-krt-install/py_router/check_connected.py qualification/fixtures/m8sbc-486/checkpoints/phase2h-parity/m8sbc-486-mini-itx-phase2h.kicad_pcb --quiet
 ENV KNOBS: none
 FAILED (88 issues)
 ============================================================

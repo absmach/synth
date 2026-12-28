@@ -10,6 +10,6 @@
   "renamed_nets": 160,
   "no_connect_pads": 145,
   "verified_pad_groups": 335,
-  "pcb": "/home/sammyk/Documents/synth-eu/synth/qualification/fixtures/m8sbc-486/checkpoints/phase2h-parity/m8sbc-486-mini-itx-phase2h.kicad_pcb",
-  "drc": "/home/sammyk/Documents/synth-eu/synth/qualification/fixtures/m8sbc-486/checkpoints/phase2h-parity/drc.json"
+  "pcb": "phase2h-parity/m8sbc-486-mini-itx-phase2h.kicad_pcb",
+  "drc": "phase2h-parity/drc.json"
 }

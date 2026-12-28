@@ -896,90 +896,20 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
   --synth target/debug/synth --out /tmp/m8sbc-replay --expected-unqualified
 ```
 
-### U2-first 486 routing follow-up
+### Final motherboard route checkpoint
 
-- Starting with the unrouted Synth PCB, a KRT pass escaped the 51 previously
-  trapped U2 nets first. The second pass routed the remaining non-GND nets on
-  top of that copper at 0.127 mm track and clearance, 0.46 mm vias, and
-  0.20 mm drills. Whole-board copper readback counted 26 incomplete nets,
-  including 7 unrouted. Independent KiCad reported 65 unconnected items,
-  zero schematic-parity findings, and three isolated ground thermals.
-- On a copy of the verified KiCad project, changing only U1 ground pads A9,
-  A11 and M17 to solid zone connections cleared the three thermal errors.
-  A fresh KiCad refill and DRC found zero errors and zero schematic-parity
-  findings, with 65 unconnected items and 11 warnings. The solid connections
-  need assembly review before release. The board remains a routing draft.
-- A Synth MCP resume of the U2-first board returned `review_required`.
-  Its scoped A31 pass kept the whole-board count at 26 incomplete nets.
-  A separate fine-geometry KRT retry left the same 26 nets incomplete, with
-  five completely unrouted, and reduced KiCad's unconnected items to 50.
-  The bounded process stopped during cleanup after writing that checkpoint.
-  The saved PCB matched the independently inspected snapshot by SHA-256.
-  Making U1 ground pads A9, A11, M17 and M1 solid in the verification project
-  cleared all four thermal errors. KiCad then reported zero DRC errors and
-  zero schematic-parity findings, with 50 unconnected items and 19 warnings.
+The current i5-9400/B360 MicroATX route is the single retained 175-footprint,
+14-copper-layer board under
+`qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/`.
+It has 449 nets with exact parity across 1,487 endpoints and independent KiCad
+DRC reports zero unconnected items and 41 warnings. Synth MCP compile/design
+validation passes with ERC and schematic-readability warnings. Its strict KRT
+report retains one 0.186 mm via-to-hole measurement against the original
+0.25 mm rule; it remains a prototype, not manufacturing signoff.
 
-### Two-card microATX placement trial
-
-- `scripts/prepare_m8sbc_microatx.py` takes the MCP-generated 486 source
-  and the KiCad import's placement sidecar. It emits a fresh Synth source
-  and a 243.84 × 243.84 mm placement with nine mounting holes and two
-  rear-facing ISA slots on 20.32 mm centers. It uses reference component
-  coordinates, without importing any reference-board copper. Its mating
-  datums come from figures 2 and 3 of the
-  [microATX Motherboard Interface Specification 1.2](https://doc.xdevs.com/doc/_PC_HW/Form_factors/matxspe1.2.pdf#page=12).
-- The generated KiCad PCB measured 132 footprints, nine 4.0 mm NPTHs
-  at the specified centers, and J1/J2 pin 1 at (3.81, 25.40) and
-  (24.13, 25.40) mm. Repositioning three headers cleared standoff conflicts.
-  The baseline export had zero tracks and two generated ground vias.
-  KiCad reported zero ERC findings, zero layout-rule errors and zero
-  schematic-parity findings. The placement remains an unrouted trial.
-  The ATX I/O shield, card envelopes and assembled fit still need checks.
-- A live MCP pass on the revised microATX placement saved 1,363 tracks and
-  59 vias. Copper readback confirmed all 12 selected power, clock, reset and
-  ISA control nets. KiCad retained zero layout-rule errors and zero parity
-  findings. Its 499 reported unconnected items still block release.
-- On the Mini-ITX checkpoint, selecting the advanced fabrication geometry as
-  the Synth Default net class and retrying A11, A13 and A16 through MCP
-  reduced KiCad's unconnected items from 50 to 48. All three requested nets
-  remain partly open. Whole-board readback found 26 incomplete nets,
-  including five unrouted. The same four solid socket-ground connections
-  cleared the thermal errors in the independent copy, which reported zero
-  DRC errors, zero parity findings and 18 warnings.
-- The microATX layout also passed the U2-first diagnostic. KRT routed all 51
-  requested nets and connected 191 of 191 multipoint pads on that selection.
-  The saved PCB had 2,263 segments and 267 vias, with 20.32 mm ISA spacing
-  still measured on the board. Independent KiCad retained zero layout-rule
-  errors and zero parity findings. The whole-board result is still
-  incomplete. The fixture's `krt-u2-first-nets.txt` records the exact first
-  pass, using 0.127 mm track and clearance, 0.46/0.20 mm vias, advanced
-  fabrication tier, and escalation off. In the next pass, protect those
-  names and GND with KRT exclusion patterns.
-- A separate saved-board connectivity invocation confirmed all 51 escape
-  nets. The subsequent 138-net microATX pass reached multipoint routing but
-  hit the 345-second limit before writing a candidate. The 51-net checkpoint
-  remains the best saved microATX escape result. The 48-open Mini-ITX board
-  remains the most complete route.
-
-Use `/usr/bin/python3 scripts/prepare_m8sbc_microatx.py --verify-pcb <board>`
-to read the microATX board datums directly with KiCad's Python bindings.
-The check examines the four edge segments, the nine NPTH centers and drill
-diameters, and both ends of the ISA connector pin rows. It passed on the
-routed microATX checkpoint and rejected the Mini-ITX board on its outline.
-
-The microATX trial positions both ISA connectors for stock expansion
-brackets. The Mini-ITX checkpoint remains the routing target because the
-saved copper is substantially closer to closure. Its standoff pattern
-passes readback. The VGA and parallel ATA cards still need a mechanically
-and electrically checked installation.
-
-On microATX, dividing the 138-net second pass into groups of 18 saved seven
-checkpoints while preserving the U2-first selection and GND as exclusions.
-One group timed out before saving copper. Whole-board readback on the
-seventh saved checkpoint found 57 incomplete nets, including 28 unrouted.
-KiCad reported 186 unconnected items and zero parity findings. The only five
-layout-rule errors were isolated U1 ground thermals. Narrowing the spokes
-on the prior checkpoint did not clear the errors. Solid connections on the
-four implicated pads cleared them in the verification copy. That copy
-retained 186 unconnected items and eight warnings. The solid connections
-require assembly review.
+Intermediate route checkpoints were removed. The source, final routed PCB,
+final DRC/MCP evidence, and current 3D and copper images are retained. The
+source-to-copper Synth re-export path still needs work, and processor contact
+numbering, power sequencing, DDR4 training, signal integrity, and hardware
+operation remain unverified. The M8SBC fixture retains only its latest
+incomplete checkpoint as a separate negative qualification result.

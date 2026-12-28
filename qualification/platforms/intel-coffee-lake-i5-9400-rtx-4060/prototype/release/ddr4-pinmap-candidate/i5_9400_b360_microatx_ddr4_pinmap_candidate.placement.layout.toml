@@ -1070,7 +1070,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 93.5
+x = 96
 y = 104
 
 [components.C45]

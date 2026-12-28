@@ -21,7 +21,7 @@ KRT connected all 375 GND pads, including the J2.191 tap, and rerouted `net_11` 
 
 The board uses HDI microvias and has via-in-pad sites. KRT reports 247 via-in-pad sites, 236 stamped/already filled and capped, and 11 without a Type VII record; the CPU socket escapes also require IPC-4761 Type VII filled, capped, and plated construction. The fabrication package must document Type VII for every via-in-pad site. This board is not ready to fabricate.
 
-Resume from `i5_9400_b360_ddr_signal_150_217.kicad_pcb` and its sibling `.kicad_pro`. Do not use `all_nets_connected_checkpoint`; prior KiCad DRC found 1,467 violations there.
+The retained board is `i5_9400_b360_ddr_signal_150_217.kicad_pcb` with its sibling `.kicad_pro`; intermediate route snapshots have been removed.
 
 ## 2026-12-28 stackup and source checkpoint
 

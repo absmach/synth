@@ -1,4 +1,0 @@
-CMD: python /home/sammyk/.local/share/synth/kicad-routing-tools/py_router/check_connected.py qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/ddr4-pinmap-candidate/i5_9400_b360_te_cpu_nets_100_149_checkpoint.kicad_pcb --nets "net_10*" "net_11*" "net_12*" "net_13*" "net_14*" --quiet
-ENV KNOBS: none
-Checking net_10*, net_11*, net_12*, net_13*, net_14* for connectivity... OK
-EXIT=0
