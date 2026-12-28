@@ -8,6 +8,7 @@ The earlier 12-layer board in this release directory is superseded and is not th
 
 - Synth: [`i5_9400_b360_microatx_ddr4_pinmap_candidate.synth`](ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth)
 - Placement sidecar: [`i5_9400_b360_microatx_ddr4_pinmap_candidate.placement.layout.toml`](ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.placement.layout.toml)
+- Saved routed copper snapshot: [`i5_9400_b360_microatx_ddr4_pinmap_candidate.copper.toml`](ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.copper.toml) (imported from this same board; 10,378 tracks, 1,988 vias, 12 zones)
 - Routed KiCad board: [`i5_9400_b360_ddr_signal_150_217.kicad_pcb`](ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb)
 - Routing and DRC reports: [`ddr_signal_150_217_route.json`](ddr4-pinmap-candidate/ddr_signal_150_217_route.json), [`final-14layer-drc.json`](ddr4-pinmap-candidate/final-14layer-drc.json)
 
