@@ -476,20 +476,28 @@ board "i5_9400_b360_microatx_prototype" {
   connect U1.DMI0_RXN -> U2.DMI0_TXN class "PROTO_SIG"
   connect U2.PCIE1_TXN -> J4.RX0N class "PROTO_SIG"
   connect U2.PCIE1_RXN -> J4.TX0N class "PROTO_SIG"
-  connect U2.SATA0A_TXP -> J5.p2 class "PROTO_SIG"
-  connect U2.SATA0A_TXN -> J5.p3 class "PROTO_SIG"
+  connect U2.SATA0A_TXP -> C76.p1 as "S0_PCH_TXP" class "PROTO_SIG"
+  connect C76.p2 -> J5.p2 as "S0_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA0A_TXN -> C77.p1 as "S0_PCH_TXN" class "PROTO_SIG"
+  connect C77.p2 -> J5.p3 as "S0_PORT_TXN" class "PROTO_SIG"
   connect U2.SATA0A_RXN -> J5.p5 class "PROTO_SIG"
   connect U2.SATA0A_RXP -> J5.p6 class "PROTO_SIG"
-  connect U2.SATA2_TXP -> J6.p2 class "PROTO_SIG"
-  connect U2.SATA2_TXN -> J6.p3 class "PROTO_SIG"
+  connect U2.SATA2_TXP -> C78.p1 as "S2_PCH_TXP" class "PROTO_SIG"
+  connect C78.p2 -> J6.p2 as "S2_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA2_TXN -> C79.p1 as "S2_PCH_TXN" class "PROTO_SIG"
+  connect C79.p2 -> J6.p3 as "S2_PORT_TXN" class "PROTO_SIG"
   connect U2.SATA2_RXN -> J6.p5 class "PROTO_SIG"
   connect U2.SATA2_RXP -> J6.p6 class "PROTO_SIG"
-  connect U2.SATA3_TXP -> J7.p2 class "PROTO_SIG"
-  connect U2.SATA3_TXN -> J7.p3 class "PROTO_SIG"
+  connect U2.SATA3_TXP -> C80.p1 as "S3_PCH_TXP" class "PROTO_SIG"
+  connect C80.p2 -> J7.p2 as "S3_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA3_TXN -> C81.p1 as "S3_PCH_TXN" class "PROTO_SIG"
+  connect C81.p2 -> J7.p3 as "S3_PORT_TXN" class "PROTO_SIG"
   connect U2.SATA3_RXN -> J7.p5 class "PROTO_SIG"
   connect U2.SATA3_RXP -> J7.p6 class "PROTO_SIG"
-  connect U2.SATA4_TXP -> J8.p2 class "PROTO_SIG"
-  connect U2.SATA4_TXN -> J8.p3 class "PROTO_SIG"
+  connect U2.SATA4_TXP -> C82.p1 as "S4_PCH_TXP" class "PROTO_SIG"
+  connect C82.p2 -> J8.p2 as "S4_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA4_TXN -> C83.p1 as "S4_PCH_TXN" class "PROTO_SIG"
+  connect C83.p2 -> J8.p3 as "S4_PORT_TXN" class "PROTO_SIG"
   connect U2.SATA4_RXN -> J8.p5 class "PROTO_SIG"
   connect U2.SATA4_RXP -> J8.p6 class "PROTO_SIG"
   connect U2.SPI0_CS0N -> U5.cs class "PROTO_SIG"
@@ -675,6 +683,14 @@ board "i5_9400_b360_microatx_prototype" {
   component C73: capacitor "c_generic_0603" value "10pF PCH RTC crystal load capacitor A" { placement_hint { near: "U2.RTCX1" priority: soft } }
   component C74: capacitor "c_generic_0603" value "10pF PCH RTC crystal load capacitor B" { placement_hint { near: "U2.RTCX2" priority: soft } }
   component C75: capacitor "c_generic_0603" value "100nF 3V3 standby local decoupling" { placement_hint { near: "U22.VCC3V3" priority: soft } }
+  component C76: capacitor "c_generic_0402" value "10nF SATA0 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J5.p2" priority: soft } }
+  component C77: capacitor "c_generic_0402" value "10nF SATA0 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J5.p3" priority: soft } }
+  component C78: capacitor "c_generic_0402" value "10nF SATA2 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J6.p2" priority: soft } }
+  component C79: capacitor "c_generic_0402" value "10nF SATA2 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J6.p3" priority: soft } }
+  component C80: capacitor "c_generic_0402" value "10nF SATA3 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J7.p2" priority: soft } }
+  component C81: capacitor "c_generic_0402" value "10nF SATA3 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J7.p3" priority: soft } }
+  component C82: capacitor "c_generic_0402" value "10nF SATA4 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J8.p2" priority: soft } }
+  component C83: capacitor "c_generic_0402" value "10nF SATA4 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J8.p3" priority: soft } }
   component R23: resistor "r_generic_0603" value "47k DDR VDDQ enable pull-up" { placement_hint { near: "U22.VDDQ_EN" priority: soft } }
   component R24: resistor "r_generic_0603" value "47k DDR VPP enable pull-up" { placement_hint { near: "U22.VPP_EN" priority: soft } }
   component R25: resistor "r_generic_0603" value "47.4k NCT DDR4_EN strap pull-up" { placement_hint { near: "U22.DDR4_EN" priority: soft } }
@@ -873,6 +889,14 @@ board "i5_9400_b360_microatx_prototype" {
   diff_pair U2_USB31_1_RXP U2_USB31_1_RXN { impedance 90ohm max_skew 0.15mm }
   diff_pair U2_USB31_2_TXP U2_USB31_2_TXN { impedance 90ohm max_skew 0.15mm }
   diff_pair U2_USB31_2_RXP U2_USB31_2_RXN { impedance 90ohm max_skew 0.15mm }
+  diff_pair S0_PCH_TXP S0_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S0_PORT_TXP S0_PORT_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S2_PCH_TXP S2_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S2_PORT_TXP S2_PORT_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S3_PCH_TXP S3_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S3_PORT_TXP S3_PORT_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S4_PCH_TXP S4_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S4_PORT_TXP S4_PORT_TXN { impedance 100ohm max_skew 0.5mm }
   diff_pair U6_MDI_PLUS_0_NC U6_MDI_MINUS_0_SFP_I2C_DATA { impedance 100ohm max_skew 0.5mm }
   diff_pair U6_MDI_PLUS_1_SFP_I2C_CLK U6_MDI_MINUS_1_SRDS_SIG_DET { impedance 100ohm max_skew 0.5mm }
   diff_pair U6_MDI_PLUS_2 U6_MDI_MINUS_2_SET_N { impedance 100ohm max_skew 0.5mm }

@@ -271,46 +271,86 @@
       "min_via_annular_width": 0.1,
       "min_via_diameter": 0.5
     },
+    "net_impedance": {
+      "S0_PORT_TXP": {
+        "applied": false,
+        "coplanar_gap": 0.0,
+        "differential": true,
+        "ohms": 100.0,
+        "pair_gap": 0.127
+      },
+      "S2_PORT_TXP": {
+        "applied": false,
+        "coplanar_gap": 0.0,
+        "differential": true,
+        "ohms": 100.0,
+        "pair_gap": 0.127
+      },
+      "S3_PORT_TXP": {
+        "applied": false,
+        "coplanar_gap": 0.0,
+        "differential": true,
+        "ohms": 100.0,
+        "pair_gap": 0.127
+      },
+      "S4_PORT_TXP": {
+        "applied": false,
+        "coplanar_gap": 0.0,
+        "differential": true,
+        "ohms": 100.0,
+        "pair_gap": 0.127
+      }
+    },
     "power_widths": {
       "+12V": 0.6,
       "GND": 0.2
     },
-    "records_rev": 46,
+    "protected_nets": {
+      "S0_PORT_TXN": "diff-pair",
+      "S0_PORT_TXP": "diff-pair",
+      "S2_PORT_TXN": "diff-pair",
+      "S2_PORT_TXP": "diff-pair",
+      "S3_PORT_TXN": "diff-pair",
+      "S3_PORT_TXP": "diff-pair",
+      "S4_PORT_TXN": "diff-pair",
+      "S4_PORT_TXP": "diff-pair"
+    },
+    "records_rev": 50,
     "repo_rules": {
       "min_via_drill": 0.1
     },
     "route_laps": [
       {
-        "lost": [],
+        "attackers": {},
         "gained": [
           "net_210"
         ],
-        "verdict": "accept",
-        "attackers": {}
+        "lost": [],
+        "verdict": "accept"
       },
       {
-        "lost": [],
+        "attackers": {},
         "gained": [
           "net_63"
         ],
-        "verdict": "accept",
-        "attackers": {}
+        "lost": [],
+        "verdict": "accept"
       },
       {
-        "lost": [],
+        "attackers": {},
         "gained": [
           "net_154"
         ],
-        "verdict": "accept",
-        "attackers": {}
+        "lost": [],
+        "verdict": "accept"
       },
       {
-        "lost": [],
+        "attackers": {},
         "gained": [
           "GND"
         ],
-        "verdict": "accept",
-        "attackers": {}
+        "lost": [],
+        "verdict": "accept"
       }
     ],
     "same_net_pad_clearance": 0.1,
@@ -324,7 +364,7 @@
     "pinned_symbol_libs": []
   },
   "meta": {
-    "filename": "i5_9400_b360_ddr_net20_pad_escape.kicad_pro",
+    "filename": "i5_9400_b360_ddr_signal_150_217.kicad_pro",
     "version": 3
   },
   "net_settings": {

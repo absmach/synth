@@ -1899,6 +1899,86 @@ source = "review-32"
 x = 209
 y = 135
 
+[components.C76]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 77.54
+
+[components.C77]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 76.27
+
+[components.C78]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 92.54
+
+[components.C79]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 91.27
+
+[components.C80]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 107.54
+
+[components.C81]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 106.27
+
+[components.C82]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 122.54
+
+[components.C83]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "review-33"
+x = 220.0
+y = 121.27
+
 [components.R23]
 dx = 0.0
 dy = 0.0
