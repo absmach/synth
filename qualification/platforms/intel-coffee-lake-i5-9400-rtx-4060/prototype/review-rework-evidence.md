@@ -6,9 +6,9 @@ The single canonical candidate is the 14-layer board at
 ## Current checkpoint
 
 - Synth validation, using the platform's `user-registry`: 0 error-level diagnostics and 188 warnings. Warnings still include prototype parts that have not been reviewed, differential-impedance estimates, and current/power concerns.
-- Synth copper on the saved KiCad board: 1,607 pads, no unfollowed copper.
+- Synth-IR-to-KiCad parity on the saved board: 476 nets and 1,608 connected endpoints, with no missing or extra pads (`draft/ddr4-pinmap-candidate/netlist-parity-14layer.json`, hashes recorded).
 - Independent KiCad 10.0.9 DRC with zones refilled: 0 errors, 0 unconnected items, 35 warnings. The exact report is `draft/ddr4-pinmap-candidate/final-14layer-drc.json`; no ERC is claimed because there is no schematic.
-- The latest incremental KRT update routed all 23 `+12V` multipoint pads and changed nearly all of its 594.73 mm route to 0.60 mm. A 0.99 mm pad-entry section remains 0.30 mm wide. Rail ampacity and the pad neck still need power review; DRC does not prove them safe.
+- Incremental KRT updates connected all 23 `+12V` multipoint pads, widened 593.74 of 594.73 mm to 0.60 mm, and connected `U3.ENABLE` to `PCH_SLP_S3_N` (3/3 pads, five vias, no escalation). A 0.99 mm `+12V` pad-entry section remains 0.30 mm wide. Rail ampacity and the pad neck still need power review; DRC does not prove them safe.
 - Source topology includes SATA TX coupling on J5–J8, SATA ground/data pin assignments, shared CPU/DIMM 1.2 V VDDQ, both DIMM SPD buses, and distinct SPD address straps. The current review pass has not independently signed off the CPU/PCH maps or DDR electrical timing.
 - The board includes modeled +5VSB/+3V3SB, PS_ON#, PWR_OK, PCH control, DDR enable/PGOOD, RTC, clock and front-panel nets. Their connection is not evidence of valid startup sequencing.
 

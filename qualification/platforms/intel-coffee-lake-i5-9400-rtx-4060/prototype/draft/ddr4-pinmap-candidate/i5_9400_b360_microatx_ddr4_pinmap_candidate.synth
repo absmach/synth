@@ -771,7 +771,7 @@ board "i5_9400_b360_microatx_prototype" {
   net "VCCRTC" class "PROTO_PWR" { U2.VCCRTC D25.cathode D26.cathode }
   net "PWRBTN_N" class "PROTO_SIG" { J20.p1 U22.PSIN_N R28.p1 }
   net "PCH_PWRBTN_N" class "PROTO_SIG" { U22.PSOUT_N U2.PWRBTN_N }
-  net "PCH_SLP_S3_N" class "PROTO_SIG" { U2.SLP_S3_N U22.SLP_S3_N }
+  net "PCH_SLP_S3_N" class "PROTO_SIG" { U2.SLP_S3_N U22.SLP_S3_N U3.ENABLE }
   net "PCH_SLP_S5_N" class "PROTO_SIG" { U2.SLP_S5_N U22.SLP_S5_N }
   net "PCH_PWROK" class "PROTO_SIG" { U22.PWROK U2.PCH_PWROK }
   net "PCH_DSW_PWROK" class "PROTO_SIG" { U22.DPWROK U2.DSW_PWROK }
@@ -786,7 +786,6 @@ board "i5_9400_b360_microatx_prototype" {
   net "NCT_PAD_CAP" class "PROTO_SIG" { U22.PAD_CAP C72.p1 }
   net "PS_ON_N" class "PROTO_SIG" { J9.p16 U22.PSON_N }
   no_connect J9.p20
-  no_connect U3.ENABLE
   net "USB_PWR" class "PROTO_PWR" { U10.OUT1 F1.p1 }
   net "USB2_PWR" class "PROTO_PWR" { U10.OUT2 F2.p1 }
   net "USB1_VBUS" class "PROTO_PWR" { F1.p2 J13.vbus1 C10.p1 }
