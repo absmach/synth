@@ -1931,7 +1931,7 @@ fn planes(
     let mut covered = CoverageMap::new();
     // Split grounds share a layer, so measure the union of all ground nets.
     let mut grounded: BTreeMap<String, Vec<CoveragePolygon>> = BTreeMap::new();
-    let mut poured: BTreeMap<(String, String), f64> = BTreeMap::new();
+    let mut poured = CoverageMap::new();
     for zone in board.zones.iter().filter(|zone| !zone.rule_area) {
         let Some(net) = zone.net_name.as_deref() else {
             continue;
@@ -1942,25 +1942,21 @@ fn planes(
         let ground = net_voltage(net) == Some(0.0);
         // What a supply's pour really covers is its fill: the outline of a
         // pour that others are cut out of spans the whole layer, and a layer
-        // split between rails would read as a plane of each of them.
+        // split between rails would read as a plane of each of them. Separate
+        // zones on the same net can overlap, so measure their union below.
         if !ground {
             for (layer, fills) in &zone.fills {
-                let size: f64 = fills
-                    .iter()
-                    .map(|fill| {
-                        let points: CoveragePolygon = fill
-                            .iter()
-                            .map(|p| {
-                                (
-                                    synth_geometry::nm_to_mm(p.x_nm),
-                                    synth_geometry::nm_to_mm(p.y_nm),
-                                )
-                            })
-                            .collect();
-                        area(&points)
-                    })
-                    .sum();
-                *poured.entry((layer.clone(), net.to_string())).or_default() += size;
+                let polygons = poured.entry((layer.clone(), net.to_string())).or_default();
+                polygons.extend(fills.iter().map(|fill| {
+                    fill.iter()
+                        .map(|p| {
+                            (
+                                synth_geometry::nm_to_mm(p.x_nm),
+                                synth_geometry::nm_to_mm(p.y_nm),
+                            )
+                        })
+                        .collect()
+                }));
             }
         }
         for (layer, points) in &zone.outlines {
@@ -2006,7 +2002,7 @@ fn planes(
         }
         let size = poured
             .get(&(layer.clone(), net.clone()))
-            .copied()
+            .map(|polygons| polygon_union_area(polygons))
             .filter(|size| *size > 0.0)
             .unwrap_or_else(|| polygon_union_area(&polygons));
         hold_layer(&mut supply, whole, layer, net, size);
