@@ -16,12 +16,10 @@ use crate::failure::{RouterFailure, RouterFailureReason, RouterStage};
 
 /// Which engine generates the copper.
 ///
-/// FreeRouting is the managed JAR path, FastRoute the managed Java-free
-/// binary with the same DSN→SES contract, and KiCadRoutingTools an external
-/// checkout with its own Python environment. FastRoute is the default: a
-/// single binary with no checkout or Python environment to provision, and
-/// the engine Synth's own placement routing already preferred for finishing
-/// boards. There is no
+/// Tau is the default when its CLI and KiCad 10 CLI are available; FastRoute
+/// is the fallback managed Java-free binary. FreeRouting is the managed JAR
+/// path, and KiCadRoutingTools an external checkout with its own Python
+/// environment. There is no
 /// built-in fallback: if the selected engine cannot run, the run fails
 /// (see [`crate::RouterFailure`]).
 /// [`Self::Internal`] is the workspace's own deterministic router: it is
@@ -145,6 +143,17 @@ impl RouterEngine {
         Self::recommended_given(board, tau_is_installed())
     }
 
+    /// [`Self::recommended_for_board`] using this run's effective tool paths.
+    /// Per-call CLI/MCP binary overrides must participate in default selection
+    /// just as environment and `PATH` installations do.
+    #[must_use]
+    pub fn recommended_for_board_with_tools(
+        board: &synth_ir::Board,
+        tools: &crate::ToolPaths,
+    ) -> (Self, &'static str) {
+        Self::recommended_given(board, crate::tau::capability(tools).available)
+    }
+
     /// [`Self::recommended_for_board`] for a machine that has Tau or not.
     #[must_use]
     pub fn recommended_given(board: &synth_ir::Board, tau_installed: bool) -> (Self, &'static str) {
@@ -214,6 +223,16 @@ pub fn tau_is_installed() -> bool {
 #[must_use]
 pub fn default_engine() -> RouterEngine {
     if tau_is_installed() {
+        RouterEngine::Tau
+    } else {
+        RouterEngine::Fastroute
+    }
+}
+
+/// The default engine available through this run's effective tool paths.
+#[must_use]
+pub fn default_engine_with_tools(tools: &crate::ToolPaths) -> RouterEngine {
+    if crate::tau::capability(tools).available {
         RouterEngine::Tau
     } else {
         RouterEngine::Fastroute

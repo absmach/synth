@@ -82,7 +82,7 @@ pub use contract::{
     DiffPairRequest, FabricationPolicy, FastrouteOptions, FreeroutingOptions,
     KiCadRoutingToolsOptions, KrtEscalation, NetLayers, OxitraceOptions, PcbRouterOptions,
     RouteRequest, RouterEngine, RouterLimits, RoutingRules, TroutingOptions, default_engine,
-    tau_is_installed,
+    default_engine_with_tools, tau_is_installed,
 };
 pub use failure::{RouterFailure, RouterFailureReason, RouterStage};
 pub use quality::RouteQuality;

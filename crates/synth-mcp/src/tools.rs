@@ -221,7 +221,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "layout_file_path": { "type": "string", "description": "Optional agent or human placement sidecar" },
                     "allow_placement_warnings": { "type": "boolean", "description": "Route despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
-                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, tau, pcb-router" },
+                    "router": { "type": "string", "description": "Optional external engine; by default Tau is selected when available, otherwise FastRoute is used. Other choices: kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
@@ -244,7 +244,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_router_capabilities".into(),
-            description: "Report which external routing engines are installed and usable on this machine, with the version each would run at and, when unavailable, the reason and the remediation. Read-only and cheap: it locates the FreeRouting JAR, Java and the KiCadRoutingTools entry point, and reads each engine's version. Run this before `synth_route` on a new machine, or whenever a route reports router_unavailable.".into(),
+            description: "Report which external routing engines are installed and usable on this machine, with the version each would run at and, when unavailable, the reason and the remediation. Read-only: it probes Tau, FastRoute, FreeRouting, KiCadRoutingTools and the other supported engines. Run this before `synth_route` on a new machine, or whenever a route reports router_unavailable.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -317,7 +317,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (fab_outputs=true also writes Gerbers and drill files for a release-ready export). Copper comes from the `router` engine (default fastroute) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
+            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (fab_outputs=true also writes Gerbers and drill files for a release-ready export). Copper comes from the `router` engine (Tau by default when available, otherwise FastRoute) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -332,7 +332,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "allow_unverified_parts": { "type": "boolean", "description": "fab_outputs despite unreviewed parts" },
                     "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Whole number of seconds for place_route_iterate (0 or absent: 900), a share kept for the final route; placement_search reports whether it ran out. router_timeout_secs under 30 starts no candidate." },
                     "place_route_iterate": { "type": "boolean", "description": "Route each placement candidate and keep the best, instead of the route-free estimate. Opt-in: one extra route per candidate. Falls back to the normal choice with one candidate or no engine." },
-                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, tau, pcb-router" },
+                    "router": { "type": "string", "description": "Optional external engine; by default Tau is selected when available, otherwise FastRoute is used. Other choices: kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
@@ -2228,10 +2228,17 @@ fn check_board_against_kg(
 /// An unrecognised name is an error rather than a default. Defaulting would
 /// route a board with an engine the caller did not ask for, which is the
 /// silent substitution the contract exists to prevent.
+fn router_tool_paths(args: &Value) -> synth_router::ToolPaths {
+    let mut tools = synth_router::ToolPaths::from_env();
+    apply_tool_args(&mut tools, args);
+    tools
+}
+
 fn resolve_router(args: &Value) -> Result<synth_router::RouterEngine, String> {
+    let tools = router_tool_paths(args);
     let requested = args["router"]
         .as_str()
-        .unwrap_or_else(|| synth_router::default_engine().as_str());
+        .unwrap_or_else(|| synth_router::default_engine_with_tools(&tools).as_str());
     synth_router::RouterEngine::parse(requested).ok_or_else(|| {
         format!(
             "unknown router `{requested}`; expected `freerouting`, `fastroute`, `oxitrace`, `trouting`, `tau`, `pcb-router` or `kicad-routing-tools`. \
@@ -2251,7 +2258,13 @@ fn resolve_router_for(
     if args["router"].as_str().is_some() {
         return resolve_router(args);
     }
-    Ok(synth_router::RouterEngine::recommended_for_board(board).0)
+    Ok(
+        synth_router::RouterEngine::recommended_for_board_with_tools(
+            board,
+            &router_tool_paths(args),
+        )
+        .0,
+    )
 }
 
 /// Read the routing arguments a tool accepts.
@@ -2352,7 +2365,7 @@ fn execute_router_capabilities(args: &Value) -> Result<Value, String> {
     let capabilities = synth_router::capability::discover_all(&request);
     Ok(serde_json::json!({
         "engines": capabilities,
-        "default_engine": synth_router::default_engine().as_str(),
+        "default_engine": synth_router::default_engine_with_tools(&request.tools).as_str(),
         "hint": "Select an engine with the `router` argument on synth_route and synth_export. An unavailable engine is reported as router_unavailable; it is never silently replaced."
     }))
 }
@@ -2403,12 +2416,20 @@ fn execute_routers_setup(args: &Value) -> Result<Value, String> {
     Ok(serde_json::json!({
         "setup": report,
         "engines": capabilities,
-        // Tau is experimental and never provisioned, so it is not counted.
-        "all_available": capabilities
-            .iter()
-            .filter(|c| synth_router::RouterEngine::portfolio().contains(&c.engine))
-            .all(|c| c.available),
+        // Tau is optional and not provisioned by setup, so it is not counted.
+        "all_available": setup_engines_available(&capabilities),
     }))
+}
+
+/// Tau is eligible for routing but intentionally is not installed by setup.
+fn setup_engines_available(capabilities: &[synth_router::RouterCapability]) -> bool {
+    capabilities
+        .iter()
+        .filter(|c| {
+            c.engine != synth_router::RouterEngine::Tau
+                && synth_router::RouterEngine::portfolio().contains(&c.engine)
+        })
+        .all(|c| c.available)
 }
 
 /// Compile, place, export, and route a design through the external router.
@@ -7044,7 +7065,10 @@ fn execute_build(args: &Value, default_registry: Option<&Path>) -> Result<Value,
                 }));
             }
             let (recommended, reason) =
-                synth_router::RouterEngine::recommended_for_board(&compiled.board);
+                synth_router::RouterEngine::recommended_for_board_with_tools(
+                    &compiled.board,
+                    &router_tool_paths(args),
+                );
             build_attempts(
                 args,
                 default_registry,
@@ -7088,8 +7112,8 @@ fn build_attempts(
     );
     apply_tool_args(&mut request.tools, args);
     // Selection order: an explicit `router` argument always leads. Without
-    // one, the design's recommended engine leads (FastRoute by default;
-    // KiCadRoutingTools for an escape request), then every other
+    // one, the design's recommended engine leads (Tau by default when
+    // available; KiCadRoutingTools for an escape request), then every other
     // available engine in discovery order as fallback.
     let preferred = args["router"].as_str().map(str::to_string);
     let recommended_name = recommended.as_str().to_string();
@@ -9497,6 +9521,10 @@ mod tool_path_tests {
         );
         assert_eq!(first.tools.krt_repo, Some(PathBuf::from("/call-one/krt")));
         assert_eq!(first.tools.tau_bin, Some(PathBuf::from("/call-one/tau")));
+        assert_eq!(
+            router_tool_paths(&json!({ "tau_binary": "/call-one/tau" })).tau_bin,
+            Some(PathBuf::from("/call-one/tau"))
+        );
 
         // A later call that names nothing sees the environment, not the
         // previous call's paths.
@@ -9512,6 +9540,34 @@ mod tool_path_tests {
         };
         apply_tool_args(&mut tools, &json!({ "freerouting_java": "" }));
         assert_eq!(tools.freerouting_java, Some(PathBuf::from("/env/java")));
+    }
+
+    #[test]
+    fn setup_completion_does_not_require_optional_tau() {
+        let capabilities: Vec<_> = synth_router::RouterEngine::all()
+            .into_iter()
+            .map(|engine| {
+                if engine == synth_router::RouterEngine::Tau {
+                    synth_router::RouterCapability::unavailable(
+                        engine,
+                        synth_router::RouterFailureReason::NotInstalled,
+                        "Tau is installed separately",
+                    )
+                } else {
+                    synth_router::RouterCapability::available(engine, None, None)
+                }
+            })
+            .collect();
+
+        assert!(setup_engines_available(&capabilities));
+
+        let mut capabilities = capabilities;
+        capabilities
+            .iter_mut()
+            .find(|capability| capability.engine == synth_router::RouterEngine::Fastroute)
+            .expect("FastRoute is in the setup-managed set")
+            .available = false;
+        assert!(!setup_engines_available(&capabilities));
     }
 }
 
