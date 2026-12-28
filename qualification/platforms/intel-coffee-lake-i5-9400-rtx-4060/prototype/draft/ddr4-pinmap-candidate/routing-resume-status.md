@@ -1,17 +1,17 @@
 # Canonical 14-layer route status
 
-The selected board is the routed 14-layer MicroATX PCB at `i5_9400_b360_ddr_signal_150_217.kicad_pcb`. The matching Synth source and placement sidecar are `i5_9400_b360_microatx_ddr4_pinmap_candidate.synth` and `.placement.layout.toml`. The current branch was rebased against local `origin/main` with no changes; fetching live `main` was blocked by local SSH configuration permissions and GitHub API access was unavailable.
+The selected board is `i5_9400_b360_ddr_signal_150_217.kicad_pcb`; its matching Synth source and placement are `i5_9400_b360_microatx_ddr4_pinmap_candidate.synth` and `.placement.layout.toml`. This board remains a prototype, not a fabrication-ready or PSU-safe design.
 
-Eight 10 nF SATA TX coupling capacitors (C76–C83) are defined for SATA0/2/3/4. Connector-side TX pairs and CPU-side TX nets are routed. The final CPU-side route explicitly uses F.Cu and In2.Cu, keeping the In1.Cu ground plane clear. Synth copper follows all connections with zero split nets. Lengths from the current KRT-routed checkpoint:
+## Saved routing update
 
-- SATA0 PCH TX pair skew: 0.233 mm
-- SATA2 PCH TX pair skew: 0.266 mm
-- SATA3 PCH TX pair skew: 0.258 mm
-- SATA4 PCH TX pair skew: 0.280 mm
-- SATA connector-side pair skew: approximately 0.018 mm each
+The latest incremental KRT update widened the shared `+12V` distribution to the requested 0.60 mm over 593.74 mm of its 594.73 mm total routed length. The only local reduction is 0.99 mm of pad-entry neckdown, minimum 0.30 mm. All 23 `+12V` multipoint pads are connected. The routed board SHA256 is `e4601c1a5cdf8757407465f46a536fcbab03dda1ab187cf8467f60f02b7d2178`.
 
-These are within the source's 0.5 mm SATA pair-skew limit. Synth validation passed with the Intel platform user registry. IR-to-PCB pad/net parity was exact: 204 components, 476 nets, and 1,607/1,607 endpoints.
+Synth copper analysis of this exact board found 1,607 pads and zero unfollowed copper. Independent KiCad 10.0.9 DRC (`--severity-all --refill-zones`) reports 35 warnings, 0 errors and 0 unconnected items; the machine-readable report is `final-14layer-drc.json`. Remaining warnings are mainly silkscreen clearance/overlap findings. This DRC result does not establish electrical functionality or PSU safety. The 0.30 mm neckdown and the overall current capacity of the shared CPU/VRM input still need a power-design review before calling the rail adequate.
 
-Independent full-severity KiCad 10.0.9 DRC for board SHA256 `4c224560ff81f73324e3da9ce95632b1eabb908a11b856b81668b79ed4201ec9` reports 906 violations: 871 errors and 35 warnings. It reports zero unconnected items. The prior routed-board baseline under the same full-severity invocation had 884 violations (859 errors, 25 warnings); this pass added 12 solder-mask errors and 10 silkscreen warnings, associated with the newly placed passives and their silk/edge clearances. The earlier checked-in 25-warning report did not include full-severity errors.
+Eight 10 nF SATA TX coupling capacitors (C76–C83) are included for SATA0/2/3/4. The matched CPU-side TX routes use F.Cu and In2.Cu, leaving In1.Cu available as a ground plane. Recorded pair skews are 0.233, 0.266, 0.258 and 0.280 mm, within the source's 0.5 mm limit; connector-side skew is approximately 0.018 mm per pair.
 
-The board is not DRC-clean, fabrication-ready, PSU-safe, or validated as bootable. Remaining review work includes reducing the DRC findings, verifying connector orientation and rear-I/O geometry, auditing standby/startup/power/clock and passive support against component data, refreshing board renders/fabrication outputs, and updating the PR description. Keep the goal open and do not run CI or claim the PR complete before the board audit is finished.
+## Rebase and remaining review work
+
+The PR's recorded base is `957c2daafda95e618002537913ab43c0e33c4729`. GitHub currently reports `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`, so the local `origin/main` is stale and a rebase is still required. Fetch over SSH currently fails because this environment cannot resolve `github.com`; do not rebase against the stale ref.
+
+The review work is not complete. Still required: reconcile the DDR candidate with the canonical board, finish and verify power/startup sequencing and all power rails, audit SATA and DIMM signal pin maps, fix the remaining connector/passive issues, refresh renders and fabrication outputs, and update the PR description. Recheck parity and DRC after those edits; no CI completion or fabrication-readiness claim is implied by this checkpoint.
