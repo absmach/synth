@@ -1220,15 +1220,28 @@ fn parse_copper_layers(block: &str, pad_type: &str) -> PadCopperLayers {
 /// Find the byte offset of the next occurrence of any of the
 /// given prefixes in `text` starting at `from`. None when no
 /// prefix is found.
+///
+/// One pass over the text: the prefixes share their opening (`(fp_`, `(pad `),
+/// so each place that opening occurs is tried against all of them. Searching
+/// for each prefix on its own reads the rest of the file once for every
+/// prefix the footprint does not use, at every block: a logo of eighteen
+/// thousand polygons took minutes.
 fn find_next_block(text: &str, from: usize, prefixes: &[&str]) -> Option<usize> {
-    let mut best: Option<usize> = None;
-    for prefix in prefixes {
-        if let Some(idx) = text[from..].find(prefix) {
-            let absolute = from + idx;
-            best = Some(best.map_or(absolute, |b| b.min(absolute)));
-        }
-    }
-    best
+    let first = prefixes.first()?;
+    let shared = prefixes.iter().fold(first.len(), |shared, prefix| {
+        first
+            .bytes()
+            .zip(prefix.bytes())
+            .take(shared)
+            .take_while(|(a, b)| a == b)
+            .count()
+    });
+    // Prefixes are ASCII s-expression heads, so any byte count is a boundary.
+    let opening = &first[..shared.max(1).min(first.len())];
+    text[from..]
+        .match_indices(opening)
+        .map(|(idx, _)| from + idx)
+        .find(|&at| prefixes.iter().any(|prefix| text[at..].starts_with(prefix)))
 }
 
 /// Given a byte offset pointing at an opening `(`, return the
@@ -1510,6 +1523,38 @@ mod tests {
         for stays in ["(attr smd)", "${REFERENCE}", "(pad \"1\""] {
             assert!(kept.contains(stays), "{stays} was dropped: {kept}");
         }
+    }
+
+    /// The nearest of several heads, whichever is listed first, and none
+    /// when the text has none of them.
+    #[test]
+    fn find_next_block_takes_the_nearest_of_its_prefixes() {
+        let text = "(footprint (fp_text x) (fp_poly a) (fp_line b) (pad 1))";
+        let shapes = ["(fp_rect", "(fp_line", "(fp_arc", "(fp_circle", "(fp_poly"];
+        assert_eq!(find_next_block(text, 0, &shapes), text.find("(fp_poly"));
+        let after = text.find("(fp_poly").unwrap() + 1;
+        assert_eq!(find_next_block(text, after, &shapes), text.find("(fp_line"));
+        assert_eq!(find_next_block(text, 0, &["(pad "]), text.find("(pad "));
+        assert_eq!(find_next_block(text, 0, &["(fp_circle", "(zone"]), None);
+        assert_eq!(find_next_block(text, text.len(), &shapes), None);
+    }
+
+    /// A logo drawn as tens of thousands of polygons is read in one pass.
+    #[test]
+    fn a_footprint_of_many_polygons_is_read_quickly() {
+        let polygon =
+            "(fp_poly (pts (xy 0 0) (xy 1 0) (xy 1 1)) (layer \"F.SilkS\") (width 0.01))\n";
+        let mut text = String::from("(footprint \"logo\"\n");
+        for _ in 0..40_000 {
+            text.push_str(polygon);
+        }
+        text.push_str("(fp_rect (start -1 -2) (end 3 4) (layer \"F.CrtYd\") (width 0.05)))");
+        let started = std::time::Instant::now();
+        assert_eq!(
+            courtyard_extent_from_text(&text),
+            Some((-1.0, -2.0, 3.0, 4.0))
+        );
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
     }
 
     #[test]
