@@ -12853,6 +12853,60 @@ mod import_project_tests {
         assert_eq!(sidecar.components["R1_2"].y, 20.0);
     }
 
+    #[test]
+    fn board_pad_variants_do_not_match_one_shared_registry_part() {
+        let dir = scratch("pad_variants");
+        let board = dir.join("variants.kicad_pcb");
+        let footprint = |reference: &str, x: &str, size: &str| {
+            format!(
+                "  (footprint \"Resistor_SMD:R_0603_1608Metric\" (layer \"F.Cu\") (at {x} 10 0)\n\
+                 \x20   (property \"Reference\" \"{reference}\" (at 0 0 0) (layer \"F.SilkS\"))\n\
+                 \x20   (property \"Value\" \"r_generic_0603\" (at 0 0 0) (layer \"F.Fab\"))\n\
+                 \x20   (pad \"1\" smd roundrect (at -0.7875 0 0) (size {size} 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"VCC\"))\n\
+                 \x20   (pad \"2\" smd roundrect (at 0.7875 0 0) (size 0.8 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"GND\")))\n"
+            )
+        };
+        std::fs::write(
+            &board,
+            format!(
+                "(kicad_pcb (version 20240108)\n  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n  (net 0 \"\") (net 1 \"GND\") (net 2 \"VCC\")\n{}{})",
+                footprint("R1", "10", "0.8"),
+                footprint("R2", "20", "0.9")
+            ),
+        )
+        .unwrap();
+        let out = dir.join("out");
+        let user = dir.join("user");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(
+            imported["parts_matched"], 0,
+            "stock matches must not erase pad variants: {imported}"
+        );
+        assert_eq!(
+            imported["parts_generated"], 2,
+            "each pad set gets its own part: {imported}"
+        );
+        let written = imported["written_footprints"]
+            .as_array()
+            .expect("the report lists copied footprints");
+        assert_eq!(
+            written.len(),
+            2,
+            "each pad set gets its own footprint copy: {imported}"
+        );
+        assert_ne!(written[0]["path"], written[1]["path"]);
+    }
+
     /// A footprint id is untrusted text that becomes a TOML string and a file
     /// name. A quote or a newline in it must not end the string, add a field,
     /// or escape the directory the board's copy is written to.
