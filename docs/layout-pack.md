@@ -26,6 +26,7 @@ synth facts DESIGN.synth part U1 | net VBUS | rule E-SYNTH-DRC-031
 synth build-board DESIGN.synth --placement placement.toml [--copper copper.toml] --out board.kicad_pcb
 synth drc DESIGN.synth --board board.kicad_pcb
 synth route DESIGN.synth --placement placement.toml --copper-out copper.toml
+synth copper --layout-pack board.kicad_pcb > copper.toml
 ```
 
 `synth route --placement` routes the author's placement inside the author's
@@ -39,6 +40,10 @@ left (unrouted nets, findings, local improvements) by editing that file, and
 `build-board` rebuilds the same board from the two files. Placement is where
 judgement matters, and routing many nets at exact clearances is a search
 problem, so this split plays each to its strength.
+
+`synth copper --layout-pack` extracts an existing routed KiCad board into
+`copper.toml`, including via layer spans, so a blind or buried via remains
+blind or buried when `build-board` rebuilds the checkpoint.
 
 `brief` exits 1 when a footprint library was not found on this machine: the
 pack is still written, and `parts.json` marks those parts with
@@ -99,6 +104,8 @@ net = "VBUS"
 at_mm = [14, 9]
 drill_mm = 0.3
 diameter_mm = 0.6
+# Optional: defaults to the through-board span ["F.Cu", "B.Cu"].
+layers = ["F.Cu", "In1.Cu"]   # blind via; inner-to-inner is buried
 
 [[zone]]                                  # filled by KiCad when checked
 net = "GND"

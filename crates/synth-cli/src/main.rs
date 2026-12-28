@@ -183,6 +183,10 @@ enum Command {
         board: PathBuf,
         #[arg(long)]
         pretty: bool,
+        /// Write a layout-pack `copper.toml` that can be passed to
+        /// `build-board`, preserving layer spans for blind and buried vias.
+        #[arg(long, conflicts_with = "pretty")]
+        layout_pack: bool,
     },
 
     /// Export a SynthSpec file to a KiCad 8 project directory.
@@ -1687,7 +1691,11 @@ fn main() -> ExitCode {
         Command::RoutingRules { input, registry } => {
             dump_routing_rules(&input, registry.as_deref())
         }
-        Command::Copper { board, pretty } => copper(&board, pretty),
+        Command::Copper {
+            board,
+            pretty,
+            layout_pack,
+        } => copper(&board, pretty, layout_pack),
         Command::ExportKicad {
             input,
             registry,
@@ -5997,11 +6005,16 @@ fn with_value_ranges(board: Option<&synth_ir::Board>) -> anyhow::Result<serde_js
     Ok(value)
 }
 
-fn copper(board: &Path, pretty: bool) -> anyhow::Result<u8> {
+fn copper(board: &Path, pretty: bool, layout_pack: bool) -> anyhow::Result<u8> {
     let text = std::fs::read_to_string(board)
         .map_err(|error| anyhow::anyhow!("reading {}: {error}", board.display()))?;
     let board = synth_drc::pcb_read::PcbBoard::parse(&text)
         .map_err(|error| anyhow::anyhow!("{}: {error}", board.display()))?;
+    if layout_pack {
+        let layout = synth_kicad::model_layout::copper_from_board(&board);
+        print!("{}", layout.to_toml()?);
+        return Ok(EXIT_SUCCESS);
+    }
     let circuit = synth_drc::copper::extract(&board);
     let stdout = std::io::stdout();
     let mut out = stdout.lock();

@@ -89,7 +89,7 @@ pub struct Track {
     pub points_mm: Vec<[f64; 2]>,
 }
 
-/// A through via.
+/// A via. Omitting `layers` makes a through via from F.Cu to B.Cu.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Via {
@@ -97,6 +97,9 @@ pub struct Via {
     pub at_mm: [f64; 2],
     pub drill_mm: f64,
     pub diameter_mm: f64,
+    /// Start and end copper layers; an inner-to-inner pair is a buried via.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<[String; 2]>,
 }
 
 /// A copper pour, filled by KiCad when the board is checked.
@@ -385,6 +388,13 @@ impl ModelCopper {
         for (i, via) in self.vias.iter().enumerate() {
             let at = format!("via[{i}] ({})", via.net);
             net_ok(&via.net, &at, &mut errors);
+            if let Some(layers) = &via.layers {
+                layer_ok(&layers[0], &at, &mut errors);
+                layer_ok(&layers[1], &at, &mut errors);
+                if layers[0] == layers[1] {
+                    errors.push(err(F, &at, "via start and end layers must differ"));
+                }
+            }
             if !(via.drill_mm.is_finite()
                 && via.diameter_mm.is_finite()
                 && via.drill_mm > 0.0
@@ -446,10 +456,13 @@ impl ModelCopper {
         }
         for via in &self.vias {
             let net = net_ids.get(&via.net).copied().unwrap_or(0);
+            let layers = via.layers.as_ref().map_or(("F.Cu", "B.Cu"), |layers| {
+                (layers[0].as_str(), layers[1].as_str())
+            });
             items.push(format!(
-                "\t(via\n\t\t(at {} {})\n\t\t(size {})\n\t\t(drill {})\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(net {net})\n\t\t(uuid \"{}\")\n\t)",
+                "\t(via\n\t\t(at {} {})\n\t\t(size {})\n\t\t(drill {})\n\t\t(layers \"{}\" \"{}\")\n\t\t(net {net})\n\t\t(uuid \"{}\")\n\t)",
                 num(via.at_mm[0]), num(via.at_mm[1]), num(via.diameter_mm),
-                num(via.drill_mm), uuid("via", index)
+                num(via.drill_mm), layers.0, layers.1, uuid("via", index)
             ));
             index += 1;
         }
@@ -665,6 +678,12 @@ pub fn copper_from_board(board: &synth_drc::pcb_read::PcbBoard) -> ModelCopper {
                 at_mm: [mm(via.at.x_nm), mm(via.at.y_nm)],
                 drill_mm: mm(via.drill_nm),
                 diameter_mm: mm(via.size_nm),
+                layers: (via.layers.len() >= 2).then(|| {
+                    [
+                        via.layers[0].clone(),
+                        via.layers[via.layers.len() - 1].clone(),
+                    ]
+                }),
             })
         })
         .collect();
@@ -931,6 +950,12 @@ net = "GND"
 at_mm = [3, 5.25]
 drill_mm = 0.3
 diameter_mm = 0.6
+[[via]]
+net = "GND"
+at_mm = [4, 6]
+drill_mm = 0.1
+diameter_mm = 0.2
+layers = ["F.Cu", "In1.Cu"]
 [[zone]]
 net = "GND"
 layer = "B.Cu"
@@ -940,11 +965,14 @@ outline_mm = [[0, 0], [10, 0], [10, 10], [0, 10]]
         .unwrap();
         let ids: BTreeMap<String, u32> = [("VBUS".to_string(), 3), ("GND".to_string(), 1)].into();
         let items = copper.to_kicad_items(&ids, |kind, i| format!("{kind}-{i}"));
-        assert_eq!(items.len(), 4, "two segments, a via and a zone");
+        assert_eq!(items.len(), 5, "two segments, two vias and a zone");
         assert!(items[0].contains("(start 1 2)") && items[0].contains("(end 3 2)"));
         assert!(items[1].contains("(end 3 5.25)") && items[1].contains("(net 3)"));
         assert!(items[2].contains("(drill 0.3)") && items[2].contains("(net 1)"));
-        assert!(items[3].contains("(net_name \"GND\")") && items[3].contains("(xy 10 10)"));
+        assert!(items[2].contains("(layers \"F.Cu\" \"B.Cu\")"));
+        assert!(items[3].contains("(drill 0.1)") && items[3].contains("(net 1)"));
+        assert!(items[3].contains("(layers \"F.Cu\" \"In1.Cu\")"));
+        assert!(items[4].contains("(net_name \"GND\")") && items[4].contains("(xy 10 10)"));
     }
 
     #[test]
@@ -961,7 +989,7 @@ outline_mm = [[0, 0], [10, 0], [10, 10], [0, 10]]
 
     #[test]
     fn a_routed_boards_copper_reads_back_as_copper_toml() {
-        let board = "(kicad_pcb\n\t(version 20260206)\n\t(layers\n\t\t(0 \"F.Cu\" signal)\n\t\t(2 \"B.Cu\" signal)\n\t)\n\t(net 0 \"\")\n\t(net 1 \"VBUS\")\n\t(net 2 \"GND\")\n\t(segment (start 1 2) (end 3 2) (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"a\"))\n\t(segment (start 3 2) (end 3 5.25) (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"b\"))\n\t(segment (start 9 9) (end 9 12) (width 0.25) (layer \"B.Cu\") (net 1) (uuid \"c\"))\n\t(via (at 3 5.25) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 2) (uuid \"d\"))\n\t(zone (net 2) (net_name \"GND\") (layer \"B.Cu\") (uuid \"e\") (priority 1) (connect_pads yes (clearance 0.15)) (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))\n)\n";
+        let board = "(kicad_pcb\n\t(version 20260206)\n\t(layers\n\t\t(0 \"F.Cu\" signal)\n\t\t(2 \"B.Cu\" signal)\n\t\t(4 \"In1.Cu\" signal)\n\t)\n\t(net 0 \"\")\n\t(net 1 \"VBUS\")\n\t(net 2 \"GND\")\n\t(segment (start 1 2) (end 3 2) (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"a\"))\n\t(segment (start 3 2) (end 3 5.25) (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"b\"))\n\t(segment (start 9 9) (end 9 12) (width 0.25) (layer \"B.Cu\") (net 1) (uuid \"c\"))\n\t(via (at 3 5.25) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 2) (uuid \"d\"))\n\t(via blind (at 4 6) (size 0.2) (drill 0.1) (layers \"F.Cu\" \"In1.Cu\") (net 2) (uuid \"e\"))\n\t(zone (net 2) (net_name \"GND\") (layer \"B.Cu\") (uuid \"f\") (priority 1) (connect_pads yes (clearance 0.15)) (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))\n)\n";
         let parsed = synth_drc::pcb_read::PcbBoard::parse(board).expect("parse");
         let copper = copper_from_board(&parsed);
         assert_eq!(copper.tracks.len(), 2, "{copper:?}");
@@ -971,10 +999,18 @@ outline_mm = [[0, 0], [10, 0], [10, 10], [0, 10]]
         );
         assert_eq!(copper.tracks[0].net, "VBUS");
         assert_eq!(copper.tracks[1].layer, "B.Cu");
-        assert_eq!(copper.vias.len(), 1);
+        assert_eq!(copper.vias.len(), 2);
         assert_eq!(
             (copper.vias[0].drill_mm, copper.vias[0].diameter_mm),
             (0.3, 0.6)
+        );
+        assert_eq!(
+            copper.vias[0].layers,
+            Some(["F.Cu".to_string(), "B.Cu".to_string()])
+        );
+        assert_eq!(
+            copper.vias[1].layers,
+            Some(["F.Cu".to_string(), "In1.Cu".to_string()])
         );
         assert_eq!(copper.zones.len(), 1);
         assert_eq!(copper.zones[0].outline_mm.len(), 4);
