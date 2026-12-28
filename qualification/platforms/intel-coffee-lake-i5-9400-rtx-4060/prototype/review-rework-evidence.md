@@ -1,42 +1,18 @@
-# MicroATX routed-board evidence
+# MicroATX reviewer rework evidence
 
-The retained board is the 175-footprint i5-9400/B360 MicroATX prototype at
-[`release/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb`](release/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb).
-Its matching Synth source, placement sidecar, KiCad project, final verification
-reports, and current 3D/copper renders are beside it. Intermediate routing
-snapshots were removed; the latest saved route is the only board checkpoint.
+The single canonical desktop candidate is the 14-layer board at
+[`release/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb`](release/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb), with its Synth source and placement sidecar in the same directory. Earlier 12-layer/8-layer layouts are superseded.
 
-## Verified state
+## Current saved-board checks
 
-- One i5-9400 socket concept and one B360 PCH, two DDR4 UDIMM sockets with
-  added DDR rail support, one PCIe x16 graphics slot, M.2 NVMe, four SATA
-  ports, ATX/EPS power, rear USB, HDMI, Gigabit Ethernet, and rear audio.
-- The PCB and Synth source describe 14 copper layers in a symmetric 1.8 mm
-  stackup.
-- Exact netlist parity: 449 Synth nets, 1,487 source endpoints, and 1,487 PCB
-  pads, with no missing or extra pad assignments.
-- Independent KiCad DRC: zero unconnected items and 41 warnings. The warnings
-  are recorded in `release/ddr4-pinmap-candidate/final-14layer-drc.json`.
-- Synth MCP validation passes compile and design gates. ERC and schematic
-  readability still report warnings; the response is saved as
-  `release/ddr4-pinmap-candidate/synth-mcp-14layer.json`.
-- The final KRT route is saved in the PCB. Its report retains one via-to-hole
-  measurement of 0.186 mm against the board's original 0.25 mm rule. The
-  selected advanced-HDI floor is 0.15 mm, but the strict route report still
-  records this as a caveat.
+- Synth source: 196 components, 468 nets, 1,591 assigned endpoints.
+- IPC-D-356 source-to-PCB parity: 1,591 expected and 1,591 actual pad/net records; no mismatch.
+- Independent KiCad 10.0.9 DRC with zones refilled: 0 unconnected items, 0 errors, 25 warnings. The exact report includes the canonical board SHA-256.
+- The 25 warnings are 23 silkscreen notices, one custom B360 footprint mismatch, and one legacy dangling track. There is no schematic, so an ERC result is not claimed.
+- SATA ports J5–J8 use data pairs on pads 2–3 and 5–6 and grounds on 1, 4, and 7. CPU VDDQ and both DIMM VDDQ connections share the modeled 1.2 V rail; the DIMM SPD bus is connected and the slots have distinct 0x50/0x51 straps.
+- Rear USB3 and audio jacks are placed at the rear edge with outward mating faces. The top and bottom images were rendered from the current saved board.
+- The source models +5VSB, +3V3SB, PS_ON#, PWR_OK, PCH power-control nets, DDR enable/PGOOD nets, power/reset controls, RTC battery/crystal, and a Super I/O. These are prototype topology connections, not a validated power sequence.
 
 ## Qualification limits
 
-This is a topology and routing prototype, not a bootable or manufacturing-
-qualified motherboard. The authored CPU contact numbering is explicitly not
-Intel's LGA1151 land assignment. CPU, PCH, socket, memory, and several power
-models/pin maps remain unverified. Synth copper-sidecar re-export does not
-preserve this routed board yet, so the saved KiCad board remains the route
-artifact; do not describe a fresh Synth route as complete. Power sequencing,
-DDR4 training, high-speed signal integrity, thermal design, and actual device
-compatibility remain unverified. Do not connect an ATX power supply.
-
-The retained visual files are `motherboard-14layer-3d-top.png`,
-`motherboard-14layer-3d-bottom.png`, `motherboard-14layer-top-copper.png`,
-and `motherboard-14layer-bottom-copper.png`. No unmatched package solids were
-added as 3D placeholders.
+The CPU and PCH contact maps, socket mechanics, regulator behavior, sequencing, DDR training, high-speed signal integrity, thermal behavior, and part-level signoff remain conceptual or unverified. Do not connect the board to an ATX supply or treat it as manufacturing-qualified. No fabrication bundle is being presented as current.

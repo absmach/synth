@@ -1788,3 +1788,193 @@ rotation = 0
 source = "imported"
 x = 140
 y = 164
+
+[components.U22]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 193
+y = 150
+
+[components.U23]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 220
+y = 168
+
+[components.J20]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 165
+y = 238
+
+[components.J21]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 205
+y = 203
+
+[components.Y4]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 146
+y = 190
+
+[components.C70]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 212
+y = 163
+
+[components.C71]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 221
+y = 158
+
+[components.C72]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 202
+y = 135
+
+[components.C73]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 141
+y = 190
+
+[components.C74]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 141
+y = 194
+
+[components.C75]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 0
+source = "review-32"
+x = 209
+y = 135
+
+[components.R23]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 204
+y = 141
+
+[components.R24]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 207
+y = 141
+
+[components.R25]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 204
+y = 145
+
+[components.R26]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 207
+y = 145
+
+[components.R27]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 204
+y = 149
+
+[components.R28]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 207
+y = 149
+
+[components.D25]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 151
+y = 190
+
+[components.D26]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "soft"
+rotation = 90
+source = "review-32"
+x = 161
+y = 192

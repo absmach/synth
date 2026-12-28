@@ -53,7 +53,7 @@
   (pad "47" smd roundrect (at -3.0000 -2.0000) (size 0.2800 0.7500) (layers "F.Cu" "F.Paste" "F.Mask"))
   (pad "48" smd roundrect (at -3.0000 -2.5000) (size 0.2800 0.7500) (layers "F.Cu" "F.Paste" "F.Mask"))
 
-  (model "${KIPRJMOD}/../3dmodels/Package_QFP.3dshapes/LQFP-48_7x7mm_P0.5mm.step"
+  (model "${KICAD10_3DMODEL_DIR}/Package_QFP.3dshapes/LQFP-48_7x7mm_P0.5mm.step"
     (offset (xyz 0 0 0))
     (scale (xyz 1 1 1))
     (rotate (xyz 0 0 0))

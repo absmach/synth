@@ -1123,12 +1123,6 @@ impl std::fmt::Display for Via {
 }
 
 /// A copper zone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ZonePlacement {
-    Enabled,
-    Disabled,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct Zone {
     /// The zone's `(name "…")`, when it declares one. Rule areas often do not.
@@ -1169,9 +1163,6 @@ pub struct Zone {
     pub keepout: BTreeMap<String, String>,
     /// Whether the zone is a rule area (`(keepout …)`), which never pours.
     pub rule_area: bool,
-    /// Whether KiCad has enabled the zone's placement. Disabled rule areas
-    /// remain in the file for editing but must not constrain copper or parts.
-    pub placement: ZonePlacement,
     /// The block exactly as written; see [`Segment::source`].
     pub source: String,
 }
@@ -1243,15 +1234,6 @@ fn parse_zone(zone: &Node, source: String) -> Zone {
         fills: zone_fills(zone),
         filled: zone_fill_enabled(zone),
         rule_area: keepout.is_some(),
-        placement: if zone
-            .find("placement")
-            .and_then(|placement| placement.child_atom("enabled"))
-            == Some("no")
-        {
-            ZonePlacement::Disabled
-        } else {
-            ZonePlacement::Enabled
-        },
         keeps_vias_out: keepout.and_then(|keepout| keepout.child_atom("vias"))
             == Some("not_allowed"),
         keepout: restrictions,
@@ -2769,34 +2751,18 @@ pub const SAMPLE_BOARD: &str = r#"(kicad_pcb
 #[cfg(test)]
 mod tests {
     #[test]
-    fn reads_disabled_rule_areas_as_inactive() {
-        let board = super::PcbBoard::parse(
-            r#"(kicad_pcb
-                (version 20260206)
-                (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
-                (zone (net 0) (net_name "") (layers "F.Cu")
-                    (keepout (tracks not_allowed) (vias not_allowed))
-                    (placement (enabled no))
-                    (polygon (pts (xy 1 1) (xy 2 1) (xy 2 2) (xy 1 2))))
-                (zone (net 0) (net_name "") (layers "F.Cu")
-                    (keepout (tracks not_allowed) (vias not_allowed))
-                    (placement (enabled yes))
-                    (polygon (pts (xy 3 3) (xy 4 3) (xy 4 4) (xy 3 4))))
-            )"#,
-        )
-        .expect("board parses");
+    fn kicad_saved_keepouts_remain_active_with_disabled_placement_rules() {
+        let board = super::PcbBoard::parse(include_str!(
+            "../../../fixtures/kicad-import/keepout-kicad10.kicad_pcb"
+        ))
+        .expect("KiCad 10 board parses");
 
-        assert_eq!(
-            board
-                .zones
-                .iter()
-                .map(|zone| zone.placement)
-                .collect::<Vec<_>>(),
-            [
-                super::ZonePlacement::Disabled,
-                super::ZonePlacement::Enabled
-            ]
-        );
+        assert_eq!(board.zones.len(), 2);
+        assert!(board.zones.iter().all(|zone| zone.rule_area));
+        assert!(board.zones.iter().all(|zone| {
+            zone.keepout.get("tracks").map(String::as_str) == Some("not_allowed")
+                && zone.keepout.get("vias").map(String::as_str) == Some("not_allowed")
+        }));
     }
 
     #[test]

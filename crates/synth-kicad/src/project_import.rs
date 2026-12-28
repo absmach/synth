@@ -657,7 +657,6 @@ fn match_parts<'a>(
             .or_insert_with(|| board_copy_differs(footprint, generated_dir));
         let match_result =
             find_part(footprint, registry, symbol).filter(|_| !board_copy_differs);
-        });
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
             (
                 Some(part),
@@ -677,15 +676,7 @@ fn match_parts<'a>(
                 copied_footprints.insert(footprint.lib_id.clone(), copied.clone());
                 copied
             };
-            let kind = if disabled_screw_head_keepout {
-                // This instance has a disabled screw-head rule area in the
-                // source board. Preserve the hole as a mechanical feature,
-                // but do not let the generic mounting-hole exporter create a
-                // new active copper keepout during round-trip.
-                "mechanical".to_string()
-            } else {
-                infer_kind(&refdes, &footprint_id, pins.len())
-            };
+            let kind = infer_kind(&refdes, &footprint_id, pins.len());
             let (id, written) = generated_id(
                 footprint,
                 &footprint_id,
@@ -2818,22 +2809,6 @@ struct ImportedKeepout {
     layers: Vec<String>,
 }
 
-/// Mounting-hole instances whose source board explicitly disables the
-/// generated screw-head rule area. The importer keeps these instances
-/// mechanical instead of re-exporting them as Synth mounting holes, whose
-/// default is an active copper keepout.
-fn disabled_mounting_hole_keepouts(board: &PcbBoard) -> BTreeSet<String> {
-    board
-        .zones
-        .iter()
-        .filter(|zone| {
-            zone.rule_area && zone.placement == synth_drc::pcb_read::ZonePlacement::Disabled
-        })
-        .filter_map(|zone| zone.name.as_deref()?.strip_suffix(" screw head"))
-        .map(str::to_string)
-        .collect()
-}
-
 /// Every rule area on the board that means what a Synth keepout means: tracks
 /// and vias excluded, everything else allowed. An area with different
 /// restrictions is reported, because Synth's keepout always blocks tracks and
@@ -2845,15 +2820,6 @@ fn import_keepouts(
 ) -> Vec<ImportedKeepout> {
     let mut out = Vec::new();
     for (index, zone) in board.zones.iter().filter(|zone| zone.rule_area).enumerate() {
-        if zone.placement == synth_drc::pcb_read::ZonePlacement::Disabled {
-            report.warn(
-                "W-SYNTH-KICAD-103",
-                "keepout",
-                zone.name.as_deref().unwrap_or("rule area"),
-                "the rule area is disabled in KiCad and has no active placement effect, so it was not imported",
-            );
-            continue;
-        }
         let allows_tracks = zone.keepout.get("tracks").map(String::as_str) != Some("not_allowed");
         let allows_vias = zone.keepout.get("vias").map(String::as_str) != Some("not_allowed");
         // A named area that forbids nothing is no keepout: it is a place the
