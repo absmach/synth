@@ -354,6 +354,15 @@ pub fn build_pcb_with(
                 .map(|pcb_net| (pcb_net, net.name.as_str(), net.id))
         })
         .collect();
+    let plane_layers_by_net: Vec<(u32, Vec<&'static str>)> = plane_nets
+        .iter()
+        .map(|(pcb_net, _, net_id)| {
+            (
+                *pcb_net,
+                declared_plane_layers(board, *net_id).unwrap_or_else(|| gnd_layers.clone()),
+            )
+        })
+        .collect();
 
     // Pours and the fence vias that tie them share one edge, the delivered
     // outline's: a sidecar outline can reach past the placer's rectangle or
@@ -509,15 +518,18 @@ pub fn build_pcb_with(
             .and_then(synth_layout::kicad_footprint_loader::pads)
             .unwrap_or_default();
         for (index, pad) in pads.iter().enumerate() {
-            let poured = pad_net_lookup
-                .get(&(component.id, pad.number.clone()))
-                .is_some_and(|(net, _)| plane_nets.iter().any(|(plane, _, _)| plane == net));
-            if poured {
-                continue;
-            }
             for window in pad_mask_windows(pad) {
+                let placed_window = window.placed(origin, placed);
+                let poured = pad_net_lookup
+                    .get(&(component.id, pad.number.clone()))
+                    .is_some_and(|(net, _)| {
+                        plane_covers_layer(&plane_layers_by_net, *net, placed_window.layer)
+                    });
+                if poured {
+                    continue;
+                }
                 children.push(build_pour_keepout(
-                    &window.placed(origin, placed),
+                    &placed_window,
                     project,
                     &format!("{}.{} mask opening", component.refdes, pad.number),
                     &format!(
@@ -889,6 +901,12 @@ fn declared_plane_layers(board: &Board, net: synth_ir::NetId) -> Option<Vec<&'st
     let mut layers = copper_layers(board.layers);
     layers.retain(|layer| class.plane_layers.iter().any(|name| name == layer));
     Some(layers)
+}
+
+fn plane_covers_layer(plane_layers: &[(u32, Vec<&'static str>)], net: u32, layer: &str) -> bool {
+    plane_layers
+        .iter()
+        .any(|(plane_net, layers)| *plane_net == net && layers.contains(&layer))
 }
 
 /// The layers ground fills when the design does not say.
