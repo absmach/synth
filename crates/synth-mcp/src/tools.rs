@@ -214,7 +214,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         McpToolInfo {
             name: "synth_route".into(),
             description: "Route and qualify PCB copper. Stage KRT with krt_nets; on partial results resume from resume_board_path and target only remaining nets. Saved copper merges only when nets, pads, parts, and placement match. Partial results remain drafts.".into(),
-            input_schema: serde_json::json!({
+            input_schema: {
+                let mut schema = serde_json::json!({
                 "type": "object",
                 "properties": {
                     "source": { "type": "string", "description": "SynthSpec source code string" },
@@ -265,7 +266,17 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "user_registry": { "type": "string" },
                     "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
-            }),
+                });
+                schema["properties"]["krt_same_net_pad_clearance_mm"] = serde_json::json!({
+                    "type": "number", "minimum": 0,
+                    "description": "Same-net pad clearance passed to KRT (mm)."
+                });
+                schema["properties"]["krt_strict_sizes"] = serde_json::json!({
+                    "type": "boolean",
+                    "description": "Refuse KRT routes that require size escalation."
+                });
+                schema
+            },
         },
         McpToolInfo {
             name: "synth_router_capabilities".into(),
@@ -343,7 +354,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         McpToolInfo {
             name: "synth_export".into(),
             description: "Export a validated design to KiCad schematic/PCB and BOM CSV (fab_outputs=true also writes Gerbers and drill files for a release-ready export). Copper comes from the `router` engine (Tau by default when available, otherwise FastRoute) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
-            input_schema: serde_json::json!({
+            input_schema: {
+                let mut schema = serde_json::json!({
                 "type": "object",
                 "properties": {
                     "source": { "type": "string", "description": "SynthSpec source code" },
@@ -380,7 +392,25 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "registry_path": { "type": "string", "description": "Custom component registry" },
                     "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
-            }),
+                });
+                schema["properties"]["krt_escalation"] = serde_json::json!({
+                    "type": "string", "enum": ["off", "board", "fab"],
+                    "description": "KRT size escalation policy."
+                });
+                schema["properties"]["krt_fab_tier"] = serde_json::json!({
+                    "type": "string", "enum": ["auto", "standard", "advanced"],
+                    "description": "KRT fabrication tier."
+                });
+                schema["properties"]["krt_same_net_pad_clearance_mm"] = serde_json::json!({
+                    "type": "number", "minimum": 0,
+                    "description": "Same-net pad clearance passed to KRT (mm)."
+                });
+                schema["properties"]["krt_strict_sizes"] = serde_json::json!({
+                    "type": "boolean",
+                    "description": "Refuse KRT routes that require size escalation."
+                });
+                schema
+            },
         },
         McpToolInfo {
             name: "synth_render_schematic".into(),
@@ -1105,6 +1135,9 @@ fn dispatch_tool(
     args: &Value,
     default_registry: Option<&Path>,
 ) -> Result<Value, String> {
+    if matches!(name, "synth_route" | "synth_export") {
+        validate_krt_options(args)?;
+    }
     match name {
         "synth_language_reference" => Ok(execute_language_reference(args)),
         "synth_search_registry" => execute_search_registry(args, default_registry),
@@ -1168,6 +1201,105 @@ fn dispatch_tool(
         })),
         _ => Err(format!("Unknown tool: {name}")),
     }
+}
+
+/// Refuse malformed KiCadRoutingTools options before a handler can silently
+/// substitute defaults or hand invalid values to the external process.
+fn validate_krt_options(args: &Value) -> Result<(), String> {
+    let present = |field: &str| !args[field].is_null();
+    if present("krt_grid_step_mm") {
+        let valid = args["krt_grid_step_mm"]
+            .as_f64()
+            .is_some_and(|value| value.is_finite() && (0.025..=1.0).contains(&value));
+        if !valid {
+            return Err(refusal(
+                Some("krt_grid_step_mm"),
+                "krt_grid_step_mm must be a number in 0.025..=1.0",
+            ));
+        }
+    }
+    if present("krt_same_net_pad_clearance_mm") {
+        let valid = args["krt_same_net_pad_clearance_mm"]
+            .as_f64()
+            .is_some_and(|value| value.is_finite() && value >= 0.0);
+        if !valid {
+            return Err(refusal(
+                Some("krt_same_net_pad_clearance_mm"),
+                "krt_same_net_pad_clearance_mm must be a finite non-negative number",
+            ));
+        }
+    }
+    for (field, allowed) in [
+        ("krt_escalation", &["off", "board", "fab"][..]),
+        ("krt_fab_tier", &["auto", "standard", "advanced"][..]),
+        (
+            "krt_ordering",
+            &["mps", "inside_out", "original", "bus"][..],
+        ),
+    ] {
+        if present(field)
+            && !args[field]
+                .as_str()
+                .is_some_and(|value| allowed.contains(&value))
+        {
+            return Err(refusal(
+                Some(field),
+                format!("{field} must be one of {}", allowed.join(", ")),
+            ));
+        }
+    }
+    for field in ["krt_nets", "krt_rip_existing_nets"] {
+        if present(field) {
+            let patterns = args[field].as_array().ok_or_else(|| {
+                refusal(
+                    Some(field),
+                    format!("{field} must be a non-empty string array"),
+                )
+            })?;
+            if patterns.is_empty()
+                || patterns
+                    .iter()
+                    .any(|pattern| pattern.as_str().is_none_or(|value| value.trim().is_empty()))
+            {
+                return Err(refusal(
+                    Some(field),
+                    format!("{field} must be a non-empty string array"),
+                ));
+            }
+        }
+    }
+    if present("krt_strict_sizes") && args["krt_strict_sizes"].as_bool().is_none() {
+        return Err(refusal(
+            Some("krt_strict_sizes"),
+            "krt_strict_sizes must be a boolean",
+        ));
+    }
+    for field in ["krt_fast", "allow_via_in_pad"] {
+        if present(field) && args[field].as_bool().is_none() {
+            return Err(refusal(Some(field), format!("{field} must be a boolean")));
+        }
+    }
+    if present("krt_checkpoint_batch_size")
+        && !args["krt_checkpoint_batch_size"]
+            .as_u64()
+            .is_some_and(|value| value > 0 && usize::try_from(value).is_ok())
+    {
+        return Err(refusal(
+            Some("krt_checkpoint_batch_size"),
+            "krt_checkpoint_batch_size must be a positive integer",
+        ));
+    }
+    if present("krt_via_cost")
+        && !args["krt_via_cost"]
+            .as_u64()
+            .is_some_and(|value| u32::try_from(value).is_ok())
+    {
+        return Err(refusal(
+            Some("krt_via_cost"),
+            "krt_via_cost must be an integer in 0..=4294967295",
+        ));
+    }
+    Ok(())
 }
 
 fn execute_cost_report(args: &Value) -> Result<Value, String> {
@@ -14191,6 +14323,29 @@ mod tool_registration_tests {
         );
     }
 
+    #[test]
+    fn malformed_krt_options_are_refused_with_the_field_name() {
+        for (field, value) in [
+            ("krt_grid_step_mm", serde_json::json!(0.0)),
+            ("krt_escalation", serde_json::json!("surprise")),
+            ("krt_nets", serde_json::json!(["GND", 7])),
+            ("krt_nets", serde_json::json!([])),
+            ("krt_rip_existing_nets", serde_json::json!([null])),
+            ("krt_same_net_pad_clearance_mm", serde_json::json!("0.1")),
+            ("krt_strict_sizes", serde_json::json!("yes")),
+            ("krt_checkpoint_batch_size", serde_json::json!(0)),
+            ("krt_via_cost", serde_json::json!("10")),
+            ("krt_fast", serde_json::json!(1)),
+        ] {
+            let error = validate_krt_options(&serde_json::json!({ (field): value }))
+                .expect_err("malformed KRT option must be refused");
+            assert!(error.contains(field), "{field}: {error}");
+        }
+        let error = dispatch_tool("synth_route", &serde_json::json!({ "krt_nets": [] }), None)
+            .expect_err("dispatch must refuse an empty net batch before routing");
+        assert!(error.contains("krt_nets"), "{error}");
+    }
+
     /// The export description tells an agent that the findings are a sample, and
     /// where the rest is, so a short list is not read as a clean board.
     #[test]
@@ -14218,6 +14373,14 @@ mod tool_registration_tests {
             export.input_schema["properties"]["krt_nets"]["items"]["type"],
             "string"
         );
+        assert_eq!(
+            export.input_schema["properties"]["krt_same_net_pad_clearance_mm"]["type"],
+            "number"
+        );
+        assert_eq!(
+            export.input_schema["properties"]["krt_strict_sizes"]["type"],
+            "boolean"
+        );
         let route = list_tools()
             .into_iter()
             .find(|tool| tool.name == "synth_route")
@@ -14233,6 +14396,14 @@ mod tool_registration_tests {
         assert_eq!(
             route.input_schema["properties"]["krt_checkpoint_batch_size"]["minimum"],
             1
+        );
+        assert_eq!(
+            route.input_schema["properties"]["krt_same_net_pad_clearance_mm"]["type"],
+            "number"
+        );
+        assert_eq!(
+            route.input_schema["properties"]["krt_strict_sizes"]["type"],
+            "boolean"
         );
         assert!(
             route.input_schema["properties"]["resume_from_pcb_path"]["description"]
