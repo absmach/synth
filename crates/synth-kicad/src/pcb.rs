@@ -1779,14 +1779,233 @@ fn all_pad_rects(board: &Board, placement: &Placement) -> Vec<(synth_geometry::P
 ///
 /// Two components that only crowd each other are neither, and two whose
 /// overlapping pads carry different nets are a short.
-pub(crate) fn overlaid_alternatives(board: &Board, placement: &Placement) -> Vec<(String, String)> {
-    struct Laid<'a> {
-        refdes: &'a str,
-        layer: synth_geometry::Layer,
-        pads: Vec<(synth_geometry::Point, (i64, i64), Option<u32>)>,
+type AlternativeBounds = (i64, i64, i64, i64);
+
+struct AlternativePad {
+    at: synth_geometry::Point,
+    /// An axis-aligned rectangle wholly inside the pad's copper.
+    inner_half: (i64, i64),
+    /// An axis-aligned box containing the complete pad shape.
+    outer_half: (i64, i64),
+    net: Option<u32>,
+    plated: bool,
+}
+
+struct AlternativeFootprint {
+    refdes: String,
+    layer: synth_geometry::Layer,
+    origin: synth_geometry::Point,
+    pads: Vec<AlternativePad>,
+    pad_bounds: Option<AlternativeBounds>,
+    courtyard: Option<AlternativeBounds>,
+    pin_nets: Option<std::collections::BTreeMap<String, u32>>,
+}
+
+fn alternative_bounds_contain(outer: AlternativeBounds, inner: AlternativeBounds) -> bool {
+    outer.0 <= inner.0 && outer.1 <= inner.1 && outer.2 >= inner.2 && outer.3 >= inner.3
+}
+
+fn alternative_pads_overlap(a: &AlternativePad, b: &AlternativePad, inner: bool) -> bool {
+    let half_a = if inner { a.inner_half } else { a.outer_half };
+    let half_b = if inner { b.inner_half } else { b.outer_half };
+    (a.at.x_nm - b.at.x_nm).abs() < half_a.0 + half_b.0
+        && (a.at.y_nm - b.at.y_nm).abs() < half_a.1 + half_b.1
+}
+
+fn is_overlaid_alternative(a: &AlternativeFootprint, b: &AlternativeFootprint) -> bool {
+    if a.layer != b.layer {
+        return false;
     }
+    let mut shorted = false;
+    let mut covered_nets = BTreeSet::new();
+    for pad_a in &a.pads {
+        for pad_b in &b.pads {
+            if pad_a.plated || pad_b.plated {
+                // The available footprint data lacks drill dimensions, so a
+                // plated-pad box can only veto a pair on different nets.
+                if alternative_pads_overlap(pad_a, pad_b, false)
+                    && (pad_a.net.is_none() || pad_a.net != pad_b.net)
+                {
+                    shorted = true;
+                }
+                continue;
+            }
+            if alternative_pads_overlap(pad_a, pad_b, true) {
+                match (pad_a.net, pad_b.net) {
+                    (Some(net_a), Some(net_b)) if net_a == net_b => {
+                        covered_nets.insert(net_a);
+                    }
+                    _ => shorted = true,
+                }
+            }
+        }
+    }
+
+    let pin_maps_match = a
+        .pin_nets
+        .as_ref()
+        .zip(b.pin_nets.as_ref())
+        .is_some_and(|(pins_a, pins_b)| pins_a == pins_b);
+    let all_nets = a.pin_nets.as_ref().map_or_else(BTreeSet::new, |pin_nets| {
+        pin_nets.values().copied().collect::<BTreeSet<_>>()
+    });
+    let pad_on_pad = pin_maps_match && all_nets.len() >= 2 && covered_nets == all_nets && !shorted;
+
+    let courtyard_nested = a
+        .courtyard
+        .zip(b.pad_bounds)
+        .is_some_and(|(inner, outer)| alternative_bounds_contain(outer, inner))
+        || b.courtyard
+            .zip(a.pad_bounds)
+            .is_some_and(|(inner, outer)| alternative_bounds_contain(outer, inner));
+    let nested = covered_nets.is_empty()
+        && !shorted
+        && pin_maps_match
+        && all_nets.len() >= 3
+        && a.origin == b.origin
+        && courtyard_nested;
+
+    pad_on_pad || nested
+}
+
+#[cfg(test)]
+mod overlaid_alternative_tests {
+    use super::*;
+
+    fn pad(x: i64, y: i64, net: u32, half: i64) -> AlternativePad {
+        AlternativePad {
+            at: synth_geometry::Point::new(x, y),
+            inner_half: (half, half),
+            outer_half: (half, half),
+            net: Some(net),
+            plated: false,
+        }
+    }
+
+    fn round_pad(x: i64, y: i64, net: u32) -> AlternativePad {
+        AlternativePad {
+            at: synth_geometry::Point::new(x, y),
+            inner_half: (707_000, 707_000),
+            outer_half: (1_000_000, 1_000_000),
+            net: Some(net),
+            plated: false,
+        }
+    }
+
+    fn footprint(
+        refdes: &str,
+        pads: Vec<AlternativePad>,
+        pad_bounds: AlternativeBounds,
+        courtyard: Option<AlternativeBounds>,
+        pin_nets: &[(&str, u32)],
+    ) -> AlternativeFootprint {
+        AlternativeFootprint {
+            refdes: refdes.to_string(),
+            layer: synth_geometry::Layer::Top,
+            origin: synth_geometry::Point::new(0, 0),
+            pads,
+            pad_bounds: Some(pad_bounds),
+            courtyard,
+            pin_nets: Some(
+                pin_nets
+                    .iter()
+                    .map(|(pin, net)| ((*pin).to_string(), *net))
+                    .collect(),
+            ),
+        }
+    }
+
+    #[test]
+    fn bounding_boxes_alone_do_not_count_as_pad_overlap() {
+        let a = footprint(
+            "U1",
+            vec![round_pad(0, 0, 1), pad(10_000_000, 0, 2, 500_000)],
+            (0, 0, 11_000_000, 1_000_000),
+            None,
+            &[("1", 1), ("2", 2)],
+        );
+        let b = footprint(
+            "U1_ALT",
+            vec![
+                // The outer boxes overlap diagonally, but the inscribed
+                // copper squares do not. This is a round-pad false positive.
+                round_pad(1_500_000, 1_500_000, 1),
+                pad(10_000_000, 0, 2, 500_000),
+            ],
+            (0, 0, 11_000_000, 2_000_000),
+            None,
+            &[("1", 1), ("2", 2)],
+        );
+        assert!(!is_overlaid_alternative(&a, &b));
+    }
+
+    #[test]
+    fn nested_alternatives_need_courtyard_containment_and_matching_pin_nets() {
+        let a = footprint(
+            "U1",
+            vec![
+                pad(0, 0, 1, 100),
+                pad(10_000, 0, 2, 100),
+                pad(0, 10_000, 3, 100),
+            ],
+            (-100, -100, 10_100, 10_100),
+            Some((-500, -500, 10_500, 10_500)),
+            &[("1", 1), ("2", 2), ("3", 3)],
+        );
+        let b = footprint(
+            "U1_ALT",
+            vec![
+                pad(3_000, 3_000, 1, 100),
+                pad(5_000, 3_000, 2, 100),
+                pad(4_000, 5_000, 3, 100),
+            ],
+            (2_900, 2_900, 5_100, 5_100),
+            Some((3_000, 3_000, 5_000, 5_000)),
+            &[("1", 1), ("2", 2), ("3", 3)],
+        );
+        assert!(is_overlaid_alternative(&a, &b));
+
+        let not_contained = footprint(
+            "U1_ALT",
+            b.pads
+                .iter()
+                .map(|pad| AlternativePad {
+                    at: pad.at,
+                    inner_half: pad.inner_half,
+                    outer_half: pad.outer_half,
+                    net: pad.net,
+                    plated: pad.plated,
+                })
+                .collect(),
+            b.pad_bounds.unwrap(),
+            Some((-1_000, -1_000, 5_000, 5_000)),
+            &[("1", 1), ("2", 2), ("3", 3)],
+        );
+        assert!(!is_overlaid_alternative(&a, &not_contained));
+
+        let mismapped = footprint(
+            "U1_ALT",
+            b.pads
+                .iter()
+                .map(|pad| AlternativePad {
+                    at: pad.at,
+                    inner_half: pad.inner_half,
+                    outer_half: pad.outer_half,
+                    net: pad.net,
+                    plated: pad.plated,
+                })
+                .collect(),
+            b.pad_bounds.unwrap(),
+            b.courtyard,
+            &[("1", 2), ("2", 1), ("3", 3)],
+        );
+        assert!(!is_overlaid_alternative(&a, &mismapped));
+    }
+}
+
+pub(crate) fn overlaid_alternatives(board: &Board, placement: &Placement) -> Vec<(String, String)> {
     let (_, nets) = build_net_assignments(board);
-    let mut laid: Vec<Laid<'_>> = Vec::new();
+    let mut laid: Vec<AlternativeFootprint> = Vec::new();
     for component in &board.components {
         let Some(part) = component.part.as_ref() else {
             continue;
@@ -1794,81 +2013,117 @@ pub(crate) fn overlaid_alternatives(board: &Board, placement: &Placement) -> Vec
         let Some(placed) = placement.components.iter().find(|p| p.id == component.id) else {
             continue;
         };
-        let Some(pads) = part_pads(part) else {
+        // These rules suppress a KiCad DRC finding, so only infer alternatives
+        // from the actual footprint geometry, never the synthesized fallback.
+        let Some(lib_id) = part.kicad_footprint.as_deref() else {
+            continue;
+        };
+        let Some(source_pads) =
+            synth_layout::kicad_footprint_loader::pads(lib_id).filter(|pads| !pads.is_empty())
+        else {
             continue;
         };
         let origin = synth_place::footprint_origin(Some(part), placed);
-        let pads = pads
+        let mut pad_bounds: Option<AlternativeBounds> = None;
+        let mut pin_nets = std::collections::BTreeMap::new();
+        let mut complete_pin_map = true;
+        let pads = source_pads
             .iter()
             .filter(|pad| !pad.is_npth)
             .map(|pad| {
                 let (dx, dy) = synth_place::footprint_board_offset(pad.center_mm, placed);
-                let (w, h) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
-                let half = if placed.rotation.swaps_extents() {
-                    (h / 2, w / 2)
+                let (inner_w, inner_h) = pad.upright_size_mm();
+                let (inner_w, inner_h) = (mm_to_nm(inner_w), mm_to_nm(inner_h));
+                let inner_half = if placed.rotation.swaps_extents() {
+                    (inner_h / 2, inner_w / 2)
                 } else {
-                    (w / 2, h / 2)
+                    (inner_w / 2, inner_h / 2)
                 };
                 let net = nets
                     .get(&(component.id, pad.number.clone()))
                     .map(|(id, _)| *id);
-                (
-                    synth_geometry::Point::new(origin.x_nm + dx, origin.y_nm + dy),
-                    half,
+                if let Some(net) = net {
+                    if pin_nets
+                        .insert(pad.number.clone(), net)
+                        .is_some_and(|previous| previous != net)
+                    {
+                        complete_pin_map = false;
+                    }
+                } else {
+                    complete_pin_map = false;
+                }
+                // Use a circumscribed box for containment and plated-pad
+                // conservatism, accounting for the pad's own angle.
+                let (half_w, half_h) = (pad.size_mm.0 * 500_000.0, pad.size_mm.1 * 500_000.0);
+                let (sin, cos) = pad.angle_deg.to_radians().sin_cos();
+                let outer_x = (half_w * cos.abs() + half_h * sin.abs()).ceil() as i64;
+                let outer_y = (half_w * sin.abs() + half_h * cos.abs()).ceil() as i64;
+                let outer_half = if placed.rotation.swaps_extents() {
+                    (outer_y, outer_x)
+                } else {
+                    (outer_x, outer_y)
+                };
+                let at = synth_geometry::Point::new(origin.x_nm + dx, origin.y_nm + dy);
+                let bounds = (
+                    at.x_nm - outer_half.0,
+                    at.y_nm - outer_half.1,
+                    at.x_nm + outer_half.0,
+                    at.y_nm + outer_half.1,
+                );
+                pad_bounds = Some(pad_bounds.map_or(bounds, |current| {
+                    (
+                        current.0.min(bounds.0),
+                        current.1.min(bounds.1),
+                        current.2.max(bounds.2),
+                        current.3.max(bounds.3),
+                    )
+                }));
+                AlternativePad {
+                    at,
+                    inner_half,
+                    outer_half,
                     net,
-                )
+                    plated: pad.is_plated_through,
+                }
             })
-            .collect();
-        laid.push(Laid {
-            refdes: &component.refdes,
+            .collect::<Vec<_>>();
+        if !complete_pin_map {
+            pin_nets.clear();
+        }
+        let pin_nets = (!pin_nets.is_empty()).then_some(pin_nets);
+        let courtyard = synth_layout::kicad_footprint_loader::courtyard_rect(lib_id).map(
+            |(cx, cy, width, height)| {
+                let (dx, dy) = synth_place::footprint_board_offset((cx, cy), placed);
+                let (half_w, half_h) = (mm_to_nm(width) / 2, mm_to_nm(height) / 2);
+                let half = if placed.rotation.swaps_extents() {
+                    (half_h, half_w)
+                } else {
+                    (half_w, half_h)
+                };
+                let center = synth_geometry::Point::new(origin.x_nm + dx, origin.y_nm + dy);
+                (
+                    center.x_nm - half.0,
+                    center.y_nm - half.1,
+                    center.x_nm + half.0,
+                    center.y_nm + half.1,
+                )
+            },
+        );
+        laid.push(AlternativeFootprint {
+            refdes: component.refdes.clone(),
             layer: placed.layer,
+            origin,
             pads,
+            pad_bounds,
+            courtyard,
+            pin_nets,
         });
     }
     let mut pairs = Vec::new();
     for (i, a) in laid.iter().enumerate() {
         for b in &laid[i + 1..] {
-            if a.layer != b.layer {
-                continue;
-            }
-            let mut covered = 0;
-            let mut shorted = false;
-            for (at_a, half_a, net_a) in &a.pads {
-                for (at_b, half_b, net_b) in &b.pads {
-                    let apart_x = (at_a.x_nm - at_b.x_nm).abs() - (half_a.0 + half_b.0);
-                    let apart_y = (at_a.y_nm - at_b.y_nm).abs() - (half_a.1 + half_b.1);
-                    if apart_x >= 0 || apart_y >= 0 {
-                        continue;
-                    }
-                    covered += 1;
-                    shorted |= net_a.is_none() || net_a != net_b;
-                }
-            }
-            let nets_of = |laid: &Laid<'_>| -> Option<std::collections::BTreeSet<u32>> {
-                laid.pads.iter().map(|(_, _, net)| *net).collect()
-            };
-            let reach = |laid: &Laid<'_>| {
-                laid.pads.iter().fold(
-                    (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
-                    |(x0, y0, x1, y1), (at, half, _)| {
-                        (
-                            x0.min(at.x_nm - half.0),
-                            y0.min(at.y_nm - half.1),
-                            x1.max(at.x_nm + half.0),
-                            y1.max(at.y_nm + half.1),
-                        )
-                    },
-                )
-            };
-            let (ra, rb) = (reach(a), reach(b));
-            let within = ra.0 < rb.2 && rb.0 < ra.2 && ra.1 < rb.3 && rb.1 < ra.3;
-            let nested = covered == 0
-                && within
-                && nets_of(a)
-                    .zip(nets_of(b))
-                    .is_some_and(|(na, nb)| na.len() >= 3 && na == nb);
-            if (covered > 0 && !shorted) || nested {
-                pairs.push((a.refdes.to_string(), b.refdes.to_string()));
+            if is_overlaid_alternative(a, b) {
+                pairs.push((a.refdes.clone(), b.refdes.clone()));
             }
         }
     }
