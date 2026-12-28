@@ -493,6 +493,10 @@ pub struct WaiveStmt {
     pub code: String,
     pub target: String,
     pub reason: String,
+    /// Written `override`, not `waive`: the author accepts a blocking
+    /// finding of the board check, not a warning.
+    #[serde(default)]
+    pub overrides: bool,
     pub span: Span,
 }
 

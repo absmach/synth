@@ -88,6 +88,118 @@ pub fn run_erc(board: &Board, file: &str) -> Vec<Diagnostic> {
 /// waive, and an unreviewed part stays visible until a person reviews it.
 pub const UNWAIVABLE_CODES: &[&str] = &["W-SYNTH-PART-UNVERIFIED"];
 
+/// The blocking findings an `override` may accept: those of KiCad's board
+/// check that are a judgement about how parts sit, which the designer of a
+/// board is entitled to make. A short, an open connection or copper closer
+/// than the fabricator can make is not on the list and never will be: that
+/// is a board that does not match its schematic or cannot be built.
+pub const OVERRIDABLE_CODES: &[&str] = &[
+    "courtyards_overlap",
+    "pth_inside_courtyard",
+    "npth_inside_courtyard",
+];
+
+/// The parts an override is between: its target, split at spaces and commas.
+#[must_use]
+pub fn override_parts(target: &str) -> Vec<&str> {
+    target
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// The override that accepts a board-check finding of `code` between
+/// `parts`: the same code, and the same parts in any order. One override
+/// accepts one finding; it never switches a check off.
+#[must_use]
+pub fn override_for<'a>(
+    board: &'a Board,
+    code: &str,
+    parts: &[&str],
+) -> Option<&'a synth_ir::Waiver> {
+    board.waivers.iter().find(|waiver| {
+        let named = override_parts(&waiver.target);
+        waiver.overrides
+            && waiver.code == code
+            && OVERRIDABLE_CODES.contains(&code)
+            && !waiver.reason.trim().is_empty()
+            && named.len() == parts.len()
+            && named.iter().all(|part| parts.contains(part))
+            && parts.iter().all(|part| named.contains(part))
+    })
+}
+
+/// Check one `override` and report it. The finding it accepts is raised by
+/// the board check, not here, so there is nothing to mark: what can be
+/// checked is that the code is one an author may override and that the parts
+/// are on the board. A sound override is reported as a note, so a design
+/// with overrides never reads as a plain pass.
+fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mut Vec<Diagnostic>) {
+    let location = Location::from_span(file.to_string(), waiver.source_span);
+    if !OVERRIDABLE_CODES.contains(&waiver.code.as_str()) {
+        out.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-OVERRIDE-001",
+                Severity::Error,
+                "override names a finding that cannot be overridden",
+            )
+            .location(location)
+            .expected(format!("one of: {}", OVERRIDABLE_CODES.join(", ")))
+            .found(format!(
+                "{} cannot be overridden; fix the board",
+                waiver.code
+            ))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-OVERRIDE-001")
+            .build(),
+        );
+        return;
+    }
+    let parts = override_parts(&waiver.target);
+    let missing: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|part| !board.components.iter().any(|c| c.refdes == *part))
+        .collect();
+    if parts.is_empty() || !missing.is_empty() {
+        out.push(
+            DiagnosticBuilder::new(
+                "W-SYNTH-OVERRIDE-002",
+                Severity::Warning,
+                "override names a part the board does not have",
+            )
+            .location(location)
+            .expected("the parts the finding is between, by name, separated by spaces")
+            .found(if parts.is_empty() {
+                "no part is named".to_string()
+            } else {
+                format!(
+                    "no part named {}; it may have been renamed or removed",
+                    missing.join(", ")
+                )
+            })
+            .explanation_url("synth.docs/diagnostics/W-SYNTH-OVERRIDE-002")
+            .build(),
+        );
+        return;
+    }
+    out.push(
+        DiagnosticBuilder::new(
+            "I-SYNTH-OVERRIDE-003",
+            Severity::Info,
+            "the author overrides a board finding",
+        )
+        .location(location)
+        .found(format!(
+            "{} between {}: {}",
+            waiver.code,
+            parts.join(" and "),
+            waiver.reason
+        ))
+        .explanation_url("synth.docs/diagnostics/I-SYNTH-OVERRIDE-003")
+        .build(),
+    );
+}
+
 /// Apply the design's recorded waivers to the diagnostics it produced.
 ///
 /// A waived finding keeps its severity and message and gains a [`WaiverNote`](synth_diagnostics::WaiverNote)
@@ -117,6 +229,10 @@ pub fn apply_waivers(board: &Board, file: &str, diagnostics: &mut Vec<Diagnostic
                 .explanation_url("synth.docs/diagnostics/E-SYNTH-WAIVER-003")
                 .build(),
             );
+            continue;
+        }
+        if waiver.overrides {
+            check_override(board, file, waiver, &mut extra);
             continue;
         }
         let mut matched = false;
@@ -5738,6 +5854,7 @@ mod tests {
             code: "W-SYNTH-CONNECT-009".into(),
             target: "D1".into(),
             reason: reason.into(),
+            overrides: false,
             source_span: Span::new(0, 1),
         }];
         board
@@ -5823,6 +5940,7 @@ mod tests {
             code: "W-SYNTH-PART-UNVERIFIED".into(),
             target: "U1".into(),
             reason: "will review later".into(),
+            overrides: false,
             source_span: Span::new(0, 1),
         }];
         let mut diagnostics = vec![warning("W-SYNTH-PART-UNVERIFIED", "U1 is unreviewed")];

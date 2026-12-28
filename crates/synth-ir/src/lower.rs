@@ -243,6 +243,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                 code: w.code.clone(),
                 target: w.target.clone(),
                 reason: w.reason.clone(),
+                overrides: w.overrides,
                 source_span: w.span,
             }),
             StatementAst::Claim(c) => claims.push(Claim {
