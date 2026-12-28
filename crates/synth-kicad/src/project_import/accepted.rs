@@ -165,7 +165,7 @@ pub(crate) fn read(
     let args = [
         "pcb",
         "drc",
-        "--severity-error",
+        "--severity-all",
         "--format",
         "json",
         "--output",
