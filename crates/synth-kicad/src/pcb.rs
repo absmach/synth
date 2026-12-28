@@ -381,17 +381,17 @@ pub fn build_pcb_with(
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
         let layers = declared_plane_layers(board, *net_id).unwrap_or_else(|| gnd_layers.clone());
         if imported.is_some_and(|zones| {
-            layers.iter().all(|layer| {
-                zones.contains(&(net_name.to_string(), (*layer).to_string()))
-            })
+            layers
+                .iter()
+                .all(|layer| zones.contains(&(net_name.to_string(), (*layer).to_string())))
         }) {
             continue;
         }
         let region = ground_zone_region(board, placement, board_edge, *net_id, &plane_nets);
         for layer in &layers {
-            if imported.is_some_and(|zones| {
-                zones.contains(&(net_name.to_string(), (*layer).to_string()))
-            }) {
+            if imported
+                .is_some_and(|zones| zones.contains(&(net_name.to_string(), (*layer).to_string())))
+            {
                 continue;
             }
             // The first plane keeps the layer-only key so single-ground uuids stay unchanged.
@@ -423,9 +423,8 @@ pub fn build_pcb_with(
         // Each ground fences only the corners inside its own pour region: a corner via
         // in another split ground's half is a dangling island of the wrong net.
         // One layer of ground has nothing to be tied to.
-        let imported_ground_zone = imported.is_some_and(|zones| {
-            zones.iter().any(|(name, _)| name == net_name)
-        });
+        let imported_ground_zone =
+            imported.is_some_and(|zones| zones.iter().any(|(name, _)| name == net_name));
         if board.layers >= 4 && layers.len() > 1 && !imported_ground_zone {
             let inset = mm_to_nm(1.5);
             let holes: Vec<(Point, i64)> = board
