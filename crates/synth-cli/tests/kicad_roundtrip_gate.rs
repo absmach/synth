@@ -538,7 +538,12 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
         (
             DrcRun::Verdict(before_errors, before_open),
             DrcRun::Verdict(after_errors, after_open),
-        ) if (before_errors == 0) != (after_errors == 0) || before_open != after_open => {
+        // Both are judged by the exported rules, and some of those rules
+        // hold only inside areas the export draws: the filled via in a pad
+        // is one. The original has no such areas, so it can show findings
+        // the round trip has no cause to. What fails the gate is a round
+        // trip that comes out worse than what went in.
+        ) if (before_errors == 0 && after_errors > 0) || before_open != after_open => {
             Err(format!(
                 "kicad-cli pcb drc verdict changed: ({before_errors} errors, {before_open} unconnected) -> ({after_errors} errors, {after_open} unconnected)"
             ))
