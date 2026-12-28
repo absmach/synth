@@ -367,29 +367,145 @@ fn check_led_series(
         let Some(part) = led.part.as_ref() else {
             continue;
         };
-        let limited = part.pins.iter().enumerate().any(|(idx, _)| {
-            board
-                .nets_containing(led.id, PinId(idx as u32))
-                .next()
-                .is_some_and(|(_, n)| has_two_pin_kind(board, n, "resistor"))
-        });
-        if limited {
+        if part.pins.is_empty() || led_is_limited(board, led) {
             continue;
         }
+        // A connector shows that the drive is external, not that it limits
+        // current. Keep the finding, but make it a warning until the board
+        // contract can state that current limiting is provided off-board.
+        let external_driver = led_connects_only_off_board(board, led);
+        // What drives the LED may itself set the current: a constant-current
+        // driver, a converter's inductor. Of a part imported from a board,
+        // with nobody having said what it is, that cannot be told, and a
+        // finding that cannot be told is not an error.
+        let unknown = unknown_driver(board, led);
         out.push(Violation {
             template_id: template.id.clone(),
-            severity: template.severity,
+            severity: match (&unknown, external_driver, template.severity) {
+                (Some(_), _, Severity::Error | Severity::Fatal)
+                | (None, true, Severity::Error | Severity::Fatal) => Severity::Warning,
+                (_, _, severity) => severity,
+            },
             span: led.source_span,
             refdes: led.refdes.clone(),
-            detail: "LED has no series current-limiting resistor on either \
+            detail: match unknown {
+                Some(driver) => format!(
+                    "LED has no series current-limiting resistor on either \
+                     terminal, and whether `{driver}` limits its current cannot \
+                     be told: `{driver}` is an imported part nobody has reviewed"
+                ),
+                None if external_driver => "LED has no series current-limiting resistor on either \
+                     terminal; its drive is through a connector, but whether \
+                     the external board limits current is unknown"
+                    .to_string(),
+                None => "LED has no series current-limiting resistor on either \
                      terminal: once forward-biased it overcurrents the driving \
                      pin or rail"
-                .to_string(),
+                    .to_string(),
+            },
             // Fixing requires splitting an existing connect (rewiring),
             // which pure insertion cannot express — diagnostic only.
             suggested_fix: None,
         });
     }
+}
+
+/// Whether an LED's current passes through a resistor: one on either of its
+/// terminals, or on a terminal of any LED in series with it.
+///
+/// LEDs wired end to end carry one current, and a string of them has one
+/// resistor. Two LED terminals joined with nothing else on the net are
+/// such a joint; a net with a third pin on it may split the current, so the
+/// walk stops there.
+fn led_is_limited(board: &Board, led: &Component) -> bool {
+    let mut string = vec![led.id];
+    let mut walked = 0;
+    while let Some(&id) = string.get(walked) {
+        walked += 1;
+        let Some(part) = board.component(id).and_then(|c| c.part.as_ref()) else {
+            continue;
+        };
+        for idx in 0..part.pins.len() {
+            let Some((_, net)) = board.nets_containing(id, PinId(idx as u32)).next() else {
+                continue;
+            };
+            if has_two_pin_kind(board, net, "resistor") {
+                return true;
+            }
+            if let [a, b] = &net.endpoints[..] {
+                let other = if a.component == id {
+                    b.component
+                } else {
+                    a.component
+                };
+                let led = board.component(other).is_some_and(|c| c.kind == "led");
+                if led && !string.contains(&other) {
+                    string.push(other);
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Kinds of part that can set an LED's current themselves.
+const CURRENT_SETTING_KINDS: &[&str] = &[
+    "ic",
+    "transistor",
+    "mosfet",
+    "inductor",
+    "transformer",
+    "module",
+];
+
+/// The part on one of the LED's terminals that may set its current, when it
+/// is an imported part with no reviewer: its refdes.
+fn unknown_driver(board: &Board, led: &Component) -> Option<String> {
+    let part = led.part.as_ref()?;
+    (0..part.pins.len()).find_map(|idx| {
+        let (_, net) = board.nets_containing(led.id, PinId(idx as u32)).next()?;
+        net.endpoints.iter().find_map(|endpoint| {
+            let other = board.component(endpoint.component)?;
+            let imported = other.part.as_ref()?.provenance.as_ref().is_some_and(|p| {
+                matches!(p.source, synth_registry::ProvenanceSource::Imported)
+                    && p.reviewed_by.as_deref().unwrap_or("").trim().is_empty()
+            });
+            (imported && CURRENT_SETTING_KINDS.contains(&other.kind.as_str()))
+                .then(|| other.refdes.clone())
+        })
+    })
+}
+
+/// Component kinds through which a net leaves the board.
+const BOARD_EDGE_KINDS: &[&str] = &["connector", "jack", "header", "terminal_block", "terminal"];
+
+/// Whether every connected LED terminal reaches a board edge through nets
+/// containing only LEDs and connectors. This establishes that the driver is
+/// external, but not that external circuitry limits current.
+fn led_connects_only_off_board(board: &Board, led: &Component) -> bool {
+    let Some(part) = led.part.as_ref() else {
+        return false;
+    };
+    let kind_of = |id| board.component(id).map(|c| c.kind.as_str());
+    let mut terminals = 0;
+    for idx in 0..part.pins.len() {
+        let Some((_, net)) = board.nets_containing(led.id, PinId(idx as u32)).next() else {
+            continue;
+        };
+        terminals += 1;
+        let mut leaves = false;
+        for endpoint in &net.endpoints {
+            match kind_of(endpoint.component) {
+                Some("led") => {}
+                Some(kind) if BOARD_EDGE_KINDS.contains(&kind) => leaves = true,
+                _ => return false,
+            }
+        }
+        if !leaves {
+            return false;
+        }
+    }
+    terminals >= 2
 }
 
 fn check_flyback(
@@ -1325,6 +1441,157 @@ mod tests {
             v.iter().all(|x| x.template_id != "led_current_limit"),
             "current-limited LED must not violate: {v:?}"
         );
+    }
+
+    /// An LED on a part imported from a board, with no reviewer: what that
+    /// part does is not known, so the missing resistor is a warning that
+    /// names it. The same LED on a part somebody reviewed is an error.
+    #[test]
+    fn an_led_on_an_unreviewed_imported_part_is_a_warning() {
+        let driven_by = |part: Part| {
+            board(
+                vec![comp(0, "D1", "led", led_part()), comp(1, "T1", "ic", part)],
+                vec![
+                    net(1, "gnd", vec![(0, 0), (1, 1)]),
+                    net(2, "drive", vec![(0, 1), (1, 2)]),
+                ],
+            )
+        };
+        let imported = Part {
+            provenance: Some(synth_registry::Provenance {
+                source: synth_registry::ProvenanceSource::Imported,
+                ..Default::default()
+            }),
+            ..mcu_part()
+        };
+        let led = |b: &Board| -> Vec<Violation> {
+            check_board(b, &kg())
+                .into_iter()
+                .filter(|x| x.template_id == "led_current_limit")
+                .collect()
+        };
+        let unknown = led(&driven_by(imported));
+        assert_eq!(unknown.len(), 1, "{unknown:?}");
+        assert_eq!(unknown[0].severity, Severity::Warning);
+        assert!(unknown[0].detail.contains("`T1`"), "{}", unknown[0].detail);
+        let known = led(&driven_by(mcu_part()));
+        assert_eq!(known[0].severity, Severity::Error);
+    }
+
+    /// Connector-only LED nets do not prove that external circuitry limits
+    /// current, so retain the finding as a warning. A local MCU makes the
+    /// unchecked current-limit condition an error again.
+    #[test]
+    fn leds_driven_only_through_a_connector_warn_without_limit_evidence() {
+        let leds = |extra: Vec<Component>, a: Vec<(u32, u32)>| {
+            let mut components = vec![
+                comp(0, "D1", "led", led_part()),
+                comp(1, "D2", "led", led_part()),
+                comp(2, "J1", "connector", r_part()),
+            ];
+            components.extend(extra);
+            let mut net_a = vec![(0, 0), (1, 1), (2, 0)];
+            net_a.extend(a);
+            board(
+                components,
+                vec![
+                    net(1, "a", net_a),
+                    net(2, "b", vec![(0, 1), (1, 0), (2, 1)]),
+                ],
+            )
+        };
+        let external = check_board(&leds(vec![], vec![]), &kg())
+            .into_iter()
+            .filter(|x| x.template_id == "led_current_limit")
+            .collect::<Vec<_>>();
+        assert_eq!(external.len(), 2, "{external:?}");
+        assert!(external.iter().all(|x| x.severity == Severity::Warning));
+        assert!(external.iter().all(|x| x.detail.contains("external board")));
+        let driven_here = leds(vec![comp(3, "U1", "mcu", mcu_part())], vec![(3, 2)]);
+        let local = check_board(&driven_here, &kg())
+            .into_iter()
+            .filter(|x| x.template_id == "led_current_limit")
+            .collect::<Vec<_>>();
+        assert_eq!(local.len(), 2, "{local:?}");
+        assert!(local.iter().all(|x| x.severity == Severity::Error));
+    }
+
+    /// Three LEDs end to end between `top` and `bottom`, with whatever else
+    /// the caller puts on those two nets.
+    fn led_string(extra: Vec<Component>, top: Vec<(u32, u32)>, bottom: Vec<(u32, u32)>) -> Board {
+        let mut components = vec![
+            comp(0, "D1", "led", led_part()),
+            comp(1, "D2", "led", led_part()),
+            comp(2, "D3", "led", led_part()),
+        ];
+        components.extend(extra);
+        let ends = |own: (u32, u32), more: Vec<(u32, u32)>| {
+            let mut all = vec![own];
+            all.extend(more);
+            all
+        };
+        board(
+            components,
+            vec![
+                net(1, "top", ends((0, 0), top)),
+                net(2, "d1_d2", vec![(0, 1), (1, 0)]),
+                net(3, "d2_d3", vec![(1, 1), (2, 0)]),
+                net(4, "bottom", ends((2, 1), bottom)),
+            ],
+        )
+    }
+
+    fn led_violations(board: &Board) -> Vec<String> {
+        check_board(board, &kg())
+            .into_iter()
+            .filter(|x| x.template_id == "led_current_limit")
+            .map(|x| x.refdes)
+            .collect()
+    }
+
+    #[test]
+    fn a_string_of_leds_shares_the_resistor_at_its_end() {
+        // rail - D1 - D2 - D3 - R1 - gnd: one current through all four.
+        let b = led_string(
+            vec![
+                comp(3, "R1", "resistor", r_part()),
+                comp(4, "U1", "mcu", mcu_part()),
+            ],
+            vec![(4, 0)],
+            vec![(3, 0)],
+        );
+        assert!(led_violations(&b).is_empty(), "{:?}", led_violations(&b));
+    }
+
+    #[test]
+    fn a_string_of_leds_with_no_resistor_violates_for_each() {
+        let b = led_string(
+            vec![comp(4, "U1", "mcu", mcu_part())],
+            vec![(4, 0)],
+            vec![(4, 1)],
+        );
+        assert_eq!(led_violations(&b), ["D1", "D2", "D3"]);
+    }
+
+    #[test]
+    fn a_resistor_past_a_branch_does_not_cover_the_led_before_it() {
+        // D1 and D2 both hang on `node` with a chip pin: the current may
+        // split there, so D2's resistor says nothing about D1.
+        let b = board(
+            vec![
+                comp(0, "D1", "led", led_part()),
+                comp(1, "D2", "led", led_part()),
+                comp(2, "R1", "resistor", r_part()),
+                comp(3, "U1", "mcu", mcu_part()),
+            ],
+            vec![
+                net(1, "rail", vec![(0, 0), (3, 0)]),
+                net(2, "node", vec![(0, 1), (1, 0), (3, 2)]),
+                net(3, "d2_r1", vec![(1, 1), (2, 0)]),
+                net(4, "gnd", vec![(2, 1), (3, 1)]),
+            ],
+        );
+        assert_eq!(led_violations(&b), ["D1"]);
     }
 
     #[test]
