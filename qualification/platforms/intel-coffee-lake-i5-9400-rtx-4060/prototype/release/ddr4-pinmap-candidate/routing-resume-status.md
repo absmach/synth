@@ -11,7 +11,7 @@
 - The GND pass reduced the KiCad count to 20. Subsequent incremental passes closed `net_292`, `net_207`, `net_215`, and `net_210`.
 - Independent KiCad 10 DRC on `resume-net210-211-v046.kicad_pcb` reports 17 unconnected items: four GND zone links and 13 signal nets: `net_31`, `net_44`, `net_55`, `net_63`, `net_68`, `net_82`, `net_140`, `net_151`, `net_154`, `net_162`, `net_174`, and `net_211`.
 - The same DRC reports 44 warnings: 24 library footprint issues, 8 silk-over-copper, 7 dangling tracks, 4 footprint mismatches, and 1 dangling via. The report is `ddr_signal_150_217_drc.json`.
-- A targeted under-pad microvia experiment created five CPU escape stubs, but routing those nets did not reduce the independent unconnected count and increased the warning count to 49. That experiment was not promoted; the canonical board remains the 17-open/44-warning checkpoint above.
+- A targeted under-pad microvia experiment created five CPU escape stubs, but routing those nets did not reduce the independent unconnected count and increased the warning count to 49. A second pass enabled filled microvias-in-pad and created 11 socket escapes; KRT still routed 0/11 even with U1's BGA exclusion zone disabled. A focused `net_31` retry with three suggested blockers also failed. These experiments were not promoted; the canonical board remains the 17-open/44-warning checkpoint above.
 - The last GND pass connected 369/374 KRT pad pairs; KiCad still finds four disconnected GND zone links. Its result is retained as `resume-gnd-closure-v046.kicad_pcb`.
 
 ## Remaining route blockers
