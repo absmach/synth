@@ -2,13 +2,17 @@
 
 ## Canonical board
 
-`i5_9400_b360_ddr_signal_150_217.kicad_pcb` is the single current board candidate: 14 copper layers, 177 footprints, 450 nets, and 1,511 assigned pin endpoints. Its editable Synth source and placement sidecar are in this directory. The saved `.copper.toml` was extracted from this same KiCad board; it preserves track/via layer spans.
+`i5_9400_b360_ddr_signal_150_217.kicad_pcb` is the single current board candidate: 14 copper layers, 177 footprints, 450 nets, and 1,513 assigned pin endpoints. Its editable Synth source and placement sidecar are in this directory. The saved `.copper.toml` was extracted from this same KiCad board; it preserves track/via layer spans.
 
-The source-to-board pad/net comparison is exact for the current source: 450 nets and 1,511 endpoints. The board is fully connected in the saved checkpoint. Independent KiCad 10.0.9 DRC with zones refilled reports 0 errors, 0 unconnected items, and 49 warnings (24 footprint-library issues, 12 silkscreen-to-edge, 8 silkscreen-to-mask, 4 footprint mismatches, 1 dangling via). The authoritative report is `final-14layer-drc.json`.
+The source-to-board pad/net comparison is exact for the current source: 450 nets and 1,513 endpoints. The board is fully connected in the saved checkpoint. Independent KiCad 10.0.9 DRC with zones refilled reports 0 errors, 0 unconnected items, and 49 warnings (24 footprint-library issues, 12 silkscreen-to-edge, 8 silkscreen-to-mask, 4 footprint mismatches, 1 dangling via). The authoritative report is `final-14layer-drc.json`.
 
 ## Latest targeted correction
 
 Reviewer found that the CPU fan +12 V feed was only 0.127 mm wide despite the 0.60 mm `PROTO_PWR` rule. The saved board segment from `(51.5, 230.0)` to `(46.0, 224.5)` on `In11.Cu` is now 0.60 mm. Re-running independent KiCad DRC on the edited board still reports 0 errors and 0 unconnected items, with the same 49 warnings.
+
+## Latest reviewer pass
+
+Synth validation found DIMM B bulk capacitors C67 and C69 had floating VDDQ pads. Both pads are now assigned to the shared `DIMM_1V2` rail in the canonical source. KiCadRoutingTools routed the targeted rail pass (66/66 pads, 2 edges, 0 failed edges, 0 vias); independent KiCad DRC remains at 0 errors, 0 unconnected items, and 49 warnings. Synth-to-board pad/net parity is 1,513/1,513. See `review-pass30-dimm-vddq.json` for the pass record.
 
 ## Open electrical and qualification issues
 

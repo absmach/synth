@@ -8,11 +8,11 @@ The earlier 12-layer board is superseded and is not the canonical design. Stale 
 
 - Synth: [`i5_9400_b360_microatx_ddr4_pinmap_candidate.synth`](ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth)
 - Placement sidecar: [`i5_9400_b360_microatx_ddr4_pinmap_candidate.placement.layout.toml`](ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.placement.layout.toml)
-- Saved routed copper snapshot: [`i5_9400_b360_microatx_ddr4_pinmap_candidate.copper.toml`](ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.copper.toml) (imported from this same board; 10,378 tracks, 1,988 vias, 12 zones)
+- Saved routed copper snapshot: [`i5_9400_b360_microatx_ddr4_pinmap_candidate.copper.toml`](ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.copper.toml) (imported from this same board; 10,318 tracks, 1,988 vias, 12 zones)
 - Routed KiCad board: [`i5_9400_b360_ddr_signal_150_217.kicad_pcb`](ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb)
 - Routing and DRC reports: [`ddr_signal_150_217_route.json`](ddr4-pinmap-candidate/ddr_signal_150_217_route.json), [`final-14layer-drc.json`](ddr4-pinmap-candidate/final-14layer-drc.json)
 
-The design has 450 nets and 1,511 assigned pin endpoints. Independent netlist parity reports 1,511/1,511 matching pads. KiCad 10.0.9 with zones refilled reports 0 unconnected items and no DRC errors; 49 warnings remain, chiefly imported-footprint and silkscreen warnings. The CPU fan +12 V feed trace was widened to the 0.60 mm power-net rule and rechecked with the same DRC result. KiCadRoutingTools' full-board connectivity check reports `OK`.
+The design has 450 nets and 1,513 assigned pin endpoints. Independent netlist parity reports 1,513/1,513 matching pads. KiCad 10.0.9 with zones refilled reports 0 unconnected items and no DRC errors; 49 warnings remain, chiefly imported-footprint and silkscreen warnings. The CPU fan +12 V feed trace was widened to the 0.60 mm power-net rule. DIMM B bulk capacitors C67 and C69 are now connected to the shared CPU/DIMM 1.2 V rail; the targeted route connected 66/66 rail pads with 0 vias. KiCadRoutingTools' full-board connectivity check reports `OK`.
 
 ### Images
 
