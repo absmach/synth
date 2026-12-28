@@ -1,6 +1,6 @@
 {
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "checkpoint": "passives-12layer-hdi-ground-stitches",
+  "checkpoint": "passives-12layer-hdi-ground-stitches-route80-targeted-cleanup",
   "components": 36,
   "nets": 336,
   "copper_layers": 12,
@@ -16,16 +16,45 @@
   "independent_kicad_drc": {
     "version": "10.0.9",
     "refill_zones": true,
-    "unconnected_items": 6,
-    "warnings": 30,
-    "errors": 0
+    "unconnected_items": 0,
+    "warnings": 31,
+    "errors": 0,
+    "warning_breakdown": {
+      "missing_local_footprint_library": 28,
+      "silkscreen_edge_clearance": 2,
+      "remaining_ground_track_stub": 1
+    }
   },
-  "remaining_open_items_by_net": {
-    "+12V": 2,
-    "GND": 1,
-    "VCCSA": 1,
-    "CPU_RESETN": 1,
-    "VCORE": 1
-  },
-  "status": "partial; routing not complete"
+  "remaining_open_items_by_net": {},
+  "status": "all nets connected; independent KiCad DRC has 0 unconnected items and 0 errors",
+  "routing_passes": [
+    {
+      "pass": "77",
+      "router": "KiCad Routing Tools",
+      "scope": [
+        "+12V",
+        "VCCSA",
+        "CPU_RESETN",
+        "VCORE"
+      ],
+      "routed_nets": 4,
+      "failed_nets": 0,
+      "candidate": "review-pass77-open4-targeted.kicad_pcb"
+    },
+    {
+      "pass": "78",
+      "router": "KiCad Routing Tools",
+      "scope": [
+        "GND"
+      ],
+      "routed_nets": 1,
+      "failed_nets": 0,
+      "candidate": "review-pass78-ground-targeted.kicad_pcb"
+    },
+    {
+      "pass": "80",
+      "action": "removed two isolated ground stubs; KiCad recheck retained zero unconnected items",
+      "candidate": "review-pass80-ground-stub-cleanup.kicad_pcb"
+    }
+  ]
 }

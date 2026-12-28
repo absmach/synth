@@ -1,9 +1,5 @@
-Independent KiCad 10.0.9 connectivity result after zone refill for the saved
-36-component, 336-net, 12-layer board: 6 unconnected items remain.
+Independent KiCad 10.0.9 connectivity result after zone refill for the saved 36-component, 336-net, 12-layer board: 0 unconnected items.
 
-Open items by net: +12V 2, GND 1, VCCSA 1, CPU_RESETN 1, VCORE 1.
-The KiCad DRC report has 0 errors and 30 warnings (28 missing local
-footprint-library configuration warnings and 2 silk-edge warnings).
+KRT targeted pass 77 routed +12V, VCCSA, CPU_RESETN, and VCORE. Pass 78 connected the remaining GND plane island. A cleanup pass removed two isolated GND stubs and KiCad DRC reconfirmed zero open items. The DRC report has 0 errors and 31 warnings: 28 local footprint-library configuration warnings, 2 silk-edge warnings, and 1 remaining GND track-dangling warning.
 
-ERC, Synth MCP qualification, and netlist parity have not been rerun for this
-checkpoint. Earlier zero-open evidence is stale.
+ERC, Synth MCP qualification, netlist parity, and fabrication outputs have not been rerun for this final routed checkpoint.

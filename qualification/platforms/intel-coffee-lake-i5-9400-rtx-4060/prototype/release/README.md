@@ -8,37 +8,32 @@ nets, including added decoupling passives.
 
 ## Routing checkpoint
 
-`i5_9400_b360_microatx_prototype.kicad_pcb` is the best saved candidate.
-KiCad 10.0.9, after zone refill, reports 6 unconnected items and 30 warnings:
-28 missing local footprint-library configuration warnings and 2 silk-edge
-warnings. The remaining open nets are +12V (2), GND (1), VCCSA (1), CPU_RESETN
-(1), and VCORE (1). Routing is not complete.
+`i5_9400_b360_microatx_prototype.kicad_pcb` is the current saved candidate.
+It has 36 components, 336 nets and 12 copper layers. Two targeted KRT passes
+closed the remaining +12V, VCCSA, CPU_RESETN, VCORE and GND connectivity while
+preserving this board's own routed copper. KiCad 10.0.9 DRC after zone refill
+reports **0 unconnected items and 0 errors**. It reports 31 warnings: 28 local
+footprint-library configuration warnings, 2 silk-edge warnings and 1 remaining
+GND track-dangling warning. Two isolated GND stubs were removed and the board
+was rechecked.
 
-The candidate preserves this board's own routed copper. Its GND inner planes
-and 26 0.25/0.10 mm HDI ground microvia-in-pad stitches were checked with
-KiCad DRC; the Synth source declares the via-in-pad process requirement. The
-reproducible stitch helper is
-`stitch_ground_microvias.py`. A targeted KRT pass on the remaining nets did
-not reduce the independent KiCad open count; its dangling-via output was
-rejected.
-
-The matching Synth checkpoint and sidecars are `i5_9400_b360_microatx_prototype_routed.synth`,
+The routed Synth source and sidecars are `i5_9400_b360_microatx_prototype_routed.synth`,
 `i5_9400_b360_microatx_prototype_routed.copper.toml`, and
-`i5_9400_b360_microatx_prototype_routed.placement.layout.toml`. The imported
-prototype parts are in `user-registry/`.
-The existing 3D renders and `fabrication-latest.zip` predate this checkpoint
-and do not represent the current board.
+`i5_9400_b360_microatx_prototype_routed.placement.layout.toml`. The copper
+sidecar was refreshed from the connected candidate. The imported prototype
+parts are in `user-registry/`. Ground stitching uses 26 0.25/0.10 mm HDI
+microvia-in-pad stitches; the Synth source declares the required filled/capped
+via-in-pad process.
 
 ## Evidence status
 
-- `current-routed-candidate-drc.json`: current KiCad DRC result after zone
-  refill (6 unconnected items, 30 warnings).
+- `current-routed-candidate-drc.json`: current KiCad DRC after zone refill
+  (0 unconnected items, 0 errors, 31 warnings).
 - `current-routed-candidate-routing.json` and
-  `current-routed-candidate-connectivity.txt`: current routing checkpoint and
-  remaining opens.
-- ERC, full Synth MCP qualification, and netlist-parity evidence have not been
-  rerun for this 36-component checkpoint. Older evidence files are marked
-  stale until those checks are repeated.
+  `current-routed-candidate-connectivity.txt`: targeted route passes and final
+  connectivity result.
+- ERC, full Synth MCP qualification, netlist-parity and fabrication evidence
+  still need to be rerun for this final routed checkpoint.
 
 This is a topology prototype, not a functionally qualified or manufacturing
 ready motherboard. CPU, PCH, socket and memory pin maps remain conceptual;
