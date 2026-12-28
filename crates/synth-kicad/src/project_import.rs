@@ -550,7 +550,7 @@ struct MatchedBoard<'a> {
     nets: BTreeMap<String, Vec<(String, String)>>,
     /// Nets the schematic drives through a power symbol.
     power_nets: BTreeSet<String>,
-    /// `REFDES.PIN` the schematic marks no-connect.
+    /// `REFDES.PIN` explicitly or implicitly left unconnected on the board.
     no_connects: Vec<String>,
 }
 
@@ -652,11 +652,11 @@ fn match_parts<'a>(
         }
         // Decided once per footprint id, on its first instance, like the copy.
         let symbol = drawing.and_then(|drawing| drawing.symbols.get(&refdes));
-         let match_result = find_part(footprint, registry, symbol).filter(|(_, how)| {
-             !(matches!(*how, "footprint" | "footprint_value")
-                 && *copy_differs
-                     .entry(footprint.lib_id.clone())
-                     .or_insert_with(|| board_copy_differs(footprint, generated_dir)))
+        let board_copy_differs = *copy_differs
+            .entry(footprint.lib_id.clone())
+            .or_insert_with(|| board_copy_differs(footprint, generated_dir));
+        let match_result =
+            find_part(footprint, registry, symbol).filter(|_| !board_copy_differs);
         });
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
             (
@@ -741,6 +741,7 @@ fn match_parts<'a>(
             }
         }
         let mut missing: BTreeSet<String> = BTreeSet::new();
+        let mut connected_pins = BTreeSet::new();
         for pad in &footprint.pads {
             let Some(net) = pad.net_name.as_deref().filter(|n| !n.is_empty()) else {
                 continue;
@@ -758,6 +759,24 @@ fn match_parts<'a>(
                 .entry(net.to_string())
                 .or_default()
                 .push((refdes.clone(), pin_name.clone()));
+            connected_pins.insert(pad.number.clone());
+        }
+        // Preserve an unassigned physical pad as an explicit no-connect. If
+        // it is left implicit, pin reconciliation can mistake a hidden power
+        // pin in a stock symbol for a new rail connection on export. A pad
+        // that shares a number with another net-assigned pad remains wired.
+        for pad in &footprint.pads {
+            if pad.net_name.as_deref().is_some_and(|net| !net.is_empty())
+                || connected_pins.contains(&pad.number)
+            {
+                continue;
+            }
+            if let Some(pin_name) = number_to_name
+                .get(&pad.number)
+                .filter(|name| is_identifier(name))
+            {
+                matched.no_connects.push(format!("{refdes}.{pin_name}"));
+            }
         }
         for number in missing {
             report.warn(
@@ -787,6 +806,8 @@ fn match_parts<'a>(
         endpoints.sort();
         endpoints.dedup();
     }
+    matched.no_connects.sort();
+    matched.no_connects.dedup();
     if let Some(drawing) = drawing {
         let unplaced: Vec<_> = drawing
             .symbols
@@ -952,7 +973,13 @@ fn copy_board_footprint(
     user_registry: &Path,
     report: &mut ImportReport,
 ) -> String {
-    if footprint_in_kicad_library(&footprint.lib_id) {
+    if let Some(stock) =
+        synth_layout::kicad_footprint_loader::stock_footprint_text(&footprint.lib_id)
+    {
+        if !board_copy_differs_from_stock(footprint, &stock) {
+            return footprint.lib_id.clone();
+        }
+    } else if footprint_in_kicad_library(&footprint.lib_id) {
         return footprint.lib_id.clone();
     }
     let (library, base) = footprint_copy_id(&footprint.lib_id);
@@ -1017,6 +1044,26 @@ fn copy_board_footprint(
     lib_id
 }
 
+/// Whether a footprint draws geometry on KiCad's board-outline layer. A
+/// stock connector can be edited in the board copy to remove these lines;
+/// resolving it back to the library would incorrectly turn component body
+/// graphics into open board-outline segments during export.
+fn footprint_has_edge_cuts(text: &str) -> bool {
+    text.contains("(layer \"Edge.Cuts\")") || text.contains("(layer Edge.Cuts)")
+}
+
+fn board_copy_differs_from_stock(footprint: &Footprint, stock: &str) -> bool {
+    if footprint_has_edge_cuts(&footprint.source) != footprint_has_edge_cuts(stock) {
+        return true;
+    }
+    let board_zone_connects: BTreeMap<String, u8> = footprint
+        .pads
+        .iter()
+        .filter_map(|pad| pad.zone_connect.map(|value| (pad.number.clone(), value)))
+        .collect();
+    board_zone_connects != synth_layout::kicad_footprint_loader::pad_zone_connects_from_text(stock)
+}
+
 /// True when the user registry already holds a copy of this board-local
 /// footprint id whose pads are not this board's.
 ///
@@ -1025,6 +1072,11 @@ fn copy_board_footprint(
 /// would put the other board's pads under this board's copper, so the match
 /// is refused and this board gets its own copy and part.
 fn board_copy_differs(footprint: &Footprint, user_registry: &Path) -> bool {
+    if let Some(stock) =
+        synth_layout::kicad_footprint_loader::stock_footprint_text(&footprint.lib_id)
+    {
+        return board_copy_differs_from_stock(footprint, &stock);
+    }
     if footprint_in_kicad_library(&footprint.lib_id) {
         return false;
     }

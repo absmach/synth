@@ -191,6 +191,42 @@ pub fn bundled_footprint_exists(lib_id: &str) -> bool {
         .any(|root| footprint_file(root, lib, name).is_file())
 }
 
+/// Read the installed KiCad library's footprint text, ignoring user overlays.
+/// Project import uses this to detect board-local edits to a stock footprint.
+#[must_use]
+pub fn stock_footprint_text(lib_id: &str) -> Option<String> {
+    let (lib, name) = lib_id.split_once(':')?;
+    stock_footprint_roots()
+        .into_iter()
+        .map(|root| footprint_file(&root, lib, name))
+        .find_map(|path| std::fs::read_to_string(path).ok())
+}
+
+/// Read pad-specific zone-connection overrides from a KiCad footprint text.
+/// The map omits pads that inherit the footprint or zone default.
+#[must_use]
+pub fn pad_zone_connects_from_text(text: &str) -> std::collections::BTreeMap<String, u8> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut pos = 0;
+    while let Some(start) = find_next_block(text, pos, &["(pad "]) {
+        let Some(end) = balanced_paren_end(text, start) else {
+            break;
+        };
+        let block = &text[start..end];
+        let zone_connect = block
+            .find("(zone_connect ")
+            .and_then(|index| block[index + "(zone_connect ".len()..].split(')').next())
+            .and_then(|value| value.trim().parse::<u8>().ok());
+        if let Some(pad) = parse_pad(block)
+            && let Some(zone_connect) = zone_connect
+        {
+            out.insert(pad.number, zone_connect);
+        }
+        pos = end;
+    }
+    out
+}
+
 /// Whether `lib_id` resolves to a footprint, from the user's directories or
 /// KiCad's; when it does not, the stock library's names closest to it. `None`
 /// when KiCad's footprint library is not installed here, so absence proves

@@ -144,6 +144,10 @@ fn kicad_drc_with_setup(
             Ok(()) => {}
             Err(error) => return DrcRun::Failed(error),
         }
+        match normalize_board_net_classes(&board, setup_source) {
+            Ok(()) => {}
+            Err(error) => return DrcRun::Failed(error),
+        }
     }
     for extension in ["kicad_pro", "kicad_dru"] {
         let source = rules_dir.join(format!("{rules_stem}.{extension}"));
@@ -257,6 +261,104 @@ fn normalize_board_setup(target: &Path, source: &Path) -> Result<(), String> {
     normalized.push_str(&target_text[target_end..]);
     std::fs::write(target, normalized)
         .map_err(|error| format!("the exported board setup could not be normalized: {error}"))
+}
+
+/// Return source-order spans of top-level S-expression forms with this head.
+fn top_level_form_spans(text: &str, wanted: &str) -> Result<Vec<(usize, usize)>, String> {
+    let bytes = text.as_bytes();
+    let mut depth = 0_i32;
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut active = None;
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+        } else if byte == b'"' {
+            quoted = true;
+        } else if byte == b'(' {
+            if depth == 1 {
+                let head_start = i + 1;
+                let head_end = bytes[head_start..]
+                    .iter()
+                    .position(|byte| byte.is_ascii_whitespace() || *byte == b'(' || *byte == b')')
+                    .map_or(bytes.len(), |offset| head_start + offset);
+                if &text[head_start..head_end] == wanted {
+                    active = Some(i);
+                }
+            }
+            depth += 1;
+        } else if byte == b')' {
+            depth -= 1;
+            if depth == 1
+                && let Some(start) = active.take()
+            {
+                spans.push((start, i + 1));
+            }
+            if depth < 0 {
+                return Err("the board has unbalanced parentheses".to_string());
+            }
+        }
+        i += 1;
+    }
+    if depth != 0 || quoted {
+        return Err("the board has an unclosed S-expression".to_string());
+    }
+    Ok(spans)
+}
+
+/// Restore the source board's top-level net-class declarations for DRC. Synth
+/// currently emits its own net classes in the board; those declarations take
+/// precedence over the same project file and would make this comparison use
+/// different clearance and via rules on the exported copy.
+fn normalize_board_net_classes(target: &Path, source: &Path) -> Result<(), String> {
+    let source_text = std::fs::read_to_string(source)
+        .map_err(|error| format!("the source board could not be read: {error}"))?;
+    let target_text = std::fs::read_to_string(target)
+        .map_err(|error| format!("the exported board could not be read: {error}"))?;
+    let source_spans = top_level_form_spans(&source_text, "net_class")?;
+    let target_spans = top_level_form_spans(&target_text, "net_class")?;
+    if target_spans.is_empty() && source_spans.is_empty() {
+        return Ok(());
+    }
+    let source_forms = source_spans
+        .iter()
+        .map(|&(start, end)| &source_text[start..end])
+        .collect::<Vec<_>>()
+        .join("\n");
+    let normalized = if target_spans.is_empty() {
+        let insert_at = target_text
+            .rfind(')')
+            .ok_or_else(|| "the exported board has no root form".to_string())?;
+        format!(
+            "{}\n{}\n{}",
+            &target_text[..insert_at],
+            source_forms,
+            &target_text[insert_at..]
+        )
+    } else {
+        let mut normalized = String::with_capacity(target_text.len() + source_forms.len());
+        let mut cursor = 0;
+        for (index, (start, end)) in target_spans.into_iter().enumerate() {
+            normalized.push_str(&target_text[cursor..start]);
+            if index == 0 {
+                normalized.push_str(&source_forms);
+            }
+            cursor = end;
+        }
+        normalized.push_str(&target_text[cursor..]);
+        normalized
+    };
+    std::fs::write(target, normalized)
+        .map_err(|error| format!("the normalized board could not be written: {error}"))
 }
 
 /// The copper a board carries that the sidecar is expected to carry over.
