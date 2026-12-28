@@ -36,12 +36,15 @@ and the MCP `synth_route`/`synth_export` tools run the single selected
 engine. The first routing command on a fresh install provisions a
 missing engine automatically (`SYNTH_NO_AUTO_SETUP=1` disables that).
 
-## Route with Tau (experimental)
+## Route with Tau (default)
 
-Tau is optional. Synth builds, routes and passes `synth routers --setup`
-without it: the default engine, automatic placement routing, the `--best-of`
-portfolio and the MCP `synth_build` fallback never pick it, and setup never
-installs it. It runs only when `--router tau` (MCP `router: "tau"`) names it.
+Tau is the default engine: with no `--router` named, a board routes with Tau,
+automatic placement routing tries it first, and the `--best-of` portfolio and
+the MCP `synth_build` fallback include it. Any other engine is still chosen
+with `--router` (MCP `router`). Tau is built from its own checkout and setup
+does not install it, so a machine may lack it. Synth builds, routes and passes
+`synth routers --setup` without it: FastRoute then routes in its place, and
+the routing record names the engine that did.
 
 Build the Tau CLI in a separate checkout and put KiCad 10.0.x's `kicad-cli` on
 `PATH`. From Synth with the checkouts side by side, run
@@ -55,9 +58,7 @@ target/release/synth route examples/divider/divider.synth --router tau
 ```
 
 The CLI option `--tau-binary` takes precedence over `SYNTH_TAU_BIN`, then Synth
-looks for `tau` on `PATH`. MCP calls can pass `tau_binary`. Select Tau explicitly.
-Automatic placement routing, the default engine and the `--best-of` portfolio
-keep their existing choices during qualification.
+looks for `tau` on `PATH`. MCP calls can pass `tau_binary`.
 
 Synth hands the exported board to `tau autoroute`. Tau reads widths,
 clearances, via sizes and custom rules from the KiCad project beside the
@@ -178,10 +179,10 @@ For [W-SYNTH-DRC-016](diagnostics/W-SYNTH-DRC-016.md), use the larger of `dielec
 |---|---|---|---|---|---|
 | [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools) | `kicad-routing-tools` | v0.24.5 | MIT | Python + compiled Rust core, KiCad `pcbnew` | reads/writes `.kicad_pcb` via its helper chain |
 | [FreeRouting](https://github.com/freerouting/freerouting) | `freerouting` | 2.6.0 | GPL-3.0 | JVM (Java 25 recommended) | Specctra DSN → SES |
-| [FastRoute](https://github.com/parisxmas/fastroute) (default) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
+| [FastRoute](https://github.com/parisxmas/fastroute) (default without Tau) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
 | [Oxitrace](https://github.com/pleahmacaka/oxitrace) | `oxitrace` | commit `852b64c` (no releases yet) | GPL-3.0-only | native binary (`oxt`) | Specctra DSN → SES |
 | [Trouting](https://github.com/TommyHolt/trouting) | `trouting` | v0.4.9 | MIT | Python, KiCad `pcbnew` | reads/writes `.kicad_pcb` directly |
-| [Tau](https://github.com/drasko/tau) | `tau` | local build, experimental | Apache-2.0 | native binary, KiCad 10.0.x CLI | KiCad project and compiled Synth rules |
+| [Tau](https://github.com/drasko/tau) (default) | `tau` | local build | Apache-2.0 | native binary, KiCad 10.0.x CLI | KiCad project and compiled Synth rules |
 | [pcb-router](https://github.com/embeddedci-com/pcb-router) | `pcb-router` | v0.1.0a1 (pre-release) | Apache-2.0 | Python (numba kernels), KiCad `pcbnew` | reads/writes `.kicad_pcb` via its `route.json` config |
 
 The workspace also ships its own deterministic router (`internal`), which is
@@ -230,9 +231,9 @@ carries separately (the copper-to-edge floor is forwarded explicitly since
 total time, because boards that used to stop early now run on until they
 are clean.
 
-### FastRoute (default)
+### FastRoute (default without Tau)
 
-The default engine for an ordinary board: one managed binary, no checkout
+The engine for an ordinary board on a machine without Tau: one managed binary, no checkout
 or Python environment to provision, and the engine Synth's placement
 routing already preferred. A Rust port of the FreeRouting 2.4.x line with bug fixes, differential-pair
 and length-matching support, a Java-free binary, and opt-in enhancements

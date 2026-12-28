@@ -274,10 +274,10 @@ enum Command {
         /// external router; there is no Synth-native route to enable.
         #[arg(long, hide = true)]
         autoroute: bool,
-        /// External router that generates the copper. `fastroute`
-        /// (default) is a single managed binary; `kicad-routing-tools` needs an installed checkout; `freerouting` uses the
+        /// External router that generates the copper. `tau` (default) is a
+        /// local CLI; without it `fastroute`, a single managed binary, routes instead. `kicad-routing-tools` needs an installed checkout; `freerouting` uses the
         /// managed JAR, `fastroute` and `oxitrace` the managed Java-free
-        /// binaries, `tau` a local CLI, and `trouting`/`pcb-router` installed checkouts.
+        /// binaries, and `trouting`/`pcb-router` installed checkouts.
         /// A missing engine is a capability error. See
         /// docs/autorouters.md.
         #[arg(long, value_enum)]
@@ -498,12 +498,13 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. `fastroute` (default) is a single
-        /// managed binary; `kicad-routing-tools` requires
-        /// an installed checkout; `freerouting`, `oxitrace`, `tau`,
-        /// `trouting` and `pcb-router` are the alternatives. With `--placement`
-        /// and no `--router`, FastRoute routes the board, and FreeRouting only
-        /// when FastRoute does not finish it. See docs/autorouters.md.
+        /// External router to use. `tau` (default) is a local CLI;
+        /// without it `fastroute`, a single managed binary, routes
+        /// instead. `kicad-routing-tools` requires an installed checkout;
+        /// `freerouting`, `oxitrace`, `trouting` and `pcb-router` are the
+        /// alternatives. With `--placement`
+        /// and no `--router`, Tau routes first, then FastRoute and FreeRouting
+        /// if the preceding engine is unavailable or cannot finish. See docs/autorouters.md.
         #[arg(long, value_enum)]
         router: Option<ExternalRouter>,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
@@ -642,10 +643,11 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. `fastroute` (default) is a single
-        /// managed binary; `kicad-routing-tools` requires
-        /// an installed checkout; `freerouting`, `oxitrace`, `tau`,
-        /// `trouting` and `pcb-router` are the alternatives. See docs/autorouters.md.
+        /// External router to use. `tau` (default) is a local CLI;
+        /// without it `fastroute`, a single managed binary, routes
+        /// instead. `kicad-routing-tools` requires an installed checkout;
+        /// `freerouting`, `oxitrace`, `trouting` and `pcb-router` are the
+        /// alternatives. See docs/autorouters.md.
         #[arg(long, value_enum)]
         router: Option<ExternalRouter>,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
@@ -1377,10 +1379,9 @@ enum Format {
 
 /// The external router an operator selected.
 ///
-/// FastRoute is the default; KiCadRoutingTools and FreeRouting are the
-/// alternatives and therefore always an explicit choice. There is no
-/// Synth-native route: a missing engine is an unavailable run, not copper
-/// from another engine.
+/// Tau is the default when available; FastRoute is the fallback. The other
+/// engines are explicit choices. There is no Synth-native route: a missing
+/// explicitly selected engine is unavailable, not silently replaced.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, ValueEnum)]
 enum ExternalRouter {
     FreeRouting,
@@ -1460,12 +1461,17 @@ impl From<bool> for Engines {
 }
 
 /// The CLI spelling of the engine that routes when none is named (see
-/// `synth_router::RouterEngine::recommended_for_board`): FastRoute, or
-/// KiCadRoutingTools when a component asks for an escape method or layers.
+/// `synth_router::RouterEngine::recommended_for_board`): Tau (FastRoute where
+/// Tau is not installed), or KiCadRoutingTools when a component asks for an
+/// escape method or layers.
 /// Used only when no `--router` was named;
 /// an explicit choice always wins.
-fn recommended_external(board: &synth_ir::Board) -> (ExternalRouter, &'static str) {
-    let (engine, reason) = synth_router::RouterEngine::recommended_for_board(board);
+fn recommended_external(
+    board: &synth_ir::Board,
+    tools: &synth_router::ToolPaths,
+) -> (ExternalRouter, &'static str) {
+    let (engine, reason) =
+        synth_router::RouterEngine::recommended_for_board_with_tools(board, tools);
     let external = match engine {
         synth_router::RouterEngine::Freerouting => ExternalRouter::FreeRouting,
         synth_router::RouterEngine::KiCadRoutingTools => ExternalRouter::KicadRoutingTools,
@@ -6705,11 +6711,14 @@ fn route_design(
         );
     }
 
-    // No named router: the design selects (FastRoute, or KiCadRoutingTools
+    // No named router: the design selects (Tau by default, FastRoute when
+    // Tau is unavailable, or KiCadRoutingTools
     // for an escape request). A placement
     // author's board keeps its FirstRouted portfolio either way.
     let engine = engine.unwrap_or_else(|| {
-        let (recommended, reason) = recommended_external(board);
+        let mut tools = synth_router::ToolPaths::from_env();
+        apply_tool_flags(&mut tools, options);
+        let (recommended, reason) = recommended_external(board, &tools);
         if recommended != ExternalRouter::Fastroute {
             warn!(
                 "no --router named; this design selects {}: {reason}",
@@ -7692,7 +7701,7 @@ fn export_kicad(
         // actionable instead of "unexpected argument".
         anyhow::bail!(
             "--autoroute was removed: Synth no longer routes copper itself. Every export \\
-             now runs --router <engine> (default: fastroute) and validates the result \\
+             now runs --router <engine> (default: tau, or fastroute without it) and validates the result \\
              independently. Drop the flag, or pass --router fastroute to select \\
              an external checkout."
         );
@@ -7797,10 +7806,15 @@ fn export_kicad(
         }
         None => board,
     };
-    // No named router: the design selects (FastRoute, or KiCadRoutingTools
+    // No named router: the design selects (Tau by default, FastRoute when
+    // Tau is unavailable, or KiCadRoutingTools
     // for an escape request).
     let router = router.unwrap_or_else(|| {
-        let (recommended, reason) = recommended_external(board);
+        let mut tools = synth_router::ToolPaths::from_env();
+        if let Some(binary) = tau_binary {
+            tools.tau_bin = Some(binary.to_path_buf());
+        }
+        let (recommended, reason) = recommended_external(board, &tools);
         if recommended != ExternalRouter::Fastroute {
             warn!(
                 "no --router named; this design selects {}: {reason}",
@@ -10495,11 +10509,11 @@ fn render(
 
 #[cfg(test)]
 mod tests {
-    /// A model's placement routes with FastRoute, then FreeRouting; a named
+    /// A model's placement routes with Tau, FastRoute, then FreeRouting; a named
     /// router or `--best-of` is still obeyed, and a design Synth places keeps
     /// the default engine.
     #[test]
-    fn a_placement_with_no_router_named_routes_with_fastroute_then_freerouting() {
+    fn a_placement_with_no_router_named_routes_with_tau_then_the_others() {
         use super::{Engines, ExternalRouter};
         assert_eq!(
             Engines::for_route(None, false, true),
@@ -10508,6 +10522,7 @@ mod tests {
         assert_eq!(
             synth_router::PLACEMENT_ENGINES,
             [
+                synth_router::RouterEngine::Tau,
                 synth_router::RouterEngine::Fastroute,
                 synth_router::RouterEngine::Freerouting
             ]

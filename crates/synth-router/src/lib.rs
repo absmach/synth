@@ -81,7 +81,8 @@ pub use capability::{RouterCapability, discover};
 pub use contract::{
     DiffPairRequest, FabricationPolicy, FastrouteOptions, FreeroutingOptions,
     KiCadRoutingToolsOptions, KrtEscalation, NetLayers, OxitraceOptions, PcbRouterOptions,
-    RouteRequest, RouterEngine, RouterLimits, RoutingRules, TroutingOptions,
+    RouteRequest, RouterEngine, RouterLimits, RoutingRules, TroutingOptions, default_engine,
+    default_engine_with_tools, tau_is_installed,
 };
 pub use failure::{RouterFailure, RouterFailureReason, RouterStage};
 pub use quality::RouteQuality;
@@ -774,14 +775,18 @@ pub fn route_best_of(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio
 }
 
 /// The engines a layout author's placement is routed with, in the order tried:
-/// FastRoute, then FreeRouting.
+/// Tau, then FastRoute, then FreeRouting. An engine that is not installed is
+/// passed over.
 ///
 /// On a model's placement of env_logger FastRoute routed the board in 10 s with
 /// 8 vias, FreeRouting in 16 s with 12, and KiCadRoutingTools took 95 s, laid 26
 /// and put vias in the USB-C connector's pads. FreeRouting stays behind
 /// FastRoute for the boards FastRoute cannot finish.
-pub const PLACEMENT_ENGINES: [RouterEngine; 2] =
-    [RouterEngine::Fastroute, RouterEngine::Freerouting];
+pub const PLACEMENT_ENGINES: [RouterEngine; 3] = [
+    RouterEngine::Tau,
+    RouterEngine::Fastroute,
+    RouterEngine::Freerouting,
+];
 
 /// Try `engines` in order and stop at the first attempt that routes the board.
 ///
