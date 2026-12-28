@@ -1,0 +1,190 @@
+{
+  "pass": "review-pass31-spd-address",
+  "address_plan": {
+    "J1": "0x50 (SA2:SA1:SA0 = 000)",
+    "J2": "0x51 (SA2:SA1:SA0 = 001)"
+  },
+  "router": {
+    "routed_single": [
+      "+3V3"
+    ],
+    "failed_single": [],
+    "open_single": [],
+    "failed_multipoint": [],
+    "multipoint_nets": 1,
+    "multipoint_pads_connected": 50,
+    "multipoint_pads_total": 50,
+    "multipoint_edges_routed": 1,
+    "multipoint_edges_failed": 0,
+    "ripup_success_pairs": [],
+    "rerouted_pairs": [],
+    "single_ended_target_swaps": [],
+    "layer_swaps": 0,
+    "successful": 1,
+    "failed": 0,
+    "total_time": 1.36,
+    "total_iterations": 27372,
+    "total_vias": 2,
+    "cleanup_disconnected": [],
+    "min_clearance_used": 0.1,
+    "design_rules": {
+      "escalation_policy": "off",
+      "fab_tier": "advanced",
+      "board_floors": {
+        "track_width": 0.1,
+        "via_diameter": 0.2,
+        "via_drill": 0.1,
+        "hole_to_hole": 0.25,
+        "annular": 0.05,
+        "board_edge": 0.5,
+        "clearance": 0.1
+      },
+      "count": 0,
+      "nets": [],
+      "narrowed": [],
+      "min_delivered": {},
+      "fab_tier_escalations": 0,
+      "fab_tier_contexts": [],
+      "fab_tier_target": "advanced",
+      "unsupported_rules": []
+    },
+    "plane_fragility": {
+      "source": "kicad_refill",
+      "islands": 111,
+      "refill_status": "ok",
+      "why": "the KiCad refill succeeded (memo hit)",
+      "machine_dependent": false
+    },
+    "pour_guard": {
+      "source": "kicad_refill",
+      "why": "",
+      "pours": [
+        {
+          "net": "GND",
+          "layer": "B.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 3,
+          "minor_islands": 1
+        },
+        {
+          "net": "GND",
+          "layer": "F.Cu",
+          "blocked_islands": 24,
+          "blocked_mm2": 1058.3,
+          "crossable_islands": 37,
+          "minor_islands": 5
+        },
+        {
+          "net": "GND",
+          "layer": "In1.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 6,
+          "minor_islands": 3
+        },
+        {
+          "net": "GND",
+          "layer": "In10.Cu",
+          "blocked_islands": 1,
+          "blocked_mm2": 34.0,
+          "crossable_islands": 3,
+          "minor_islands": 2
+        },
+        {
+          "net": "GND",
+          "layer": "In2.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 7,
+          "minor_islands": 0
+        },
+        {
+          "net": "GND",
+          "layer": "In3.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 1,
+          "minor_islands": 0
+        },
+        {
+          "net": "GND",
+          "layer": "In4.Cu",
+          "blocked_islands": 1,
+          "blocked_mm2": 35.7,
+          "crossable_islands": 3,
+          "minor_islands": 0
+        },
+        {
+          "net": "GND",
+          "layer": "In5.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 1,
+          "minor_islands": 0
+        },
+        {
+          "net": "GND",
+          "layer": "In6.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 1,
+          "minor_islands": 0
+        },
+        {
+          "net": "GND",
+          "layer": "In7.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 2,
+          "minor_islands": 0
+        },
+        {
+          "net": "GND",
+          "layer": "In8.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 5,
+          "minor_islands": 0
+        },
+        {
+          "net": "GND",
+          "layer": "In9.Cu",
+          "blocked_islands": 0,
+          "blocked_mm2": 0,
+          "crossable_islands": 5,
+          "minor_islands": 0
+        }
+      ]
+    },
+    "oracle_check": "disabled",
+    "pad_pairs_connected": 49,
+    "pad_pairs_total": 49,
+    "rule_area_keepouts": [],
+    "scope": "run",
+    "env_knobs": {}
+  },
+  "kicad_drc": {
+    "errors": 0,
+    "warnings": 49,
+    "unconnected_items": 0,
+    "zones_refilled": true
+  },
+  "netlist_parity": {
+    "nets": 450,
+    "assigned_endpoints": 1519,
+    "matching_pads": 1519,
+    "mismatches": 0
+  },
+  "footprint_identity": "J1/J2 use the routed project conceptual footprint; the exact TE mechanical footprint is not represented on this routed checkpoint.",
+  "synth_validation": {
+    "error_count": 0,
+    "diagnostics": 176
+  },
+  "footprint_alignment": {
+    "J1": "DDR4_UDIMM_288_Concept",
+    "J2": "DDR4_UDIMM_288_Concept",
+    "source_matches_routed_board": true,
+    "mechanical_exactness": "conceptual; not the TE 1-2199188-1 production footprint"
+  }
+}
