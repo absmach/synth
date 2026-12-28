@@ -1064,27 +1064,78 @@ fn library_has_other_pads(footprint: &Footprint) -> bool {
 }
 
 /// Whether two footprint texts have pads that are not the same land pattern:
-/// another count, number or kind of pad, another outline, or a place, size
-/// or hole further off than [`SAME_PAD_MM`]. A rounded rectangle and a
-/// square-cornered one of the same size are one outline, and layers are not
-/// compared: the library and a board write the same layers in different ways.
+/// another count, number or kind of pad, another outline, or a place, size,
+/// turn, hole or corner further off than a library release nudges one. A
+/// rounded rectangle and a square-cornered one of the same size are one
+/// outline, and layers are not compared: the library and a board write the
+/// same layers in different ways. Nor is anything a board adds to a pad that
+/// is not its copper, such as the pin it stands for.
 fn pads_differ(a: &str, b: &str) -> bool {
-    let (a, b) = (pad_shapes(a), pad_shapes(b));
-    let near = |x: &[f64], y: &[f64]| {
-        x.len() == y.len() && x.iter().zip(y).all(|(p, q)| (p - q).abs() <= SAME_PAD_MM)
-    };
-    a.len() != b.len()
-        || a.iter()
-            .zip(&b)
-            .any(|(p, q)| p.0 != q.0 || !near(&p.1, &q.1) || !near(&p.2, &q.2) || !near(&p.3, &q.3))
+    let (a, mut b) = (pad_shapes(a), pad_shapes(b));
+    if a.len() != b.len() {
+        return true;
+    }
+    // Pads are paired as a set: two with one number on one spot, or a row of
+    // them nudged past each other, need not be written in the same order.
+    a.iter().any(
+        |pad| match b.iter().position(|other| pad.same_land(other)) {
+            Some(index) => {
+                b.swap_remove(index);
+                false
+            }
+            None => true,
+        },
+    )
 }
 
-/// A pad for [`pads_differ`]: number, kind and outline; place; size; hole.
-type PadShape = (String, Vec<f64>, Vec<f64>, Vec<f64>);
+/// How far two pads' turns, in degrees, and corner ratios may differ and
+/// still be one pad.
+const SAME_PAD_DEGREES: f64 = 0.05;
+const SAME_PAD_RATIO: f64 = 0.01;
 
-/// Each pad of a footprint text as its number, kind and outline, then its
-/// place, its size and its hole; sorted so that two texts of one land
-/// pattern line up.
+/// The copper of a pad, for [`pads_differ`].
+struct PadShape {
+    /// Number, kind and outline.
+    identity: String,
+    at: Vec<f64>,
+    turn: f64,
+    /// The turn, in degrees, that brings the pad's copper back onto itself.
+    /// Zero for a circle, which no turn changes.
+    symmetry: f64,
+    size: Vec<f64>,
+    drill: Vec<f64>,
+    drill_offset: Vec<f64>,
+    rect_delta: Vec<f64>,
+    corner_ratio: Option<f64>,
+    /// Chamfered corners and custom copper, as written.
+    details: String,
+}
+
+impl PadShape {
+    fn same_land(&self, other: &Self) -> bool {
+        let near = |x: &[f64], y: &[f64]| {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| (p - q).abs() <= SAME_PAD_MM)
+        };
+        let same_turn = self.symmetry == 0.0 || {
+            let past = (self.turn - other.turn).rem_euclid(self.symmetry);
+            past.min(self.symmetry - past) <= SAME_PAD_DEGREES
+        };
+        self.identity == other.identity
+            && self.details == other.details
+            && same_turn
+            && near(&self.at, &other.at)
+            && near(&self.size, &other.size)
+            && near(&self.drill, &other.drill)
+            && near(&self.drill_offset, &other.drill_offset)
+            && near(&self.rect_delta, &other.rect_delta)
+            && match (self.corner_ratio, other.corner_ratio) {
+                (Some(p), Some(q)) => (p - q).abs() <= SAME_PAD_RATIO,
+                _ => true,
+            }
+    }
+}
+
+/// The copper of each pad of a footprint text.
 fn pad_shapes(module: &str) -> Vec<PadShape> {
     let mut pads = Vec::new();
     let mut from = 0;
@@ -1094,12 +1145,18 @@ fn pad_shapes(module: &str) -> Vec<PadShape> {
             break;
         };
         let pad = &module[start..end];
-        let numbers = |key: &str| -> Vec<f64> {
-            pad.find(key)
-                .map(|at| &pad[at + key.len()..])
-                .and_then(|rest| rest.split(')').next())
-                .map_or_else(Vec::new, |list| {
-                    list.split_whitespace()
+        let clause = |head: &str| {
+            pad.find(head)
+                .and_then(|at| list_end(pad, at).map(|end| &pad[at..end]))
+                .unwrap_or_default()
+        };
+        let numbers = |list: &str, head: &str| -> Vec<f64> {
+            list.find(head)
+                .map(|at| &list[at + head.len()..])
+                .and_then(|rest| rest.split(['(', ')']).next())
+                .map_or_else(Vec::new, |values| {
+                    values
+                        .split_whitespace()
                         .filter_map(|token| token.parse::<f64>().ok())
                         .collect()
                 })
@@ -1111,27 +1168,34 @@ fn pad_shapes(module: &str) -> Vec<PadShape> {
         };
         let name = head.first().copied().unwrap_or_default().trim_matches('"');
         let kind = head.get(1).copied().unwrap_or_default();
-        let mut at = numbers("(at ");
-        at.truncate(2);
-        pads.push((
-            format!("{name} {kind} {outline}"),
-            at,
-            numbers("(size "),
-            numbers("(drill "),
-        ));
+        let details = ["(chamfer_ratio ", "(chamfer ", "(primitives"]
+            .iter()
+            .flat_map(|head| clause(head).split_whitespace())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let drill = clause("(drill ");
+        let drill_offset = numbers(drill, "(offset ");
+        let symmetry = match outline {
+            _ if !details.is_empty() || !drill_offset.is_empty() => 360.0,
+            "circle" => 0.0,
+            "rect" | "oval" => 180.0,
+            _ => 360.0,
+        };
+        let at = numbers(pad, "(at ");
+        pads.push(PadShape {
+            identity: format!("{name} {kind} {outline}"),
+            at: at.iter().take(2).copied().collect(),
+            turn: at.get(2).copied().unwrap_or(0.0),
+            symmetry,
+            size: numbers(pad, "(size "),
+            drill: numbers(drill, "(drill "),
+            drill_offset,
+            rect_delta: numbers(pad, "(rect_delta "),
+            corner_ratio: numbers(pad, "(roundrect_rratio ").first().copied(),
+            details,
+        });
         from = end;
     }
-    pads.sort_by(|p, q| {
-        let place = |v: &[f64]| {
-            (
-                v.first().copied().unwrap_or(0.0),
-                v.get(1).copied().unwrap_or(0.0),
-            )
-        };
-        p.0.cmp(&q.0)
-            .then(place(&p.1).0.total_cmp(&place(&q.1).0))
-            .then(place(&p.1).1.total_cmp(&place(&q.1).1))
-    });
     pads
 }
 
@@ -4012,9 +4076,51 @@ mod tests {
             "(pad \"1\" smd rect (at -0.8 0) (size 1.0 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" thru_hole rect (at -0.8 0) (size 0.8 0.95) (drill 0.4) (layers \"*.Cu\"))",
             "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95)) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95))",
+            "(pad \"1\" smd rect (at -0.8 0 90) (size 0.8 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" smd roundrect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\") (roundrect_rratio 0.4))",
         ] {
             assert!(super::pads_differ(board, other), "{other}");
         }
+        let pairs = [
+            (
+                "smd custom (at 0 0) (size 1 1) (primitives (gr_poly (pts (xy 0 0) (xy 1 0) (xy 1 1))))",
+                "smd custom (at 0 0) (size 1 1) (primitives (gr_poly (pts (xy 0 0) (xy 2 0) (xy 2 1))))",
+            ),
+            (
+                "smd trapezoid (at 0 0) (size 1 1) (rect_delta 0.1 0)",
+                "smd trapezoid (at 0 0) (size 1 1) (rect_delta 0.3 0)",
+            ),
+            (
+                "thru_hole circle (at 0 0) (size 1 1) (drill 0.4 (offset 0 0))",
+                "thru_hole circle (at 0 0) (size 1 1) (drill 0.4 (offset 0.1 0))",
+            ),
+        ];
+        for (one, other) in pairs {
+            let pad = |rest: &str| format!("(pad \"1\" {rest} (layers \"F.Cu\"))");
+            assert!(super::pads_differ(&pad(one), &pad(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_pad_whose_copper_is_the_same_is_the_same_pad() {
+        // The pin a board says a pad stands for is not copper.
+        let library = "(pad \"1\" smd rect (at 0 0) (size 1 2) (layers \"F.Cu\"))";
+        let wired = "(pad \"1\" smd rect (at 0 0) (size 1 2) (layers \"F.Cu\") \
+                     (pinfunction \"K\") (pintype \"passive\"))";
+        assert!(!super::pads_differ(library, wired));
+        // Neither is half a turn of a rectangle, or any turn of a circle.
+        let half = "(pad \"1\" smd rect (at 0 0 180) (size 1 2) (layers \"F.Cu\"))";
+        assert!(!super::pads_differ(library, half));
+        let circle = "(pad \"1\" thru_hole circle (at 0 0) (size 2 2) (drill 1))";
+        let turned = "(pad \"1\" thru_hole circle (at 0 0 45) (size 2 2) (drill 1))";
+        assert!(!super::pads_differ(circle, turned));
+        // Two pads of one number on one spot, written the other way round.
+        let small = "(pad \"1\" thru_hole rect (at 0 0) (size 1.5 1.5) (drill 1))";
+        let large = "(pad \"1\" thru_hole rect (at 0 0) (size 3 3) (drill 1))";
+        assert!(!super::pads_differ(
+            &format!("{small} {large}"),
+            &format!("{large} {small}")
+        ));
     }
 
     #[test]

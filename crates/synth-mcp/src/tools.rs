@@ -10737,6 +10737,39 @@ mod import_project_tests {
     use std::collections::BTreeMap;
     use synth_drc::pcb_read::PcbBoard;
 
+    /// Keep generated parts inside each test's temporary project tree. The
+    /// regular tools default to the user's configured Tier-2 registry, which
+    /// must never be read or written by tests that omitted `user_registry`.
+    fn call_tool(
+        name: &str,
+        args: &Value,
+        default_registry: Option<&Path>,
+    ) -> Result<Value, String> {
+        if matches!(name, "synth_import_project" | "synth_export")
+            && args["user_registry"].is_null()
+        {
+            let mut isolated_args = args.clone();
+            let project_dir = if name == "synth_import_project" {
+                args["out_dir"].as_str().map(PathBuf::from)
+            } else {
+                args["file_path"]
+                    .as_str()
+                    .and_then(|path| Path::new(path).parent())
+                    .map(Path::to_path_buf)
+            };
+            if let Some(project_dir) = project_dir {
+                isolated_args["user_registry"] = json!(
+                    project_dir
+                        .join("user_registry")
+                        .to_string_lossy()
+                        .into_owned()
+                );
+                return super::call_tool(name, &isolated_args, default_registry);
+            }
+        }
+        super::call_tool(name, args, default_registry)
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "synth_mcp_import_project_{name}_{}",
@@ -11248,18 +11281,30 @@ mod import_project_tests {
         let board = fixture("placement.kicad_pcb");
         let out = scratch("placement");
         let registry = repo().join("registry/parts");
+        let user_registry = out.join("user_registry");
         let imported = call_tool(
             "synth_import_project",
             &json!({
                 "board_path": board.to_str().unwrap(),
                 "out_dir": out.to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "user_registry": user_registry.to_str().unwrap(),
             }),
             None,
         )
         .expect("the import should succeed");
         assert_eq!(imported["status"], "imported", "{imported}");
-        assert_eq!(imported["parts_matched"], 3, "{imported}");
+        assert_eq!(imported["parts_matched"], 2, "{imported}");
+        assert_eq!(
+            imported["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|part| part["refdes"] == "C1")
+                .unwrap()["matched_by"],
+            "generated",
+            "the board's narrower C1 lands differ from the installed library pads"
+        );
         let sidecar = out.join("placement.placement.layout.toml");
         assert!(sidecar.is_file(), "the placement sidecar is written");
 
@@ -11270,6 +11315,7 @@ mod import_project_tests {
                 "file_path": out.join("placement.synth").to_str().unwrap(),
                 "out_dir": exported_dir.to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "user_registry": user_registry.to_str().unwrap(),
                 "allow_incomplete": true,
             }),
             None,
@@ -12815,12 +12861,14 @@ mod import_project_tests {
         )
         .unwrap();
         let out = dir.join("out");
+        let user_registry = out.join("user_registry");
         let imported = call_tool(
             "synth_import_project",
             &json!({
                 "board_path": board.to_str().unwrap(),
                 "out_dir": out.to_str().unwrap(),
                 "registry_path": repo().join("registry/parts").to_str().unwrap(),
+                "user_registry": user_registry.to_str().unwrap(),
             }),
             None,
         )
