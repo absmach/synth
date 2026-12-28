@@ -10,7 +10,7 @@ mpn = "SJ1-3525N"
 width_mm = 14.0
 height_mm = 7.0
 edge_mount = true
-mating_face = "top"
+mating_face = "bottom"
 courtyard_margin_mm = 0.5
 
 [provenance]
