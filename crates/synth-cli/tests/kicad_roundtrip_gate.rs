@@ -152,10 +152,9 @@ fn kicad_drc_with_setup(
     }
     if let Some(keepout_source) = keepout_source
         && keepout_source != path
+        && let Err(error) = normalize_board_keepouts(&board, keepout_source)
     {
-        if let Err(error) = normalize_board_keepouts(&board, keepout_source) {
-            return DrcRun::Failed(error);
-        }
+        return DrcRun::Failed(error);
     }
     for extension in ["kicad_pro", "kicad_dru"] {
         let source = rules_dir.join(format!("{rules_stem}.{extension}"));
