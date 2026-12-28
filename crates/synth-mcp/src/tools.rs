@@ -5939,8 +5939,8 @@ fn execute_place_with_hints(
     let placement_is_fixed = fixed.is_some();
     let placement_result = match (fixed, requested_dimensions) {
         (Some(placement), _) => Ok((
-            placement,
-            synth_place::HintSatisfactionReport { hints: Vec::new() },
+            placement.clone(),
+            synth_place::hint_satisfaction_for_placement(&board, &placement, &hints),
         )),
         (None, None) => synth_place::place_with_hints_compacting(&board, &hints, compact),
         (None, Some((width, height))) => {
@@ -5957,25 +5957,19 @@ fn execute_place_with_hints(
             {
                 synth_place::apply_sidecar_overrides(&board, &mut placement, &sidecar);
             }
-            let mut placement_description =
+            let placement_description =
                 synth_place::describe_placement_external(&board, &placement);
-            // The review estimates each courtyard as a box, to steer the
-            // placer. A fixed placement has no placer to steer: its findings
-            // are still listed, and KiCad's check of the real courtyards is
-            // what passes or fails the board.
-            if placement_is_fixed {
-                placement_description.visual_review.requires_revision = false;
-            }
+            // A fixed sidecar does not make review findings disappear. Since
+            // the coordinates cannot be changed by this tool, keep the
+            // placement gate failing when findings remain. The combined path
+            // may still route and run DRC so fixed geometry can be validated.
             // Placement writes nothing; its items are the hints.
             let outcome = hint_outcome(&report).to_value();
-            let mut gates = vec![
-                design_gate(&board),
-                Gate::pass("placement"),
-                placement_review_gate(
-                    placement_description.visual_review.requires_revision,
-                    placement_description.functional_warnings.len(),
-                ),
-            ];
+            let placement_gate = placement_review_gate(
+                placement_description.visual_review.requires_revision,
+                placement_description.functional_warnings.len(),
+            );
+            let mut gates = vec![design_gate(&board), Gate::pass("placement"), placement_gate];
 
             // Placement is an independently useful stage. Routing and DRC
             // can be expensive and are exposed through their own gates; do
@@ -5992,6 +5986,7 @@ fn execute_place_with_hints(
                 ));
                 let mut payload = serde_json::json!({
                     "status": "placed",
+                    "placement_fixed": placement_is_fixed,
                     "board_size_mm": [board_w_mm, board_h_mm],
                     "component_placements": synth_place::to_external(&board, &placement).components,
                     "hint_satisfaction": report,
@@ -6016,6 +6011,7 @@ fn execute_place_with_hints(
             let board_h_mm = (placement.board_outline.height_nm() as f64) / 1_000_000.0;
 
             if placement_description.visual_review.requires_revision
+                && !placement_is_fixed
                 && !args["allow_placement_warnings"].as_bool().unwrap_or(false)
             {
                 gates.extend(after_failure_gates(
@@ -6024,6 +6020,7 @@ fn execute_place_with_hints(
                 ));
                 let mut payload = serde_json::json!({
                     "status": "placement_requires_revision",
+                    "placement_fixed": placement_is_fixed,
                     "board_size_mm": [board_w_mm, board_h_mm],
                     "component_placements": synth_place::to_external(&board, &placement).components,
                     "hint_satisfaction": report,
@@ -6068,6 +6065,7 @@ fn execute_place_with_hints(
             ));
             let mut payload = serde_json::json!({
                 "status": "ok",
+                "placement_fixed": placement_is_fixed,
                 "board_size_mm": [board_w_mm, board_h_mm],
                 "component_placements": synth_place::to_external(&board, &placement).components,
                 "hint_satisfaction": report,
@@ -14777,11 +14775,68 @@ mod gate_outcome_tests {
         std::fs::write(&layout, sidecar).unwrap();
         let placed = call_tool(
             "synth_place_with_hints",
-            &json!({ "source": LED, "layout_file_path": layout.to_str().unwrap() }),
+            &json!({
+                "source": LED,
+                "layout_file_path": layout.to_str().unwrap(),
+                "hints": [{ "component": "R1", "region": "top_right", "priority": "hard" }]
+            }),
             None,
         )
         .unwrap();
         assert_eq!(placed["board_size_mm"], json!([47.0, 11.0]), "{placed}");
+        assert_eq!(placed["placement_fixed"], json!(true), "{placed}");
+        let hint = placed["hint_satisfaction"]["hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|hint| hint["component"] == "R1")
+            .expect("the supplied hint is reported for fixed placements");
+        assert_eq!(hint["status"], "relaxed_to_soft", "{placed}");
+    }
+
+    #[test]
+    fn fixed_placement_keeps_visual_findings_and_does_not_claim_clean() {
+        use std::fmt::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let mut sidecar = String::from("schema_version = 2\n");
+        for (refdes, x, y) in [
+            ("J1", 110.0, 105.0),
+            ("D1", 110.0, 105.0),
+            ("R1", 120.0, 105.0),
+        ] {
+            write!(
+                sidecar,
+                "\n[components.{refdes}]\npriority = \"hard\"\nrotation = 0\nx = {x:?}\ny = {y:?}\n"
+            )
+            .unwrap();
+        }
+        for (x, y) in [
+            (100.0, 100.0),
+            (147.0, 100.0),
+            (147.0, 111.0),
+            (100.0, 111.0),
+        ] {
+            write!(sidecar, "\n[[outline]]\nx = {x:?}\ny = {y:?}\n").unwrap();
+        }
+        let layout = dir.path().join("led.placement.layout.toml");
+        std::fs::write(&layout, sidecar).unwrap();
+
+        let placed = call_tool(
+            "synth_place_with_hints",
+            &json!({ "source": LED, "layout_file_path": layout.to_str().unwrap() }),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(
+            placed["placement_quality"]["visual_review"]["requires_revision"], true,
+            "{placed}"
+        );
+        assert_eq!(placed["gates"][2]["name"], "placement_review", "{placed}");
+        assert_eq!(placed["gates"][2]["status"], "fail", "{placed}");
+        assert_eq!(placed["verdict"], "INCOMPLETE", "{placed}");
+        assert_eq!(placed["routing_status"], "not_run", "{placed}");
+        assert_eq!(placed["drc_status"], "not_run", "{placed}");
     }
 
     #[test]

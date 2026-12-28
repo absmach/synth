@@ -9151,6 +9151,22 @@ pub fn place_with_hints_and_dimensions(
     ))
 }
 
+/// Report how placement hints match an existing placement without moving it.
+///
+/// This is used for placements fixed by a sidecar: the normal placement APIs
+/// apply hints while solving, but a fixed placement must retain its exact
+/// coordinates and still report which supplied and board-level hints it
+/// satisfies.
+#[must_use]
+pub fn hint_satisfaction_for_placement(
+    board: &Board,
+    placement: &Placement,
+    external_hints: &[ExternalHint],
+) -> HintSatisfactionReport {
+    let modified_board = board_with_external_hints(board, external_hints);
+    hint_satisfaction(&modified_board, placement)
+}
+
 /// Each hint's `rotation`, by component, over the defaults the named path uses.
 fn hint_rotation_overrides(
     board: &Board,
