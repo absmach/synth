@@ -1,6 +1,60 @@
 {
   "diagnostics": [
     {
+      "code": "E-SYNTH-KG-001",
+      "expected": "Every switching IC draws current in bursts; supply inductance turns those bursts into rail droop and ground bounce. Production designs put a 100 nF capacitor at each IC's power pin (plus bulk where the manifest requires). Parts that declare required_decoupling in their manifest are enforced by E-SYNTH-POWER-001 and skipped here to avoid double-flagging.",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-KG-001",
+      "found": "`U2` (ic) has power pins with no local decoupling capacitor: switching current bursts turn supply inductance into rail droop and ground bounce",
+      "location": {
+        "byte_end": 2260,
+        "byte_start": 2096,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "missing support circuit `ic_decoupling`: Local decoupling capacitance on every IC power pin"
+    },
+    {
+      "code": "E-SYNTH-KG-001",
+      "expected": "Every switching IC draws current in bursts; supply inductance turns those bursts into rail droop and ground bounce. Production designs put a 100 nF capacitor at each IC's power pin (plus bulk where the manifest requires). Parts that declare required_decoupling in their manifest are enforced by E-SYNTH-POWER-001 and skipped here to avoid double-flagging.",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-KG-001",
+      "found": "`U22` (ic) has power pins with no local decoupling capacitor: switching current bursts turn supply inductance into rail droop and ground bounce",
+      "location": {
+        "byte_end": 43459,
+        "byte_start": 43317,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "missing support circuit `ic_decoupling`: Local decoupling capacitance on every IC power pin"
+    },
+    {
+      "code": "E-SYNTH-KG-001",
+      "expected": "Every switching IC draws current in bursts; supply inductance turns those bursts into rail droop and ground bounce. Production designs put a 100 nF capacitor at each IC's power pin (plus bulk where the manifest requires). Parts that declare required_decoupling in their manifest are enforced by E-SYNTH-POWER-001 and skipped here to avoid double-flagging.",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-KG-001",
+      "found": "`J21` (connector) has power pins with no local decoupling capacitor: switching current bursts turn supply inductance into rail droop and ground bounce",
+      "location": {
+        "byte_end": 43856,
+        "byte_start": 43715,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "missing support circuit `ic_decoupling`: Local decoupling capacitance on every IC power pin"
+    },
+    {
       "code": "E-SYNTH-NAME-004",
       "expected": "a Y-prefixed refdes (`Yn`, `Xn`), per the IEEE reference-designator                      convention reviewers expect",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-NAME-004",
@@ -19,13 +73,32 @@
       "title": "refdes prefix `U` is unconventional for a crystal"
     },
     {
+      "code": "W-SYNTH-THERMAL-002",
+      "expected": "a declared input rail, output rail and load current, so the regulator's own dissipation can be estimated",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-THERMAL-002",
+      "found": "U23 supplies a rail, but its input/output voltage or the current on its output rail is not declared",
+      "location": {
+        "byte_end": 43588,
+        "byte_start": 43462,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "U23 is a rail supply, so its `max_power_mw` is the package rating, not the board's dissipation. Synth did not estimate a junction temperature for it. Declare the rail voltages and load current, or review the part's thermal behaviour by hand.",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "junction temperature was not estimated"
+    },
+    {
       "code": "E-SYNTH-IMPEDANCE-001",
       "expected": "a geometry giving about 85.0 ohm on pair `net_218`/`net_220`",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 56712,
-        "byte_start": 56646,
+        "byte_end": 63278,
+        "byte_start": 63212,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -42,8 +115,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 56781,
-        "byte_start": 56715,
+        "byte_end": 63347,
+        "byte_start": 63281,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -60,8 +133,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 56850,
-        "byte_start": 56784,
+        "byte_end": 63416,
+        "byte_start": 63350,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -78,8 +151,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 56919,
-        "byte_start": 56853,
+        "byte_end": 63485,
+        "byte_start": 63419,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -96,8 +169,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 56988,
-        "byte_start": 56922,
+        "byte_end": 63554,
+        "byte_start": 63488,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -114,8 +187,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57057,
-        "byte_start": 56991,
+        "byte_end": 63623,
+        "byte_start": 63557,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -132,8 +205,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57126,
-        "byte_start": 57060,
+        "byte_end": 63692,
+        "byte_start": 63626,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -150,8 +223,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57195,
-        "byte_start": 57129,
+        "byte_end": 63761,
+        "byte_start": 63695,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -168,8 +241,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57264,
-        "byte_start": 57198,
+        "byte_end": 63830,
+        "byte_start": 63764,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -186,8 +259,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57333,
-        "byte_start": 57267,
+        "byte_end": 63899,
+        "byte_start": 63833,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -204,8 +277,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57402,
-        "byte_start": 57336,
+        "byte_end": 63968,
+        "byte_start": 63902,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -222,8 +295,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57471,
-        "byte_start": 57405,
+        "byte_end": 64037,
+        "byte_start": 63971,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -240,8 +313,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57540,
-        "byte_start": 57474,
+        "byte_end": 64106,
+        "byte_start": 64040,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -258,8 +331,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57609,
-        "byte_start": 57543,
+        "byte_end": 64175,
+        "byte_start": 64109,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -276,8 +349,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57678,
-        "byte_start": 57612,
+        "byte_end": 64244,
+        "byte_start": 64178,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -294,8 +367,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57747,
-        "byte_start": 57681,
+        "byte_end": 64313,
+        "byte_start": 64247,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -312,8 +385,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57816,
-        "byte_start": 57750,
+        "byte_end": 64382,
+        "byte_start": 64316,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -330,8 +403,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57885,
-        "byte_start": 57819,
+        "byte_end": 64451,
+        "byte_start": 64385,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -348,8 +421,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 57954,
-        "byte_start": 57888,
+        "byte_end": 64520,
+        "byte_start": 64454,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -366,8 +439,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58023,
-        "byte_start": 57957,
+        "byte_end": 64589,
+        "byte_start": 64523,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -384,8 +457,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58094,
-        "byte_start": 58026,
+        "byte_end": 64660,
+        "byte_start": 64592,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -402,8 +475,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58165,
-        "byte_start": 58097,
+        "byte_end": 64731,
+        "byte_start": 64663,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -420,8 +493,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58236,
-        "byte_start": 58168,
+        "byte_end": 64802,
+        "byte_start": 64734,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -438,8 +511,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58307,
-        "byte_start": 58239,
+        "byte_end": 64873,
+        "byte_start": 64805,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -456,8 +529,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58378,
-        "byte_start": 58310,
+        "byte_end": 64944,
+        "byte_start": 64876,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -474,8 +547,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58449,
-        "byte_start": 58381,
+        "byte_end": 65015,
+        "byte_start": 64947,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -492,8 +565,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58520,
-        "byte_start": 58452,
+        "byte_end": 65086,
+        "byte_start": 65018,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -510,8 +583,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58591,
-        "byte_start": 58523,
+        "byte_end": 65157,
+        "byte_start": 65089,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -528,8 +601,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58662,
-        "byte_start": 58594,
+        "byte_end": 65228,
+        "byte_start": 65160,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -546,8 +619,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58733,
-        "byte_start": 58665,
+        "byte_end": 65299,
+        "byte_start": 65231,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -564,8 +637,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58804,
-        "byte_start": 58736,
+        "byte_end": 65370,
+        "byte_start": 65302,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -582,8 +655,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58875,
-        "byte_start": 58807,
+        "byte_end": 65441,
+        "byte_start": 65373,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -600,8 +673,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 58944,
-        "byte_start": 58878,
+        "byte_end": 65510,
+        "byte_start": 65444,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -618,8 +691,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 59013,
-        "byte_start": 58947,
+        "byte_end": 65579,
+        "byte_start": 65513,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -636,8 +709,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 59084,
-        "byte_start": 59016,
+        "byte_end": 65650,
+        "byte_start": 65582,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -654,8 +727,8 @@
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 59155,
-        "byte_start": 59087,
+        "byte_end": 65721,
+        "byte_start": 65653,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -668,12 +741,12 @@
     },
     {
       "code": "E-SYNTH-IMPEDANCE-001",
-      "expected": "a geometry giving about 85.0 ohm on pair `net_361`/`net_362`",
+      "expected": "a geometry giving about 85.0 ohm on pair `net_369`/`net_370`",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 59554,
-        "byte_start": 59484,
+        "byte_end": 66120,
+        "byte_start": 66050,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -686,12 +759,12 @@
     },
     {
       "code": "E-SYNTH-IMPEDANCE-001",
-      "expected": "a geometry giving about 85.0 ohm on pair `net_359`/`net_360`",
+      "expected": "a geometry giving about 85.0 ohm on pair `net_367`/`net_368`",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-IMPEDANCE-001",
       "found": "0.1 mm wide with a 0.09 mm gap gives 97.5 ohm (15 percent off)",
       "location": {
-        "byte_end": 59627,
-        "byte_start": 59557,
+        "byte_end": 66193,
+        "byte_start": 66123,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -708,8 +781,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_218`/`net_220` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 56712,
-        "byte_start": 56646,
+        "byte_end": 63278,
+        "byte_start": 63212,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -726,8 +799,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_219`/`net_221` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 56781,
-        "byte_start": 56715,
+        "byte_end": 63347,
+        "byte_start": 63281,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -744,8 +817,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_222`/`net_224` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 56850,
-        "byte_start": 56784,
+        "byte_end": 63416,
+        "byte_start": 63350,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -762,8 +835,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_223`/`net_225` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 56919,
-        "byte_start": 56853,
+        "byte_end": 63485,
+        "byte_start": 63419,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -780,8 +853,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_226`/`net_228` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 56988,
-        "byte_start": 56922,
+        "byte_end": 63554,
+        "byte_start": 63488,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -798,8 +871,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_227`/`net_229` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57057,
-        "byte_start": 56991,
+        "byte_end": 63623,
+        "byte_start": 63557,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -816,8 +889,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_230`/`net_232` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57126,
-        "byte_start": 57060,
+        "byte_end": 63692,
+        "byte_start": 63626,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -834,8 +907,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_231`/`net_233` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57195,
-        "byte_start": 57129,
+        "byte_end": 63761,
+        "byte_start": 63695,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -852,8 +925,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_234`/`net_236` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57264,
-        "byte_start": 57198,
+        "byte_end": 63830,
+        "byte_start": 63764,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -870,8 +943,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_235`/`net_237` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57333,
-        "byte_start": 57267,
+        "byte_end": 63899,
+        "byte_start": 63833,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -888,8 +961,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_238`/`net_240` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57402,
-        "byte_start": 57336,
+        "byte_end": 63968,
+        "byte_start": 63902,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -906,8 +979,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_239`/`net_241` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57471,
-        "byte_start": 57405,
+        "byte_end": 64037,
+        "byte_start": 63971,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -924,8 +997,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_242`/`net_244` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57540,
-        "byte_start": 57474,
+        "byte_end": 64106,
+        "byte_start": 64040,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -942,8 +1015,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_243`/`net_245` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57609,
-        "byte_start": 57543,
+        "byte_end": 64175,
+        "byte_start": 64109,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -960,8 +1033,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_246`/`net_248` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57678,
-        "byte_start": 57612,
+        "byte_end": 64244,
+        "byte_start": 64178,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -978,8 +1051,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_247`/`net_249` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57747,
-        "byte_start": 57681,
+        "byte_end": 64313,
+        "byte_start": 64247,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -996,8 +1069,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_250`/`net_252` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57816,
-        "byte_start": 57750,
+        "byte_end": 64382,
+        "byte_start": 64316,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1014,8 +1087,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_251`/`net_253` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57885,
-        "byte_start": 57819,
+        "byte_end": 64451,
+        "byte_start": 64385,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1032,8 +1105,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_254`/`net_256` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 57954,
-        "byte_start": 57888,
+        "byte_end": 64520,
+        "byte_start": 64454,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1050,8 +1123,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_255`/`net_257` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58023,
-        "byte_start": 57957,
+        "byte_end": 64589,
+        "byte_start": 64523,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1068,8 +1141,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_258`/`net_260` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58094,
-        "byte_start": 58026,
+        "byte_end": 64660,
+        "byte_start": 64592,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1086,8 +1159,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_259`/`net_261` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58165,
-        "byte_start": 58097,
+        "byte_end": 64731,
+        "byte_start": 64663,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1104,8 +1177,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_262`/`net_264` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58236,
-        "byte_start": 58168,
+        "byte_end": 64802,
+        "byte_start": 64734,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1122,8 +1195,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_263`/`net_265` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58307,
-        "byte_start": 58239,
+        "byte_end": 64873,
+        "byte_start": 64805,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1140,8 +1213,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_266`/`net_268` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58378,
-        "byte_start": 58310,
+        "byte_end": 64944,
+        "byte_start": 64876,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1158,8 +1231,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_267`/`net_269` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58449,
-        "byte_start": 58381,
+        "byte_end": 65015,
+        "byte_start": 64947,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1176,8 +1249,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_270`/`net_272` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58520,
-        "byte_start": 58452,
+        "byte_end": 65086,
+        "byte_start": 65018,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1194,8 +1267,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_271`/`net_273` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58591,
-        "byte_start": 58523,
+        "byte_end": 65157,
+        "byte_start": 65089,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1212,8 +1285,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_274`/`net_276` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58662,
-        "byte_start": 58594,
+        "byte_end": 65228,
+        "byte_start": 65160,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1230,8 +1303,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_275`/`net_277` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58733,
-        "byte_start": 58665,
+        "byte_end": 65299,
+        "byte_start": 65231,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1248,8 +1321,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_278`/`net_280` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58804,
-        "byte_start": 58736,
+        "byte_end": 65370,
+        "byte_start": 65302,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1266,8 +1339,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_279`/`net_281` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58875,
-        "byte_start": 58807,
+        "byte_end": 65441,
+        "byte_start": 65373,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1284,8 +1357,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_288`/`net_292` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 58944,
-        "byte_start": 58878,
+        "byte_end": 65510,
+        "byte_start": 65444,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1302,8 +1375,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_289`/`net_293` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 59013,
-        "byte_start": 58947,
+        "byte_end": 65579,
+        "byte_start": 65513,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1320,8 +1393,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_290`/`net_294` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 59084,
-        "byte_start": 59016,
+        "byte_end": 65650,
+        "byte_start": 65582,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1338,8 +1411,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_291`/`net_295` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 59155,
-        "byte_start": 59087,
+        "byte_end": 65721,
+        "byte_start": 65653,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1354,10 +1427,10 @@
       "code": "W-SYNTH-IMPEDANCE-001",
       "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_350`/`net_351` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "found": "pair `net_358`/`net_359` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 59236,
-        "byte_start": 59158,
+        "byte_end": 65802,
+        "byte_start": 65724,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1372,10 +1445,10 @@
       "code": "W-SYNTH-IMPEDANCE-001",
       "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_352`/`net_353` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "found": "pair `net_360`/`net_361` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 59317,
-        "byte_start": 59239,
+        "byte_end": 65883,
+        "byte_start": 65805,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1390,10 +1463,10 @@
       "code": "W-SYNTH-IMPEDANCE-001",
       "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_354`/`net_355` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "found": "pair `net_362`/`net_363` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 59398,
-        "byte_start": 59320,
+        "byte_end": 65964,
+        "byte_start": 65886,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1408,172 +1481,10 @@
       "code": "W-SYNTH-IMPEDANCE-001",
       "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_356`/`net_357` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "found": "pair `net_364`/`net_365` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 59481,
-        "byte_start": 59401,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_361`/`net_362` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 59554,
-        "byte_start": 59484,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_359`/`net_360` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 59627,
-        "byte_start": 59557,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_331`/`net_332` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 59705,
-        "byte_start": 59630,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_333`/`net_334` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 59783,
-        "byte_start": 59708,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_335`/`net_336` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 59861,
-        "byte_start": 59786,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_337`/`net_338` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 59939,
-        "byte_start": 59864,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_363`/`net_364` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 60032,
-        "byte_start": 59942,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_365`/`net_366` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 60134,
-        "byte_start": 60035,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
-    },
-    {
-      "code": "W-SYNTH-IMPEDANCE-001",
-      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
-      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
-      "found": "pair `net_367`/`net_368` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
-      "location": {
-        "byte_end": 60217,
-        "byte_start": 60137,
+        "byte_end": 66047,
+        "byte_start": 65967,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1590,8 +1501,314 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
       "found": "pair `net_369`/`net_370` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
       "location": {
-        "byte_end": 60306,
-        "byte_start": 60220,
+        "byte_end": 66120,
+        "byte_start": 66050,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_367`/`net_368` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66193,
+        "byte_start": 66123,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_339`/`net_340` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66271,
+        "byte_start": 66196,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_341`/`net_342` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66349,
+        "byte_start": 66274,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_343`/`net_344` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66427,
+        "byte_start": 66352,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_345`/`net_346` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66505,
+        "byte_start": 66430,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S0_PCH_TXP`/`S0_PCH_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66575,
+        "byte_start": 66508,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S0_PORT_TXP`/`S0_PORT_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66647,
+        "byte_start": 66578,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S2_PCH_TXP`/`S2_PCH_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66717,
+        "byte_start": 66650,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S2_PORT_TXP`/`S2_PORT_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66789,
+        "byte_start": 66720,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S3_PCH_TXP`/`S3_PCH_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66859,
+        "byte_start": 66792,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S3_PORT_TXP`/`S3_PORT_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 66931,
+        "byte_start": 66862,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S4_PCH_TXP`/`S4_PCH_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 67001,
+        "byte_start": 66934,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `S4_PORT_TXP`/`S4_PORT_TXN` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 67073,
+        "byte_start": 67004,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_371`/`net_372` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 67166,
+        "byte_start": 67076,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_373`/`net_374` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 67268,
+        "byte_start": 67169,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_375`/`net_376` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 67351,
+        "byte_start": 67271,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "impedance not verified on inner layers (an estimate from a closed-form coupled-pair approximation; does not replace expert analysis)"
+    },
+    {
+      "code": "W-SYNTH-IMPEDANCE-001",
+      "expected": "a controlled-impedance net pinned to an outer layer, e.g. in a `netclass { layers \"F.Cu\", \"B.Cu\" }`",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-IMPEDANCE-001",
+      "found": "pair `net_377`/`net_378` may be routed on an inner copper layer, where impedance is not verified; only outer-layer microstrip is derived and checked",
+      "location": {
+        "byte_end": 67440,
+        "byte_start": 67354,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1604,12 +1821,50 @@
     },
     {
       "code": "E-SYNTH-POWER-004",
+      "expected": "decoupling capacitor density matching net load on `VCCRTC`",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-POWER-004",
+      "found": "power net `VCCRTC` has 3 load endpoints but only 0 decoupling capacitor(s) (residual score 3.00 > 3.0σ threshold)",
+      "location": {
+        "byte_end": 57607,
+        "byte_start": 57598,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "smt_constraint": "(assert (<= residual_score 3.0))",
+      "title": "power net residual energy anomaly detected"
+    },
+    {
+      "code": "E-SYNTH-POWER-004",
+      "expected": "decoupling capacitor density matching net load on `DDR_VDDQ_EN`",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-POWER-004",
+      "found": "power net `DDR_VDDQ_EN` has 3 load endpoints but only 0 decoupling capacitor(s) (residual score 3.00 > 3.0σ threshold)",
+      "location": {
+        "byte_end": 58151,
+        "byte_start": 58140,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "smt_constraint": "(assert (<= residual_score 3.0))",
+      "title": "power net residual energy anomaly detected"
+    },
+    {
+      "code": "E-SYNTH-POWER-004",
       "expected": "decoupling capacitor density matching net load on `DDR_VDDQ_FB`",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-POWER-004",
       "found": "power net `DDR_VDDQ_FB` has 3 load endpoints but only 0 decoupling capacitor(s) (residual score 3.00 > 3.0σ threshold)",
       "location": {
-        "byte_end": 54850,
-        "byte_start": 54844,
+        "byte_end": 61416,
+        "byte_start": 61410,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -1627,7 +1882,7 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-ANOMALY-001",
       "found": "design structure produces an anomaly score of -2.431 (< 0.0 baseline boundary)",
       "location": {
-        "byte_end": 60755,
+        "byte_end": 67889,
         "byte_start": 197,
         "col_end": 0,
         "col_start": 0,
@@ -2373,6 +2628,82 @@
             ]
           },
           "rationale": "add reviewed_by to `registry/parts/**/desktop_clock_generator_prototype.synth.toml` provenance",
+          "text": ""
+        }
+      ],
+      "title": "component uses an unverified part"
+    },
+    {
+      "code": "W-SYNTH-PART-UNVERIFIED",
+      "expected": "part `intel_i210_at` carries a `reviewed_by` entry before fab export",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+      "found": "part `intel_i210_at` has no reviewer (Authored) — escape to PCB/assembly is at your own risk",
+      "location": {
+        "byte_end": 4661,
+        "byte_start": 4535,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "primary_entity": {
+        "id": "U6",
+        "kind": "component"
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "suggested_fixes": [
+        {
+          "at": 4660,
+          "confidence": 0.30000001192092896,
+          "kind": "insert_at",
+          "patch_consequence_preview": {
+            "model_confidence": 0.6501141786575317,
+            "predicted_new_diagnostics": [
+              "E-SYNTH-PARSE-005",
+              "E-SYNTH-PARSE-010"
+            ]
+          },
+          "rationale": "add reviewed_by to `registry/parts/**/intel_i210_at.synth.toml` provenance",
+          "text": ""
+        }
+      ],
+      "title": "component uses an unverified part"
+    },
+    {
+      "code": "W-SYNTH-PART-UNVERIFIED",
+      "expected": "part `pca9306_i2c_level_shifter` carries a `reviewed_by` entry before fab export",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+      "found": "part `pca9306_i2c_level_shifter` has no reviewer (Authored) — escape to PCB/assembly is at your own risk",
+      "location": {
+        "byte_end": 5067,
+        "byte_start": 4929,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "primary_entity": {
+        "id": "U9",
+        "kind": "component"
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "suggested_fixes": [
+        {
+          "at": 5066,
+          "confidence": 0.30000001192092896,
+          "kind": "insert_at",
+          "patch_consequence_preview": {
+            "model_confidence": 0.6501141786575317,
+            "predicted_new_diagnostics": [
+              "E-SYNTH-PARSE-005",
+              "E-SYNTH-PARSE-010"
+            ]
+          },
+          "rationale": "add reviewed_by to `registry/parts/**/pca9306_i2c_level_shifter.synth.toml` provenance",
           "text": ""
         }
       ],
@@ -3448,8 +3779,8 @@
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
       "found": "part `tps51200_ddr_vtt` has no reviewer (Imported) — escape to PCB/assembly is at your own risk",
       "location": {
-        "byte_end": 42445,
-        "byte_start": 42316,
+        "byte_end": 43065,
+        "byte_start": 42936,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -3464,7 +3795,7 @@
       "severity": "warning",
       "suggested_fixes": [
         {
-          "at": 42444,
+          "at": 43064,
           "confidence": 0.30000001192092896,
           "kind": "insert_at",
           "patch_consequence_preview": {
@@ -3475,6 +3806,44 @@
             ]
           },
           "rationale": "add reviewed_by to `registry/parts/**/tps51200_ddr_vtt.synth.toml` provenance",
+          "text": ""
+        }
+      ],
+      "title": "component uses an unverified part"
+    },
+    {
+      "code": "W-SYNTH-PART-UNVERIFIED",
+      "expected": "part `nct6796d_super_io` carries a `reviewed_by` entry before fab export",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+      "found": "part `nct6796d_super_io` has no reviewer (Authored) — escape to PCB/assembly is at your own risk",
+      "location": {
+        "byte_end": 43459,
+        "byte_start": 43317,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "primary_entity": {
+        "id": "U22",
+        "kind": "component"
+      },
+      "schema_version": "1.3",
+      "severity": "warning",
+      "suggested_fixes": [
+        {
+          "at": 43458,
+          "confidence": 0.30000001192092896,
+          "kind": "insert_at",
+          "patch_consequence_preview": {
+            "model_confidence": 0.6501141786575317,
+            "predicted_new_diagnostics": [
+              "E-SYNTH-PARSE-005",
+              "E-SYNTH-PARSE-010"
+            ]
+          },
+          "rationale": "add reviewed_by to `registry/parts/**/nct6796d_super_io.synth.toml` provenance",
           "text": ""
         }
       ],
@@ -3501,41 +3870,66 @@
     },
     {
       "code": "E-SYNTH-CONNECT-007",
-      "expected": "net `net_342` to carry at most one driver of each type",
+      "expected": "net `net_350` to carry at most one driver of each type",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-CONNECT-007",
-      "found": "net `net_342` joins `U11.SDATA_IN` (output) and `U2.HDA_SDIO` (bidirectional), a `output`/`bidirectional` conflict",
+      "found": "net `net_350` joins `U11.SDATA_IN` (output) and `U2.HDA_SDIO` (bidirectional), a `output`/`bidirectional` conflict",
       "location": {
-        "byte_end": 37099,
-        "byte_start": 37088,
+        "byte_end": 37719,
+        "byte_start": 37708,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "`output` and `bidirectional` are both driving net `net_342`; disable one driver or insert isolation (series resistor, buffer). Configure this pair in `[pin_conflicts]` to change the severity.",
+      "message": "`output` and `bidirectional` are both driving net `net_350`; disable one driver or insert isolation (series resistor, buffer). Configure this pair in `[pin_conflicts]` to change the severity.",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "conflicting pin types on one net"
     },
     {
       "code": "E-SYNTH-CONNECT-007",
-      "expected": "net `net_375` to carry at most one driver of each type",
+      "expected": "net `net_383` to carry at most one driver of each type",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-CONNECT-007",
-      "found": "net `net_375` joins `U6.NVM_SI` (output) and `U8.io0` (bidirectional), a `output`/`bidirectional` conflict",
+      "found": "net `net_383` joins `U6.NVM_SI` (output) and `U8.io0` (bidirectional), a `output`/`bidirectional` conflict",
       "location": {
-        "byte_end": 39084,
-        "byte_start": 39078,
+        "byte_end": 39704,
+        "byte_start": 39698,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "`output` and `bidirectional` are both driving net `net_375`; disable one driver or insert isolation (series resistor, buffer). Configure this pair in `[pin_conflicts]` to change the severity.",
+      "message": "`output` and `bidirectional` are both driving net `net_383`; disable one driver or insert isolation (series resistor, buffer). Configure this pair in `[pin_conflicts]` to change the severity.",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "conflicting pin types on one net"
+    },
+    {
+      "code": "W-SYNTH-POWER-020",
+      "entities": [
+        {
+          "id": "J11",
+          "kind": "component"
+        }
+      ],
+      "expected": "every declared power rail reaching `J11` to sit inside its envelope 0.0–250.0V, 3000mA",
+      "explanation_url": "synth.docs/diagnostics/W-SYNTH-POWER-020",
+      "found": "`J11` is placed where a rail carrying 5200mA against a 3000mA capacity from a 3000mA part rating reaches it",
+      "location": {
+        "byte_end": 4024,
+        "byte_start": 3923,
+        "col_end": 0,
+        "col_start": 0,
+        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+        "line_end": 0,
+        "line_start": 0
+      },
+      "message": "the envelope `J11` declares is 0.0–250.0V, 3000mA, but a rail carrying 5200mA against a 3000mA capacity from a 3000mA part rating runs through it; move the part to a rail inside its envelope or pick a part rated for it",
+      "schema_version": "1.3",
+      "severity": "warning",
+      "title": "part operated outside its declared operating envelope"
     },
     {
       "code": "W-SYNTH-POWER-020",
@@ -3563,89 +3957,13 @@
       "title": "part operated outside its declared operating envelope"
     },
     {
-      "code": "E-SYNTH-CONNECT-010",
-      "expected": "both terminals of C67 to be wired",
-      "explanation_url": "synth.docs/diagnostics/E-SYNTH-CONNECT-010",
-      "found": "`C67.p1` is on no net while `C67.p2` is on `GND`",
-      "location": {
-        "byte_end": 45458,
-        "byte_start": 45328,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "message": "C67 is a two-terminal part with one terminal floating, so it carries no current; connect the terminal or remove the part",
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "dangling passive terminal"
-    },
-    {
-      "code": "E-SYNTH-CONNECT-010",
-      "expected": "both terminals of C69 to be wired",
-      "explanation_url": "synth.docs/diagnostics/E-SYNTH-CONNECT-010",
-      "found": "`C69.p1` is on no net while `C69.p2` is on `GND`",
-      "location": {
-        "byte_end": 45730,
-        "byte_start": 45597,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "message": "C69 is a two-terminal part with one terminal floating, so it carries no current; connect the terminal or remove the part",
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "dangling passive terminal"
-    },
-    {
-      "code": "E-SYNTH-NAME-008",
-      "expected": "net `PWR_OK` to be referenced by at least two endpoints",
-      "explanation_url": "synth.docs/diagnostics/E-SYNTH-NAME-008",
-      "found": "declared net `PWR_OK` is used by 1 endpoint(s)",
-      "location": {
-        "byte_end": 52022,
-        "byte_start": 52017,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "message": "the label `PWR_OK` connects nothing; either wire a second endpoint to it or drop the declaration",
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "declared net label used only once"
-    },
-    {
-      "code": "E-SYNTH-NAME-008",
-      "expected": "net `+5VSB` to be referenced by at least two endpoints",
-      "explanation_url": "synth.docs/diagnostics/E-SYNTH-NAME-008",
-      "found": "declared net `+5VSB` is used by 1 endpoint(s)",
-      "location": {
-        "byte_end": 52064,
-        "byte_start": 52059,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "message": "the label `+5VSB` connects nothing; either wire a second endpoint to it or drop the declaration",
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "declared net label used only once"
-    },
-    {
       "code": "E-SYNTH-NAME-008",
       "expected": "net `-12V` to be referenced by at least two endpoints",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-NAME-008",
       "found": "declared net `-12V` is used by 1 endpoint(s)",
       "location": {
-        "byte_end": 52106,
-        "byte_start": 52100,
+        "byte_end": 57344,
+        "byte_start": 57338,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
@@ -3658,29 +3976,10 @@
       "title": "declared net label used only once"
     },
     {
-      "code": "E-SYNTH-NAME-008",
-      "expected": "net `PS_ON_N` to be referenced by at least two endpoints",
-      "explanation_url": "synth.docs/diagnostics/E-SYNTH-NAME-008",
-      "found": "declared net `PS_ON_N` is used by 1 endpoint(s)",
-      "location": {
-        "byte_end": 52151,
-        "byte_start": 52145,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "message": "the label `PS_ON_N` connects nothing; either wire a second endpoint to it or drop the declaration",
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "declared net label used only once"
-    },
-    {
       "code": "W-SYNTH-PLACE-004",
       "explanation_url": "synth.docs/diagnostics/W-SYNTH-PLACE-004",
       "location": {
-        "byte_end": 60755,
+        "byte_end": 67889,
         "byte_start": 197,
         "col_end": 0,
         "col_start": 0,
@@ -3803,17 +4102,17 @@
       ],
       "expected": "decoupling capacitor within 25 mm of the IC",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "35.9 mm separation",
+      "found": "38.2 mm separation",
       "location": {
-        "byte_end": 42445,
-        "byte_start": 42316,
+        "byte_end": 43065,
+        "byte_start": 42936,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "decoupling capacitor `C24` is 35.9 mm from its target IC `U19` (rail net \"+3V3\"), exceeding the 25 mm limit",
+      "message": "decoupling capacitor `C24` is 38.2 mm from its target IC `U19` (rail net \"+3V3\"), exceeding the 25 mm limit",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "decoupling capacitor separation"
@@ -3828,17 +4127,17 @@
       ],
       "expected": "decoupling capacitor within 25 mm of the IC",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "55.1 mm separation",
+      "found": "57.6 mm separation",
       "location": {
-        "byte_end": 42445,
-        "byte_start": 42316,
+        "byte_end": 43065,
+        "byte_start": 42936,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "decoupling capacitor `C47` is 55.1 mm from its target IC `U19` (rail net \"+3V3\"), exceeding the 25 mm limit",
+      "message": "decoupling capacitor `C47` is 57.6 mm from its target IC `U19` (rail net \"+3V3\"), exceeding the 25 mm limit",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "decoupling capacitor separation"
@@ -3853,17 +4152,17 @@
       ],
       "expected": "decoupling capacitor within 25 mm of the IC",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "75.0 mm separation",
+      "found": "77.5 mm separation",
       "location": {
-        "byte_end": 42445,
-        "byte_start": 42316,
+        "byte_end": 43065,
+        "byte_start": 42936,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "decoupling capacitor `C48` is 75.0 mm from its target IC `U19` (rail net \"DIMM_VTT\"), exceeding the 25 mm limit",
+      "message": "decoupling capacitor `C48` is 77.5 mm from its target IC `U19` (rail net \"DIMM_VTT\"), exceeding the 25 mm limit",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "decoupling capacitor separation"
@@ -3878,17 +4177,17 @@
       ],
       "expected": "decoupling capacitor within 25 mm of the IC",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "95.0 mm separation",
+      "found": "97.5 mm separation",
       "location": {
-        "byte_end": 42445,
-        "byte_start": 42316,
+        "byte_end": 43065,
+        "byte_start": 42936,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "decoupling capacitor `C49` is 95.0 mm from its target IC `U19` (rail net \"DIMM_VTT\"), exceeding the 25 mm limit",
+      "message": "decoupling capacitor `C49` is 97.5 mm from its target IC `U19` (rail net \"DIMM_VTT\"), exceeding the 25 mm limit",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "decoupling capacitor separation"
@@ -3903,17 +4202,17 @@
       ],
       "expected": "decoupling capacitor within 25 mm of the IC",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "115.2 mm separation",
+      "found": "117.7 mm separation",
       "location": {
-        "byte_end": 42445,
-        "byte_start": 42316,
+        "byte_end": 43065,
+        "byte_start": 42936,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "decoupling capacitor `C50` is 115.2 mm from its target IC `U19` (rail net \"DIMM_VTT\"), exceeding the 25 mm limit",
+      "message": "decoupling capacitor `C50` is 117.7 mm from its target IC `U19` (rail net \"DIMM_VTT\"), exceeding the 25 mm limit",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "decoupling capacitor separation"
@@ -3928,77 +4227,52 @@
       ],
       "expected": "decoupling capacitor within 25 mm of the IC",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "27.3 mm separation",
+      "found": "36.6 mm separation",
       "location": {
-        "byte_end": 42694,
-        "byte_start": 42571,
+        "byte_end": 43314,
+        "byte_start": 43191,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "decoupling capacitor `C53` is 27.3 mm from its target IC `U21` (rail net \"+12V\"), exceeding the 25 mm limit",
+      "message": "decoupling capacitor `C60` is 36.6 mm from its target IC `U21` (rail net \"+12V\"), exceeding the 25 mm limit",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "decoupling capacitor separation"
     },
     {
-      "code": "E-SYNTH-SCHEM-003",
+      "code": "E-SYNTH-SCHEM-004",
       "entities": [
         {
-          "id": "U21",
-          "kind": "component"
+          "kind": "net",
+          "name": "net_372"
         }
       ],
-      "expected": "decoupling capacitor within 25 mm of the IC",
-      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "48.7 mm separation",
+      "expected": "net span at most 100 mm (or a net-label break)",
+      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+      "found": "114.3 mm",
       "location": {
-        "byte_end": 42694,
-        "byte_start": 42571,
+        "byte_end": 4661,
+        "byte_start": 4535,
         "col_end": 0,
         "col_start": 0,
         "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
         "line_end": 0,
         "line_start": 0
       },
-      "message": "decoupling capacitor `C59` is 48.7 mm from its target IC `U21` (rail net \"+12V\"), exceeding the 25 mm limit",
+      "message": "net 372 spans 114.3 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
       "schema_version": "1.3",
       "severity": "warning",
-      "title": "decoupling capacitor separation"
-    },
-    {
-      "code": "E-SYNTH-SCHEM-003",
-      "entities": [
-        {
-          "id": "U21",
-          "kind": "component"
-        }
-      ],
-      "expected": "decoupling capacitor within 25 mm of the IC",
-      "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
-      "found": "71.0 mm separation",
-      "location": {
-        "byte_end": 42694,
-        "byte_start": 42571,
-        "col_end": 0,
-        "col_start": 0,
-        "file": "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
-        "line_end": 0,
-        "line_start": 0
-      },
-      "message": "decoupling capacitor `C60` is 71.0 mm from its target IC `U21` (rail net \"+12V\"), exceeding the 25 mm limit",
-      "schema_version": "1.3",
-      "severity": "warning",
-      "title": "decoupling capacitor separation"
+      "title": "long explicit net without net-label truncation"
     },
     {
       "code": "E-SYNTH-SCHEM-007",
       "expected": "all content within 1189 × 841 mm",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-007",
-      "found": "content extends to (392.2, 3390.3) mm",
-      "message": "content reaches (392.2, 3390.3) mm but the sheet is only 1189 × 841 mm (origin at the top-left corner); move it onto the page or resize the sheet",
+      "found": "content extends to (430.3, 3705.3) mm",
+      "message": "content reaches (430.3, 3705.3) mm but the sheet is only 1189 × 841 mm (origin at the top-left corner); move it onto the page or resize the sheet",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "content overflows the selected sheet size"
@@ -4058,13 +4332,13 @@
       "entities": [
         {
           "kind": "net",
-          "name": "NET_CLKOUT_CPUPCIBCLK_P"
+          "name": "MDI_MINUS_0_SFP_I2C_DATA"
         }
       ],
       "expected": "at most 16 characters",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-009",
-      "found": "23 characters",
-      "message": "net name \"NET_CLKOUT_CPUPCIBCLK_P\" is 23 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
+      "found": "24 characters",
+      "message": "net name \"MDI_MINUS_0_SFP_I2C_DATA\" is 24 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "net name too long"
@@ -4074,13 +4348,13 @@
       "entities": [
         {
           "kind": "net",
-          "name": "NET_MDI_MINUS_0_SFP_I2C_DATA"
+          "name": "NET_CLKOUT_CPUPCIBCLK_P"
         }
       ],
       "expected": "at most 16 characters",
       "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-009",
-      "found": "28 characters",
-      "message": "net name \"NET_MDI_MINUS_0_SFP_I2C_DATA\" is 28 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
+      "found": "23 characters",
+      "message": "net name \"NET_CLKOUT_CPUPCIBCLK_P\" is 23 characters, exceeding the 16-character budget; shorten it to the information a reader needs (e.g. \"CLK\", \"3V3\")",
       "schema_version": "1.3",
       "severity": "warning",
       "title": "net name too long"

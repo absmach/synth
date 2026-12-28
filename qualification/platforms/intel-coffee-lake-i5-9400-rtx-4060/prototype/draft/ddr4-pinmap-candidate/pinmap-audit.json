@@ -16,7 +16,7 @@
   },
   "mapping_mismatches": [],
   "status": "pass",
-  "candidate_status": "unplaced_unrouted_unpromoted",
+  "candidate_status": "routed_prototype_unverified",
   "signal_contacts_without_declared_net_reference_per_slot": [
     "BG1",
     "CK1N",
@@ -31,18 +31,14 @@
     "DM5",
     "DM6",
     "DM7",
-    "ODT1",
-    "SA0",
-    "SA1",
-    "SA2",
-    "SCL",
-    "SDA"
+    "ODT1"
   ],
   "electrical_review": "All VDD/VSS/VPP/VTT/VDDSPD/VREFCA contact names are assigned in the isolated candidate; remaining signal contacts and startup sequencing are not complete.",
   "synth_validation": {
-    "diagnostics": 177,
+    "diagnostics": 189,
     "errors": 0,
-    "warnings": 176,
+    "warnings": 188,
     "info": 1
-  }
+  },
+  "board_sha256": "e4601c1a5cdf8757407465f46a536fcbab03dda1ab187cf8467f60f02b7d2178"
 }

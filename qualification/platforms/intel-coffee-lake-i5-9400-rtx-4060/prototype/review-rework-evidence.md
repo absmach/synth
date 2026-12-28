@@ -1,19 +1,21 @@
 # MicroATX reviewer rework evidence
 
-The single canonical desktop candidate is the 14-layer board at
-[`draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb`](draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb), with its Synth source and placement sidecar in the same directory. Earlier 12-layer/8-layer layouts and routing checkpoints are removed.
+The single canonical candidate is the 14-layer board at
+[`draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb`](draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb), with its Synth source and placement sidecar beside it. The old 12-layer board is superseded. The large imported `.copper.toml` snapshot is removed because it was not rebuilt from the current 204-component source.
 
-## Current saved-board checks
+## Current checkpoint
 
-- Synth source: 196 components, 468 nets, 1,591 assigned endpoints.
-- IPC-D-356 source-to-PCB parity: 1,591 expected and 1,591 actual pad/net records; no mismatch.
-- Independent KiCad 10.0.9 DRC with zones refilled: 0 unconnected items, 0 errors, 25 warnings. The exact report includes the canonical board SHA-256.
-- The 25 warnings are 23 silkscreen notices, one custom B360 footprint mismatch, and one legacy dangling track. There is no schematic, so an ERC result is not claimed.
-- A scoped KRT force-reroute of `+12V` at its 0.60 mm declared width did not produce a safe replacement: `U20` pad 2 remained open behind existing DDR power routes, and the candidate refill cut six GND pads. The candidate was discarded and the saved route was retained. Its +12 V copper still has 0.127 mm segments, so the current-capacity issue remains open.
-- SATA ports J5–J8 use data pairs on pads 2–3 and 5–6 and grounds on 1, 4, and 7. CPU VDDQ and both DIMM VDDQ connections share the modeled 1.2 V rail; the DIMM SPD bus is connected and the slots have distinct 0x50/0x51 straps.
-- Rear USB3 and audio jacks are placed at the rear edge with outward mating faces. The top and bottom images were rendered from the current saved board.
-- The source models +5VSB, +3V3SB, PS_ON#, PWR_OK, PCH power-control nets, DDR enable/PGOOD nets, power/reset controls, RTC battery/crystal, and a Super I/O. These are prototype topology connections, not a validated power sequence.
+- Synth validation, using the platform's `user-registry`: 0 error-level diagnostics and 188 warnings. Warnings still include prototype parts that have not been reviewed, differential-impedance estimates, and current/power concerns.
+- Synth copper on the saved KiCad board: 1,607 pads, no unfollowed copper.
+- Independent KiCad 10.0.9 DRC with zones refilled: 0 errors, 0 unconnected items, 35 warnings. The exact report is `draft/ddr4-pinmap-candidate/final-14layer-drc.json`; no ERC is claimed because there is no schematic.
+- The latest incremental KRT update routed all 23 `+12V` multipoint pads and changed nearly all of its 594.73 mm route to 0.60 mm. A 0.99 mm pad-entry section remains 0.30 mm wide. Rail ampacity and the pad neck still need power review; DRC does not prove them safe.
+- Source topology includes SATA TX coupling on J5–J8, SATA ground/data pin assignments, shared CPU/DIMM 1.2 V VDDQ, both DIMM SPD buses, and distinct SPD address straps. The current review pass has not independently signed off the CPU/PCH maps or DDR electrical timing.
+- The board includes modeled +5VSB/+3V3SB, PS_ON#, PWR_OK, PCH control, DDR enable/PGOOD, RTC, clock and front-panel nets. Their connection is not evidence of valid startup sequencing.
 
-## Qualification limits
+## Rebase state
 
-The CPU and PCH contact maps, socket mechanics, regulator behavior, sequencing, DDR training, high-speed signal integrity, thermal behavior, and part-level signoff remain conceptual or unverified. Do not connect the board to an ATX supply or treat it as manufacturing-qualified. No fabrication bundle is being presented as current.
+GitHub reports `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`, while the PR's recorded base is `957c2daafda95e618002537913ab43c0e33c4729`. The local SSH fetch cannot resolve `github.com`; the local branch has not yet been rebased or pushed.
+
+## Still open
+
+Resolve the 35 DRC warnings, impedance/current and power-sequencing warnings, review the support circuits and real connector geometry, refresh board renders from this exact board, and update the PR description. Keep the board labelled as a prototype and do not connect it to an ATX supply.
