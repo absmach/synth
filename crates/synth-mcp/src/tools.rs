@@ -7695,6 +7695,9 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
             )
         })?
         .to_string();
+    if !spec["layers"].is_null() && spec["layers"].as_u64().is_none() {
+        return Err(refusal(Some("spec.layers"), "layers must be an integer"));
+    }
     let layers = spec["layers"].as_u64().unwrap_or(2);
     if !(1..=64).contains(&layers) {
         return Err(refusal(Some("spec.layers"), "layers must be in 1..=64"));
@@ -7819,6 +7822,24 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
                     Some("spec.netclasses.name"),
                     format!("duplicate netclass '{name}'"),
                 ));
+            }
+            for (field, valid) in [
+                ("current_a", netclass["current_a"].as_f64().is_some()),
+                (
+                    "impedance_ohm",
+                    netclass["impedance_ohm"].as_f64().is_some(),
+                ),
+                ("plane", netclass["plane"].as_bool().is_some()),
+                ("layers", netclass["layers"].is_array()),
+                ("edge_rate", netclass["edge_rate"].as_str().is_some()),
+                ("protected", netclass["protected"].as_bool().is_some()),
+            ] {
+                if !netclass[field].is_null() && !valid {
+                    return Err(refusal(
+                        Some("spec.netclasses"),
+                        format!("netclass '{name}' field '{field}' has the wrong type"),
+                    ));
+                }
             }
             let mut attrs = Vec::new();
             for (field, attr) in [
@@ -8233,6 +8254,12 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
                 }
             }
         }
+    }
+    if !spec["no_connects"].is_null() && !spec["no_connects"].is_array() {
+        return Err(refusal(
+            Some("spec.no_connects"),
+            "no_connects must be an array of REF.PIN strings",
+        ));
     }
     if let Some(no_connects) = spec["no_connects"].as_array() {
         let mut pins = Vec::with_capacity(no_connects.len());
@@ -15367,6 +15394,30 @@ mod gate_outcome_tests {
             ],
             "no_connects": ["J2.p1", "J2.p2"]
         })
+    }
+
+    #[test]
+    fn synthesize_refuses_wrongly_typed_constraints_instead_of_dropping_them() {
+        for (field, value) in [
+            ("current_a", json!("3")),
+            ("impedance_ohm", json!("50")),
+            ("plane", json!("yes")),
+            ("layers", json!("F.Cu")),
+        ] {
+            let mut spec = led_spec();
+            let mut netclass = json!({ "name": "P", "trace_width_mm": 0.3 });
+            netclass[field] = value;
+            spec["netclasses"] = json!([netclass]);
+            let error = generate_design_source("typed constraints", &spec)
+                .expect_err("wrongly typed netclass constraints must be refused");
+            assert!(error.contains(field), "{field}: {error}");
+        }
+
+        let mut spec = led_spec();
+        spec["no_connects"] = json!("J1.p1");
+        let error = generate_design_source("typed no-connects", &spec)
+            .expect_err("no_connects must be an array");
+        assert!(error.contains("no_connects"), "{error}");
     }
 
     #[test]
