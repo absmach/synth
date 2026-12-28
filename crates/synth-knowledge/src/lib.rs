@@ -210,7 +210,7 @@ pub fn check_board(board: &Board, kg: &KnowledgeGraph) -> Vec<Violation> {
         // internally; the rest pre-filter by declared kind.
         let pin_identified = matches!(
             template.condition,
-            Condition::IcWithoutDecoupling | Condition::PolarizedCapGroundOnPlus
+            Condition::PolarizedCapGroundOnPlus
         );
         let targets: Vec<&Component> = if pin_identified {
             board.components.iter().collect()
@@ -1611,6 +1611,23 @@ mod tests {
             .collect();
         assert_eq!(dec.len(), 1, "{v:?}");
         assert_eq!(dec[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn a_powered_connector_is_not_an_ic_missing_decoupling() {
+        // A coin-cell holder has a power pin, but is a passive connector.
+        // IC decoupling guidance must only inspect the kinds named by the
+        // knowledge template; treating every component as an IC creates a
+        // false warning on RTC battery holders.
+        let b = board(
+            vec![comp(0, "J1", "connector", mcu_part())],
+            vec![net(1, "rtc_battery", vec![(0, 0)]), net(2, "gnd", vec![(0, 1)])],
+        );
+        let v = check_board(&b, &kg());
+        assert!(
+            v.iter().all(|x| x.template_id != "ic_decoupling"),
+            "a powered connector is not an IC: {v:?}"
+        );
     }
 
     #[test]
