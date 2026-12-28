@@ -1,0 +1,71 @@
+id = "imported_package_son_vson_10_1ep_3x3mm_p0_5mm_ep1_65x2_4mm_thermalvias"
+kind = "ic"
+description = "Imported from KiCad footprint Package_SON:VSON-10-1EP_3x3mm_P0.5mm_EP1.65x2.4mm_ThermalVias; pins are named by pad number and are unverified until reviewed"
+kicad_footprint = "Package_SON:VSON-10-1EP_3x3mm_P0.5mm_EP1.65x2.4mm_ThermalVias"
+
+[footprint_dimensions]
+width_mm = 3.8
+height_mm = 3.8
+courtyard_margin_mm = 0.25
+center_offset_x_mm = 0
+center_offset_y_mm = 0
+
+[provenance]
+source = "imported"
+generator = "synth-import-kicad 0.1"
+reviewed_by = ""
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p10"
+number = "10"
+electrical_type = "passive"
+
+[[pins]]
+name = "p11"
+number = "11"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[[pins]]
+name = "p3"
+number = "3"
+electrical_type = "passive"
+
+[[pins]]
+name = "p4"
+number = "4"
+electrical_type = "passive"
+
+[[pins]]
+name = "p5"
+number = "5"
+electrical_type = "passive"
+
+[[pins]]
+name = "p6"
+number = "6"
+electrical_type = "passive"
+
+[[pins]]
+name = "p7"
+number = "7"
+electrical_type = "passive"
+
+[[pins]]
+name = "p8"
+number = "8"
+electrical_type = "passive"
+
+[[pins]]
+name = "p9"
+number = "9"
+electrical_type = "passive"

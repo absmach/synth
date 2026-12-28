@@ -1,0 +1,56 @@
+id = "imported_connector_molex_molex_mini_fit_jr_5566_08a_2x04_p4_20mm_vertical"
+kind = "connector"
+description = "Imported from KiCad footprint Connector_Molex:Molex_Mini-Fit_Jr_5566-08A_2x04_P4.20mm_Vertical; pins are named by pad number and are unverified until reviewed"
+kicad_footprint = "Connector_Molex:Molex_Mini-Fit_Jr_5566-08A_2x04_P4.20mm_Vertical"
+
+[footprint_dimensions]
+width_mm = 18.5
+height_mm = 11.5
+courtyard_margin_mm = 0.25
+center_offset_x_mm = 6.300000000000001
+center_offset_y_mm = 3.25
+
+[provenance]
+source = "imported"
+generator = "synth-import-kicad 0.1"
+reviewed_by = ""
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[[pins]]
+name = "p3"
+number = "3"
+electrical_type = "passive"
+
+[[pins]]
+name = "p4"
+number = "4"
+electrical_type = "passive"
+
+[[pins]]
+name = "p5"
+number = "5"
+electrical_type = "passive"
+
+[[pins]]
+name = "p6"
+number = "6"
+electrical_type = "passive"
+
+[[pins]]
+name = "p7"
+number = "7"
+electrical_type = "passive"
+
+[[pins]]
+name = "p8"
+number = "8"
+electrical_type = "passive"

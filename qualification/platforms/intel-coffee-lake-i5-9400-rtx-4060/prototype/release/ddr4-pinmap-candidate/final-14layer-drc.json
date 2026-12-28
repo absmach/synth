@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-28T10:35:50",
+    "date": "2026-12-28T16:33:49",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -280,7 +280,7 @@
                 {
                     "description": "Footprint J17",
                     "pos": {
-                        "x": 8.0,
+                        "x": 3.5,
                         "y": 108.0
                     },
                     "uuid": "40d0e107-d255-57a4-9f96-b6d8b644956e"
@@ -295,7 +295,7 @@
                 {
                     "description": "Footprint J18",
                     "pos": {
-                        "x": 8.0,
+                        "x": 3.5,
                         "y": 127.0
                     },
                     "uuid": "4a2ac500-866f-5324-a3b6-c2a25d9f6a19"
@@ -310,7 +310,7 @@
                 {
                     "description": "Footprint J19",
                     "pos": {
-                        "x": 8.0,
+                        "x": 3.5,
                         "y": 146.0
                     },
                     "uuid": "4ad5ebef-f18a-553f-aaa9-d5f27a7afe26"
@@ -575,6 +575,282 @@
             "type": "lib_footprint_issues"
         },
         {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J17 on F.Silkscreen",
+                    "pos": {
+                        "x": -2.8,
+                        "y": 110.0
+                    },
+                    "uuid": "6b986e89-7506-5b98-8e5f-742a3d09c8de"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J17 on F.Silkscreen",
+                    "pos": {
+                        "x": -1.0,
+                        "y": 103.5
+                    },
+                    "uuid": "ef2a5ea2-6b11-5ea9-9247-ec58a88da08a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J17 on F.Silkscreen",
+                    "pos": {
+                        "x": 0.2,
+                        "y": 106.0
+                    },
+                    "uuid": "e7718102-af74-5dbf-801c-8231c68959c7"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J17 on F.Silkscreen",
+                    "pos": {
+                        "x": 0.2,
+                        "y": 112.5
+                    },
+                    "uuid": "b9c569f4-589b-51e9-95c2-766e5ebd7803"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J18 on F.Silkscreen",
+                    "pos": {
+                        "x": -2.8,
+                        "y": 129.0
+                    },
+                    "uuid": "cb186458-a75d-5ceb-acd2-6a34e38fcfe6"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J18 on F.Silkscreen",
+                    "pos": {
+                        "x": -1.0,
+                        "y": 122.5
+                    },
+                    "uuid": "eccbef5d-c848-5ae9-a86a-e9c06468693a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J18 on F.Silkscreen",
+                    "pos": {
+                        "x": 0.2,
+                        "y": 125.0
+                    },
+                    "uuid": "06a78aa5-d1d0-55ea-8873-d6be0d1a172a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J18 on F.Silkscreen",
+                    "pos": {
+                        "x": 0.2,
+                        "y": 131.5
+                    },
+                    "uuid": "b9856ca8-0649-5054-baa6-ebc70f662a1c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J19 on F.Silkscreen",
+                    "pos": {
+                        "x": -2.8,
+                        "y": 148.0
+                    },
+                    "uuid": "accd7203-f0de-5b21-8133-edac86fd5e99"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J19 on F.Silkscreen",
+                    "pos": {
+                        "x": -1.0,
+                        "y": 141.5
+                    },
+                    "uuid": "eea44b0c-7c2c-5751-bb10-27ecb4ffcefb"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J19 on F.Silkscreen",
+                    "pos": {
+                        "x": 0.2,
+                        "y": 144.0
+                    },
+                    "uuid": "5a4fbf27-7038-5b02-a1f2-6246fa1f9132"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 244.0
+                    },
+                    "uuid": "f20b47db-5d08-5832-a36b-6ee4f5847bb1"
+                },
+                {
+                    "description": "Segment of J19 on F.Silkscreen",
+                    "pos": {
+                        "x": 0.2,
+                        "y": 150.5
+                    },
+                    "uuid": "c35a4950-5106-5e54-992d-b99723cdcef4"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
             "description": "Via is not connected or connected on only one layer",
             "items": [
                 {
@@ -588,66 +864,6 @@
             ],
             "severity": "warning",
             "type": "via_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [net_145] on In7.Cu, length 0.8485 mm",
-                    "pos": {
-                        "x": 126.4,
-                        "y": 45.8
-                    },
-                    "uuid": "eaa6acad-9429-406f-be5d-cbe09705fc47"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [net_149] on In10.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 135.9,
-                        "y": 44.0
-                    },
-                    "uuid": "7b05d7fd-0286-4f9a-a029-a8e7a4ee9dcf"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [net_164] on In3.Cu, length 1.8385 mm",
-                    "pos": {
-                        "x": 126.4,
-                        "y": 87.9
-                    },
-                    "uuid": "b4738c1e-1468-401b-afa0-70e5461d8b4e"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [net_165] on In9.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 118.0,
-                        "y": 124.9
-                    },
-                    "uuid": "42f3496b-22a1-40da-9483-3b8638495ed9"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
         }
     ]
 }
