@@ -14,7 +14,7 @@ The single canonical candidate is the 14-layer board at
 
 ## Rebase state
 
-The branch was rebased onto `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`. The 204-commit replay completed with one import-test conflict; the rebase retained the new mainline plane-selection regression test. The rebased branch is saved locally and awaits a force-with-lease update of the PR head.
+The branch was rebased onto `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`. The 204-commit replay completed with one import-test conflict; the rebase retained the new mainline plane-selection regression test. The rebased branch was pushed with force-with-lease as `f375225ad35597b9b8e8667497b1d416a69e02b3`.
 
 ## Review-item reconciliation
 
@@ -30,4 +30,4 @@ The electrical-design items remain open and are not implied to pass by those che
 
 ## Still open
 
-Resolve the 35 DRC warnings, impedance/current and power-sequencing warnings, review the support circuits and real connector geometry, refresh board renders from this exact board, and update the PR description. Keep the board labelled as a prototype and do not connect it to an ATX supply.
+The latest top/bottom 3D and copper-layer images are checked in, and the PR description points to them. The remaining board work is electrical: substantiate controller/rail circuits and sequencing, review the 35 DRC warnings and impedance/current findings, and resolve unresolved reviewer threads only after fixes are verified. Keep the board labelled as a prototype and do not connect it to an ATX supply.

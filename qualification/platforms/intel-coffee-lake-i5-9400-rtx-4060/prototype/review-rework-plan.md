@@ -9,11 +9,14 @@ source, placement, and old board renders have been removed so they cannot be
 mistaken for the current design. Current evidence is in
 `review-rework-evidence.md` and `draft/README.md`.
 
-The route is topologically complete (468 nets, 1,591 assigned endpoints; IPC-
-D-356 parity 1,591/1,591) and independent KiCad DRC reports 0 errors and 0
-unconnected items. This is not electrical signoff: the `+12V` track width is
-below its power target, controller sequencing and CPU/PCH/DIMM pin maps remain
-unverified, and no schematic/ERC result or current fabrication bundle exists.
+The saved route is topologically complete (476 nets, 1,608 assigned endpoints;
+Synth-to-PCB parity 1,608/1,608) and independent KiCad DRC reports 0 errors
+and 0 unconnected items. This is not electrical signoff: the `+12V` track has
+a 0.99 mm pad-entry neck below its 0.60 mm target, controller sequencing and
+CPU/PCH/DIMM pin maps remain unverified, and no schematic/ERC result or current
+fabrication bundle exists. The rebase is pushed at
+`f375225ad35597b9b8e8667497b1d416a69e02b3` on main
+`516255da7cd84e8223a3db9a9448b3ce3d3801a4`.
 The next pass must preserve the 14-layer saved board, add or correct only
 reviewed circuits, and route changed nets incrementally. Do not replace it
 with a fresh unrouted board or claim PSU-safe operation.
