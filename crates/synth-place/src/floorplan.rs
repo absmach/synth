@@ -670,10 +670,13 @@ fn implicit_dense_connector_edges(board: &Board, usable: Rect) -> HashMap<Compon
         .filter(|component| {
             component.kind == "connector"
                 && hinted_edge(component).is_none()
-                && component
-                    .part
-                    .as_ref()
-                    .is_some_and(|part| part.pins.len() >= 8)
+                && component.part.as_ref().is_some_and(|part| {
+                    part.pins.len() >= 8
+                        && part
+                            .footprint_dimensions
+                            .as_ref()
+                            .is_some_and(|dimensions| dimensions.edge_mount)
+                })
         })
         .collect();
     ordered_components.sort_by(|a, b| {
@@ -693,10 +696,13 @@ fn implicit_dense_connector_edges(board: &Board, usable: Rect) -> HashMap<Compon
     // mechanical perimeter demand can be spread over all four sides.
     for component in ordered_components {
         if component.kind != "connector"
-            || component
-                .part
-                .as_ref()
-                .is_none_or(|part| part.pins.len() < 8)
+            || component.part.as_ref().is_none_or(|part| {
+                part.pins.len() < 8
+                    || !part
+                        .footprint_dimensions
+                        .as_ref()
+                        .is_some_and(|dimensions| dimensions.edge_mount)
+            })
         {
             continue;
         }
@@ -1591,6 +1597,37 @@ mod tests {
             target("J3")
         );
         assert_eq!(target("J3").rotation, Rotation::Zero);
+    }
+
+    #[test]
+    fn implicit_dense_edge_assignment_requires_an_edge_mount_footprint() {
+        let source = r#"board "fp" {
+            layers 2
+            component J1: connector "header_1x12"
+        }"#;
+        let parse = synth_parser::parse(source, "fp.synth".to_string());
+        let ast = parse.ast.as_ref().expect("parses");
+        let registry =
+            synth_registry::load_dir(&std::path::Path::new("../..").join("registry").join("parts"))
+                .expect("registry");
+        let mut board = synth_ir::lower(ast, &registry, "fp.synth")
+            .board
+            .expect("lowers");
+        let dimensions = board.components[0]
+            .part
+            .as_mut()
+            .and_then(|part| part.footprint_dimensions.as_mut())
+            .expect("header dimensions");
+        dimensions.edge_mount = false;
+        let usable = Rect::new(
+            Point::new(0, 0),
+            Point::new(
+                synth_geometry::mm_to_nm(80.0),
+                synth_geometry::mm_to_nm(60.0),
+            ),
+        );
+
+        assert!(implicit_dense_connector_edges(&board, usable).is_empty());
     }
 
     /// A lone connector on an edge keeps the position it has with nothing else

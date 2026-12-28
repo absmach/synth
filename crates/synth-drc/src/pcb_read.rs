@@ -2421,7 +2421,6 @@ fn legacy_fp_text<'a>(footprint: &'a Node, kind: &str) -> Option<&'a str> {
         .and_then(|text| text.body().get(1))
         .and_then(Node::as_str)
 }
-}
 
 /// One `(pad …)` of `footprint`, in board coordinates.
 fn parse_pad(

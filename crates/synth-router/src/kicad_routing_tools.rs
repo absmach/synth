@@ -268,15 +268,6 @@ fn push_escape_floors(args: &mut Vec<String>, policy: &FabricationPolicy) {
 /// Pure, so the argv — including the fact that no FreeRouting flag ever
 /// appears here — is assertable without a checkout. `fab_overrides` is the
 /// resolved floor file: the operator's, or the one derived from the profile.
-fn append_default_track_width(args: &mut Vec<String>, min_track_width_nm: i64) {
-    if min_track_width_nm > 0 {
-        args.extend([
-            "--track-width".to_string(),
-            format!("{:.4}", synth_ir::Length(min_track_width_nm).to_mm()),
-        ]);
-    }
-}
-
 #[must_use]
 pub fn build_command(
     request: &RouteRequest,
@@ -322,13 +313,9 @@ pub fn build_command(
         "--fab-overrides".to_string(),
         fab_overrides.display().to_string(),
     ]);
-    // The profile floor file constrains the fabrication ladder, but KRT's
-    // generic maze defaults to the KiCad Default netclass width (often
-    // 0.2 mm). Fine-pitch board nets that have no explicit KiCad class would
-    // then be routed at that wider default even when the declared process
-    // permits a narrower legal track. Pass the board floor as the router's
-    // default; explicitly assigned netclasses still retain their own widths.
-    append_default_track_width(&mut args, request.policy.min_track_width_nm);
+    // Do not pass the fabrication floor as KRT's `--track-width`: that flag
+    // overrides every netclass width. Netclass widths are design targets;
+    // the profile floor is checked separately by DRC and fab validation.
     if options.strict_sizes {
         args.push("--strict-sizes".to_string());
     }
@@ -1323,7 +1310,6 @@ mod tests {
         let joined = argv(&request);
         std::fs::remove_dir_all(&dir).ok();
         for expected in [
-            "--track-width 0.1000",
             "--escape-track-width 0.1000",
             "--escape-via-drill 0.1000",
             "--escape-via-size 0.2500",
@@ -1332,6 +1318,10 @@ mod tests {
         ] {
             assert!(joined.contains(expected), "{expected} missing: {joined}");
         }
+        assert!(
+            !joined.contains("--track-width "),
+            "a board-wide KRT override would erase netclass widths: {joined}"
+        );
     }
 
     /// A zero floor is "no declared floor": the escape flags must be left off

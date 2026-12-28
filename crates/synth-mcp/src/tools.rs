@@ -705,7 +705,9 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "max_attempts": { "type": "integer", "description": "Attempt budget for the build" },
                     "registry_path": { "type": "string", "description": "Optional custom Tier-1 registry" },
                     "user_registry": { "type": "string", "description": "Optional Tier-2 registry for source-backed parts authored/imported during platform research" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root" }
+                    "workspace_root": { "type": "string", "description": "Optional workspace root" },
+                    "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout used for this build's routing" },
+                    "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter containing KiCadRoutingTools dependencies" }
                 },
                 "required": ["prompt", "spec"]
             }),
@@ -8386,6 +8388,8 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
         "registry_path",
         "user_registry",
         "workspace_root",
+        "kicad_routing_tools_repo",
+        "kicad_routing_tools_python",
         "freerouting_jar",
         "freerouting_java",
         "fastroute_binary",
@@ -10149,7 +10153,6 @@ mod tool_path_tests {
             .expect("FastRoute is in the setup-managed set")
             .available = false;
         assert!(!setup_engines_available(&capabilities));
-
     }
 
     #[test]

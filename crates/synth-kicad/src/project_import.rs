@@ -655,8 +655,7 @@ fn match_parts<'a>(
         let board_copy_differs = *copy_differs
             .entry(footprint.lib_id.clone())
             .or_insert_with(|| board_copy_differs(footprint, generated_dir));
-        let match_result =
-            find_part(footprint, registry, symbol).filter(|_| !board_copy_differs);
+        let match_result = find_part(footprint, registry, symbol).filter(|_| !board_copy_differs);
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
             (
                 Some(part),

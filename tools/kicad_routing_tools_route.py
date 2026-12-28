@@ -1320,10 +1320,15 @@ def _nets_for_patterns(board: Path, patterns: list[str]) -> list[str]:
     negative = [pattern[1:] for pattern in patterns if pattern.startswith("!")]
     if not positive:
         positive = ["*"]
+    def matches(name: str, pattern: str) -> bool:
+        # Exact bus names such as DQ[0] take precedence over fnmatch's
+        # character-class interpretation of square brackets.
+        return name == pattern if pattern in names else fnmatch.fnmatchcase(name, pattern)
+
     return [
         name for name in names
-        if any(fnmatch.fnmatchcase(name, pattern) for pattern in positive)
-        and not any(fnmatch.fnmatchcase(name, pattern) for pattern in negative)
+        if any(matches(name, pattern) for pattern in positive)
+        and not any(matches(name, pattern) for pattern in negative)
     ]
 
 
@@ -1488,7 +1493,7 @@ def _route_checkpoint_batches(
             clean = clean and record["result"] == "complete"
         else:
             clean = False
-            record["result"] = "missing_summary"
+            record.setdefault("result", "missing_summary")
         records.append(record)
         stats.write_text(json.dumps(manifest(), indent=2))
         stage.unlink(missing_ok=True)
@@ -1671,7 +1676,7 @@ def main() -> int:
     parser.add_argument("--same-net-pad-clearance", type=float, default=0.1)
     parser.add_argument(
         "--track-width", type=float,
-        help="Default single-ended track width, forwarded to KRT; explicit netclass widths still apply",
+        help="Board-wide KRT track width override; overrides assigned netclass widths",
     )
     parser.add_argument(
         "--diff-track-width", type=float, default=None,

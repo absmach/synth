@@ -7359,7 +7359,13 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             board_outline,
             components: placements,
         };
-        seat_unhinted_dense_connectors(board, &mut dense_layout, &fp_targets);
+        seat_unhinted_dense_connectors(
+            board,
+            &mut dense_layout,
+            &fp_targets,
+            &pinned,
+            rotation_overrides,
+        );
         face_edge_connectors_outward(
             board,
             board_outline,
@@ -7815,10 +7821,12 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
 /// footprint-axis floorplan target. The bounded along-edge sweep preserves
 /// mounting-hole and courtyard clearances, so the review feedback is applied
 /// by placement itself instead of being left for an agent to replay.
-fn seat_unhinted_dense_connectors(
+fn seat_unhinted_dense_connectors<S: ::std::hash::BuildHasher>(
     board: &Board,
     placement: &mut Placement,
     targets: &std::collections::HashMap<ComponentId, floorplan::FloorplanTarget>,
+    pinned: &PinnedPlacements,
+    rotation_overrides: &std::collections::HashMap<ComponentId, synth_geometry::Rotation, S>,
 ) {
     // Use the same 1.5 mm edge seat that the first-pass floorplan targets.
     // A 4 mm inset needlessly burns the short normal corridor on crowded
@@ -7834,10 +7842,15 @@ fn seat_unhinted_dense_connectors(
         .filter(|component| {
             matches!(component.kind.as_str(), "connector" | "jack")
                 && component.placement_hint.is_none()
-                && component
-                    .part
-                    .as_ref()
-                    .is_some_and(|part| part.pins.len() >= 8)
+                && component.part.as_ref().is_some_and(|part| {
+                    part.pins.len() >= 8
+                        && part
+                            .footprint_dimensions
+                            .as_ref()
+                            .is_some_and(|dimensions| dimensions.edge_mount)
+                })
+                && !pinned.contains_key(&component.id)
+                && !rotation_overrides.contains_key(&component.id)
                 && targets.contains_key(&component.id)
         })
         .map(|component| component.id)
@@ -19033,7 +19046,13 @@ board "ring" {
         let targets =
             floorplan::compute_floorplan_targets(&board, placement.board_outline, &courtyards);
         placement.components.reverse();
-        seat_unhinted_dense_connectors(&board, &mut placement, &targets);
+        seat_unhinted_dense_connectors(
+            &board,
+            &mut placement,
+            &targets,
+            &PinnedPlacements::new(),
+            &std::collections::HashMap::new(),
+        );
 
         let connector = board
             .components
@@ -19066,6 +19085,79 @@ board "ring" {
         assert_ne!(
             resistor_placement.center,
             Point::new(mm_to_nm(3.0), mm_to_nm(25.0))
+        );
+    }
+
+    #[test]
+    fn unhinted_dense_seating_respects_pinned_and_rotation_override_parts() {
+        let (board, mut placement) = row_board(
+            r#"component J1: connector "header_1x12"
+               component R1: resistor "r_generic_0603" value "10k""#,
+            &[0.0, 0.0],
+        );
+        placement.board_outline =
+            Rect::new(Point::new(0, 0), Point::new(mm_to_nm(80.0), mm_to_nm(50.0)));
+        move_part(&mut placement, &board, "J1", 40.0, 25.0);
+        move_part(&mut placement, &board, "R1", 3.0, 25.0);
+        let connector = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "J1")
+            .expect("connector");
+        let original = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == connector.id)
+            .map(|placed| (placed.center, placed.rotation))
+            .expect("placement");
+        let courtyards: std::collections::HashMap<_, _> = board
+            .components
+            .iter()
+            .map(|component| {
+                let part = component.part.as_ref().expect("registered part");
+                let (_, size) = synth_layout::pcb_courtyard_geometry_for_part(part);
+                (component.id, size)
+            })
+            .collect();
+        let targets =
+            floorplan::compute_floorplan_targets(&board, placement.board_outline, &courtyards);
+
+        let mut pinned = PinnedPlacements::new();
+        pinned.insert(connector.id, original);
+        let mut pinned_placement = placement.clone();
+        seat_unhinted_dense_connectors(
+            &board,
+            &mut pinned_placement,
+            &targets,
+            &pinned,
+            &std::collections::HashMap::new(),
+        );
+        let pinned_after = pinned_placement
+            .components
+            .iter()
+            .find(|placed| placed.id == connector.id)
+            .expect("pinned placement");
+        assert_eq!((pinned_after.center, pinned_after.rotation), original);
+
+        let overrides = [(connector.id, Rotation::Ninety)]
+            .into_iter()
+            .collect::<std::collections::HashMap<_, _>>();
+        let mut overridden_placement = placement;
+        seat_unhinted_dense_connectors(
+            &board,
+            &mut overridden_placement,
+            &targets,
+            &PinnedPlacements::new(),
+            &overrides,
+        );
+        let overridden_after = overridden_placement
+            .components
+            .iter()
+            .find(|placed| placed.id == connector.id)
+            .expect("overridden placement");
+        assert_eq!(
+            (overridden_after.center, overridden_after.rotation),
+            original
         );
     }
 

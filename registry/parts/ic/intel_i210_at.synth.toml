@@ -20,7 +20,7 @@ max_current_ma = 740.0
 [provenance]
 source = "authored"
 datasheet_url = "https://cdrdv2-public.intel.com/333016/333016%20-%20I210_Datasheet_v_3_7.pdf"
-reviewed_by = "Synth prototype"
+reviewed_by = ""
 reviewed_at = "2026-12-26"
 
 [[pins]]

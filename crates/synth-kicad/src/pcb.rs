@@ -3987,17 +3987,16 @@ const SPOKE_MM: (f64, f64) = (0.5, 1.0);
 /// How a zone meets the pads on its own net.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ZoneJoins {
-    /// KiCad thermal joins on surface-mount and plated through-hole pads.
+    /// Solid copper connection on surface-mount and plated through-hole pads.
     Solid,
-    /// A plane's thermal spoke width for all pads on its net.
+    /// Thermal spoke width for plated holes; SMD pads connect solidly.
     HoleSpokes(f64),
 }
 
-/// How a plane meets its pads. Use thermal joins on both surface-mount and
-/// plated through-hole pads: `thru_hole_only` leaves every SMD ground pad
-/// isolated from the plane, which breaks decouplers and IC ground connections.
-/// A spoke is half as wide as the net's own tracks, clamped so it also fits
-/// between closely spaced connector pins.
+/// How a plane meets its pads. KiCad's `thru_hole_only` uses thermal spokes on
+/// plated holes and solid connections on SMD pads, keeping headers solderable
+/// without stranding decouplers or IC ground connections. A spoke is half as
+/// wide as the net's own tracks, clamped so it fits between connector pins.
 fn plane_joins(board: &Board, net: synth_ir::NetId) -> ZoneJoins {
     let width = board
         .net(net)
@@ -4153,8 +4152,7 @@ fn legacy_numeric_pin(number: &str) -> Option<&str> {
         .or_else(|| number.strip_prefix("Pin"))
         .or_else(|| number.strip_prefix("PIN"))
         .or_else(|| number.strip_prefix('p'))?;
-     (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(digits)
-}
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(digits)
 }
 
 /// Both outputs are deterministic — net id assignment follows

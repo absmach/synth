@@ -81,5 +81,4 @@ count = 1
 [provenance]
 source = "authored"
 datasheet_url = "https://www.ti.com/lit/ds/symlink/pca9306.pdf"
-reviewed_by = "Synth prototype"
-reviewed_at = "2026-12-26"
+reviewed_by = ""

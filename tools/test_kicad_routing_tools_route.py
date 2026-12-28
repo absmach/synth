@@ -411,6 +411,13 @@ class DifferentialPairStageTest(unittest.TestCase):
             self.assertIn("USB2B_DN", rules.read_text())
             self.assertNotIn("USB2A_DP", rules.read_text())
 
+    def test_checkpoint_pattern_matches_bracketed_net_names_exactly(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "in.kicad_pcb"
+            board.write_text('(kicad_pcb (net 1 "DQ[0]") (net 2 "DQ0"))')
+            self.assertEqual(adapter._nets_for_patterns(board, ["DQ[0]"]), ["DQ[0]"])
+
     def test_qfn_stub_escape_runs_only_the_requested_signal_nets(self):
         adapter = load_adapter()
         with tempfile.TemporaryDirectory() as tmp:
