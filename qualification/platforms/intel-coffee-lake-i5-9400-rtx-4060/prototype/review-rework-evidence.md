@@ -16,6 +16,18 @@ The single canonical candidate is the 14-layer board at
 
 GitHub reports `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`, while the PR's recorded base is `957c2daafda95e618002537913ab43c0e33c4729`. The local SSH fetch cannot resolve `github.com`; the local branch has not yet been rebased or pushed.
 
+## Review-item reconciliation
+
+The current canonical source/board closes the wiring items that can be checked from the prototype data:
+
+- SATA J5–J8 use ground on pins 1, 4, and 7; TX pairs are on 2–3 with source-side coupling capacitors; RX pairs are on 5–6.
+- The rear I/O sidecar puts J13, J15, J16, and J17–J19 on the edge with outward-facing rotations.
+- CPU and both DIMMs share `DIMM_1V2`. U3 pad 8 is a `VDDQ_SENSE` input, so the prototype VRM cannot be interpreted as a second regulator output in parallel with the DDR buck.
+- Both DIMM SPD SMBus lines reach the PCH and both sockets. J1 address straps are low; J2 SA0 is high while SA1/SA2 are low, selecting distinct addresses. The Micron reference contact map is recorded in `draft/ddr4-pinmap-candidate/pinmap-audit.json`.
+- The routed board remains parity-clean at 476 nets and 1,608 endpoints, with independent DRC at 0 errors and 0 unconnected items.
+
+The electrical-design items remain open and are not implied to pass by those checks: exact i5-9400/B360 contact maps, proper GT/SA/IO and PCH power stages, rail capacity and decoupling, verified ATX sequencing and supervision, HDMI signal support, complete chipset clocks/startup, DDR training, and high-speed SI. Do not claim a functioning motherboard.
+
 ## Still open
 
 Resolve the 35 DRC warnings, impedance/current and power-sequencing warnings, review the support circuits and real connector geometry, refresh board renders from this exact board, and update the PR description. Keep the board labelled as a prototype and do not connect it to an ATX supply.
