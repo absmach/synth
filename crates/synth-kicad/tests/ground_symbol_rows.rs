@@ -216,7 +216,7 @@ fn drawn(block: &str) -> (Rect, Rect) {
 }
 
 #[test]
-fn a_ground_symbol_on_a_header_pin_stays_in_its_own_row() {
+fn a_ground_symbol_on_a_header_pin_points_down_in_its_own_row() {
     let board = load_board(SOURCE);
     let dir = tempfile::tempdir().unwrap();
     let result = synth_kicad::export_schematic_only(&board, dir.path(), None).expect("export");
@@ -269,15 +269,10 @@ fn a_ground_symbol_on_a_header_pin_stays_in_its_own_row() {
             }
         }
     }
-    // Turned along its stub, the triangle points away from the pin, not back
-    // over the stub.
-    let near = if dx > 0.0 {
-        triangle.0 - x1
-    } else {
-        x1 - triangle.2
-    };
-    if near < TRIANGLE_TIP_MM - TOUCH_MM {
-        found.push(format!("triangle {triangle:?} lies over its own stub"));
+    // A ground always points down, never along its stub.
+    let (_, _, angle) = at_of(own[0]);
+    if angle as i32 != 0 {
+        found.push(format!("ground turned to {angle}, not pointing down"));
     }
     assert!(
         found.is_empty(),

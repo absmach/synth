@@ -8,19 +8,19 @@
     "distinct_texts": 134
   },
   "ref_crystal_mcu": {
-    "sha256": "dc01428d541e186cc6d0de8a1f3713dedf80401883ce877da12cb1e057e9cb46",
+    "sha256": "20a08d96b98a53e9d1e2627e32a522405573a2c8e6eab3c47ab6cc419d380906",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 8660,
-    "texts": 218,
+    "paths": 8556,
+    "texts": 216,
     "distinct_texts": 193
   },
   "ref_ldo_sensor": {
-    "sha256": "ca5bd5e3dda308d99c01f8955857f488a52ca842c66340629a1bde1650f362d5",
+    "sha256": "6f99dbbfa496bfd3c7835c8dff0f36ca3e7def337c2a18033135b4cf993656ad",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 4631,
-    "texts": 135,
+    "paths": 4592,
+    "texts": 133,
     "distinct_texts": 94
   },
   "ref_led_driver": {
@@ -32,27 +32,27 @@
     "distinct_texts": 191
   },
   "ref_secure_element": {
-    "sha256": "5ea9da95c764bee267d109d0728c0a6140a70a10eae5626ab60d96a2bfb850e9",
+    "sha256": "802d51a5b93b0c2a33124472c278f38378abd630787cfbed7de1609efde7df1e",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 14291,
-    "texts": 341,
+    "paths": 14187,
+    "texts": 339,
     "distinct_texts": 203
   },
   "ref_spi_flash": {
-    "sha256": "989497270d62541bad633f072d579c2e947d83282fb4d9f7718f867403746936",
+    "sha256": "869d4aba893c2d2610de9734377c47132513099dba8e173cf2e4c9b22e9c1431",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 9270,
-    "texts": 230,
+    "paths": 9166,
+    "texts": 228,
     "distinct_texts": 205
   },
   "ref_uart_bridge": {
-    "sha256": "cc54b1b6fff7a669cef4d94962270a7ea691e7dd8b589881d2d2d3e0a8106c65",
+    "sha256": "bd9bae36d8d31a6a99a9b18b0a6dd4699f02e8c6c1937422d5b1f636d9b7b164",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 18179,
-    "texts": 447,
+    "paths": 18075,
+    "texts": 445,
     "distinct_texts": 314
   },
   "ref_usb_cdc": {
@@ -64,10 +64,10 @@
     "distinct_texts": 243
   },
   "secure_tracker": {
-    "sha256": "c1f9430a8f8abb48473c66b26cd25993f1d85e1cdb628d9a3602f9324ee4fd48",
+    "sha256": "674d992ad8d049758d3794301de3f2376bd4dc661cc1ddf4d8abacf54d17027c",
     "width": "1188.9994mm",
     "height": "840.9940mm",
-    "paths": 32098,
+    "paths": 32100,
     "texts": 867,
     "distinct_texts": 513
   },
