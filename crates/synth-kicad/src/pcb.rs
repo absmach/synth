@@ -224,7 +224,7 @@ pub fn build_pcb_with(
                 ),
             ],
         ),
-        build_layers(board.layers, &power_layers),
+        build_layers(board.layers, &declared_planes(board, &power_layers)),
         build_setup_with(
             board.stackup.as_ref(),
             &synth_drc::ManufacturerProfile::for_layers(
@@ -3538,6 +3538,22 @@ fn paper_for(placement: &Placement) -> &'static str {
     } else {
         "A2"
     }
+}
+
+/// The inner layers that are planes: those a supply was given, and every
+/// layer a net class declares with `plane`, ground included. A router keeps
+/// signals off a layer typed as a plane; one typed for signals it routes
+/// across, cutting the plane the design asked for.
+fn declared_planes<'a>(board: &'a Board, power_layers: &[&'a str]) -> Vec<&'a str> {
+    let mut planes = power_layers.to_vec();
+    for class in &board.netclasses {
+        for layer in &class.plane_layers {
+            if !planes.contains(&layer.as_str()) {
+                planes.push(layer);
+            }
+        }
+    }
+    planes
 }
 
 /// Canonical KiCad 10 stackup for even counts from 2 through 32 with

@@ -758,6 +758,40 @@ fn a_ground_fills_just_the_layers_its_plane_names() {
     assert_eq!(filled("trace_width 0.3mm", 4, "gnd-none"), all);
 }
 
+/// A ten-layer board named four inner layers as ground planes, and three of
+/// them were written as signal layers: the router ran 1,500 tracks across
+/// them. A layer a class declares as its plane is typed as one.
+#[test]
+fn a_declared_ground_plane_layer_is_typed_as_a_plane() {
+    let source = r#"board "planes" {
+  layers 8
+  netclass "GND plane" { plane "In1.Cu", "In3.Cu", "In6.Cu" }
+  component C1: capacitor "c_generic_0603" value "100nF"
+  component C2: capacitor "c_generic_0603" value "100nF"
+  power "GND" 0v class "GND plane" { C1.p2, C2.p2 }
+  power "VCC" 3.3v { C1.p1, C2.p1 }
+}
+"#;
+    let pcb = export_pcb(source, "typed-planes");
+    let kind = |layer: &str| {
+        let line = pcb
+            .lines()
+            .find(|line| line.contains(&format!("\"{layer}\" ")) && !line.contains("(layer "))
+            .unwrap_or_else(|| panic!("{layer} is not in the layer table"));
+        line.split_whitespace()
+            .nth(2)
+            .unwrap()
+            .trim_end_matches(')')
+            .to_string()
+    };
+    for plane in ["In1.Cu", "In3.Cu", "In6.Cu"] {
+        assert_eq!(kind(plane), "power", "{plane}");
+    }
+    for signal in ["F.Cu", "In2.Cu", "In5.Cu", "B.Cu"] {
+        assert_eq!(kind(signal), "signal", "{signal}");
+    }
+}
+
 /// The project file states the design's own minimums, so that KiCad and the
 /// router hold them. A weaker one leaves the manufacturer's limit.
 #[test]
