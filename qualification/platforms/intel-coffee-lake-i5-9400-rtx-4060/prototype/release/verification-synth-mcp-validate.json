@@ -1,0 +1,11 @@
+{
+  "tool": "synth_validate",
+  "transport": "local Synth MCP stdio JSON-RPC",
+  "source": "i5_9400_b360_microatx_prototype_routed.synth",
+  "user_registry": "user-registry/",
+  "diagnostics": 560,
+  "errors": 2,
+  "warnings": 557,
+  "info": 1,
+  "result": "passed with warnings; no error diagnostics"
+}

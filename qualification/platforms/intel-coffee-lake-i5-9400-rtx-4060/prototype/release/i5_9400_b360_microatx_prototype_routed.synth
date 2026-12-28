@@ -1,33 +1,30 @@
-// Imported from `/home/sammyk/Documents/synth-eu/synth/qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/i5_9400_b360_microatx_prototype.kicad_pcb` by `synth import kicad`.
-// 36 components, 336 nets. The import report names everything it could not carry across.
-board "i5_9400_b360_microatx_prototype_passives_bottom_candidate" {
+// Imported from `qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/release/review-layout-audio-headers-grounded.kicad_pcb` by `synth import kicad`.
+// 138 components, 434 nets. The import report names everything it could not carry across.
+board "i5_9400_b360_microatx_prototype" {
   layers 12
-  manufacturer "jlc-hdi"
-  requires via_in_pad
-  minimum { trace_width 0.10mm clearance 0.10mm via_diameter 0.25mm via_drill 0.10mm }
 
   stackup {
     copper 0.035mm
     insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
+    copper 0.0152mm
     insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
     insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.298mm er 4.6 material "core"
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
     insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
     insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
-    insulator 0.35mm er 4.6 material "core"
-    copper 0.018mm
-    insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
-    insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
-    insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
-    insulator 0.1mm er 4.1 material "prepreg"
-    copper 0.018mm
+    copper 0.0152mm
     insulator 0.1mm er 4.1 material "prepreg"
     copper 0.035mm
   }
@@ -39,807 +36,1209 @@ board "i5_9400_b360_microatx_prototype_passives_bottom_candidate" {
     via_drill 0.3mm
   }
 
-  netclass "PROTO_GND" {
-    trace_width 0.6mm
-    clearance 0.1mm
-    via_diameter 0.46mm
-    via_drill 0.2mm
-  }
-
-  netclass "PROTO_PWR" {
-    trace_width 0.6mm
-    clearance 0.1mm
-    via_diameter 0.46mm
-    via_drill 0.2mm
-  }
-
-  netclass "PROTO_SIG" {
-    trace_width 0.1mm
-    clearance 0.1mm
-    via_diameter 0.46mm
-    via_drill 0.2mm
-  }
-
-  netclass "Power" {
-    trace_width 0.5mm
-    clearance 0.1mm
-    via_diameter 0.8mm
-    via_drill 0.4mm
-  }
-
-  netclass "GROUND" {
+  netclass "GND plane" {
     trace_width 0.2mm
     clearance 0.1mm
-    via_diameter 0.46mm
-    via_drill 0.2mm
-    plane "In1.Cu" "In10.Cu"
+    via_diameter 0.6mm
+    via_drill 0.3mm
+    plane "B.Cu", "F.Cu", "In1.Cu", "In10.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu"
   }
 
-  keepout imported_keepout_1 {
+  keepout imported_keepout_65 {
+    at 238.5mm 226.66mm
+    radius 3.5mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  keepout imported_keepout_106 {
     at 237.49mm 237.49mm
-    radius 4mm
+    radius 3.5mm
     layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
   }
 
-  keepout imported_keepout_2 {
-    at 237.49mm 33.02mm
-    radius 4mm
+  keepout imported_keepout_152 {
+    at 239.65mm 4.35mm
+    radius 3.5mm
     layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
   }
 
-  keepout imported_keepout_3 {
-    at 34.29mm 10.16mm
-    radius 4mm
+  keepout imported_keepout_154 {
+    at 237mm 122.16mm
+    radius 3.5mm
     layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
   }
 
-  keepout imported_keepout_4 {
+  keepout imported_keepout_219 {
+    at 6mm 187.16mm
+    radius 3.5mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  keepout imported_keepout_220 {
+    at 4.35mm 239.65mm
+    radius 3.5mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  keepout imported_keepout_223 {
+    at 4.35mm 4.35mm
+    radius 3.5mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
+
+  keepout imported_keepout_267 {
     at 80.01mm 10.16mm
-    radius 4mm
+    radius 3.5mm
     layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
   }
 
-  component J10: connector "imported_desktopproto_eps12v_8_prototype_3" value "CPU EPS12V 8-pin" mpn "PROTOTYPE"
+  keepout imported_keepout_372 {
+    at 6mm 199.16mm
+    radius 3.5mm
+    layers "F.Cu", "B.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "In7.Cu", "In8.Cu", "In9.Cu", "In10.Cu"
+  }
 
-  component J13: connector "usb_a_stacked_cui_uj2_adh_th" value "Rear USB 2.0"
+  component H1: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount B"
 
-  component U3: ic "imported_desktopproto_cpu_vrm_6phase_prototype_3" value "Six-rail CPU VRM prototype" mpn "PROTOTYPE"
+  component C43: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCORE phase 6 DrMOS bootstrap capacitor"
 
-  component J9: connector "imported_desktopproto_atx_24_prototype_3" value "ATX 24-pin" mpn "PROTOTYPE"
+  component U1: ic "imported_desktopproto_lga1151_concept_37p5mm_4" value "Intel Core i5-9400 (prototype)" mpn "CM8068403875504 / SRELV"
 
-  component J5: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 0" mpn "PROTOTYPE"
+  component C24: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF ALC892 digital bypass"
 
-  component H4: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+  component D23: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  component J1: connector "imported_desktopproto_ddr4_udimm_288_concept_3" value "DDR4 UDIMM A" mpn "PROTOTYPE"
+  component L3: inductor "imported_desktopproto_cpu_vrm_inductor_7x7_prototype" value "0.22uH CPU VCORE phase 2 inductor" mpn "PROTOTYPE"
 
-  component J7: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 2" mpn "PROTOTYPE"
+  component U15: ic "imported_desktopproto_cpu_drmos_prototype" value "CPU VCORE phase 4 DrMOS power stage" mpn "PROTOTYPE"
 
-  component J2: connector "imported_desktopproto_ddr4_udimm_288_concept_3" value "DDR4 UDIMM B" mpn "PROTOTYPE"
+  component C19: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF I210 oscillator decoupling"
 
-  component J11: connector "header_1x4" value "CPU fan"
+  component D12: diode "esd_usb" value "5V low-capacitance ESD protection"
+
+  component D7: diode "esd_usb" value "5V low-capacitance ESD protection"
 
   component J12: connector "header_2x10" value "Front panel and USB header"
 
-  component H3: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+  component D4: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  component H2: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+  component J9: connector "imported_connector_molex_molex_mini_fit_jr_5566_24a_2x12_p4_20mm_vertical" value "ATX 24-pin" mpn "PROTOTYPE"
 
-  component U2: ic "imported_desktopproto_b360_fcbga645_prototype_3" value "Intel B360 PCH (prototype)" mpn "FH82B360"
+  component C1: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCORE decoupler"
 
-  component J8: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 3" mpn "PROTOTYPE"
+  component C4: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCCIO decoupler"
 
-  component J6: connector "imported_desktopproto_sata_7_prototype_3" value "SATA 1" mpn "PROTOTYPE"
+  component D17: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  component J3: connector "imported_desktopproto_pcie_x16_164_prototype_3" value "PCIe 3.0 x16 GPU slot" mpn "PROTOTYPE"
+  component J14: connector "hdmi_a_receptacle" value "Rear HDMI from UHD 630"
 
-  component J4: connector "imported_desktopproto_m2_keym_75_prototype_3" value "M.2 Key-M NVMe" mpn "PROTOTYPE"
+  component D11: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  component U4: ic "imported_desktopproto_clockgen_prototype_3" value "Desktop clock generator prototype" mpn "PROTOTYPE"
+  component D14: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  component U1: ic "imported_desktopproto_lga1151_concept_37p5mm_3" value "Intel Core i5-9400 (prototype)" mpn "CM8068403875504 / SRELV"
+  component L6: inductor "imported_desktopproto_cpu_vrm_inductor_7x7_prototype" value "0.22uH CPU VCORE phase 5 inductor" mpn "PROTOTYPE"
+
+  component U4: ic "imported_desktopproto_clockgen_prototype_4" value "Desktop clock generator prototype" mpn "PROTOTYPE"
+
+  component C13: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF HDMI 5V local decoupling"
+
+  component D3: diode "esd_usb" value "5V low-capacitance ESD protection"
+
+  component J2: connector "imported_desktopproto_ddr4_udimm_288_concept_4" value "DDR4 UDIMM B" mpn "PROTOTYPE"
+
+  component C33: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 2 output capacitor"
+
+  component C5: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VDDQ decoupler"
+
+  component C6: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF B360 PCH 3V3 decoupler"
+
+  component C41: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCORE phase 4 DrMOS bootstrap capacitor"
+
+  component D19: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+
+  component C3: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCCSA decoupler"
+
+  component D8: diode "esd_usb" value "5V low-capacitance ESD protection"
+
+  component C16: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF I210 0V9 decoupling"
+
+  component C18: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF I210 transformer-centre-tap bypass"
+
+  component C21: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF HDMI DDC 5V translator bypass"
+
+  component R3: resistor "imported_resistor_smd_r_0603_1608metric" value "2.2k HDMI DDC SCL pull-up"
+
+  component F2: fuse "polyfuse_1r5a" value "USB port 2 resettable fuse"
+
+  component F4: fuse "polyfuse_1r5a" value "USB3 port 2 resettable fuse"
+
+  component L4: inductor "imported_desktopproto_cpu_vrm_inductor_7x7_prototype" value "0.22uH CPU VCORE phase 3 inductor" mpn "PROTOTYPE"
+
+  component F1: fuse "polyfuse_1r5a" value "USB port 1 resettable fuse"
+
+  component R6: resistor "imported_resistor_smd_r_0603_1608metric" value "330R green RJ45 LED current limit"
+
+  component C15: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF I210 3V3 bulk decoupling"
+
+  component C46: capacitor "c_electrolytic_smd_8x10" value "470uF CPU VRM 12V input bulk capacitor"
+
+  component C26: capacitor "imported_capacitor_smd_c_0603_1608metric" value "10uF ALC892 LDO output capacitor"
+
+  component C34: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 3 output capacitor"
+
+  component D13: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+
+  component C42: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCORE phase 5 DrMOS bootstrap capacitor"
+
+  component L2: inductor "imported_desktopproto_cpu_vrm_inductor_7x7_prototype" value "0.22uH CPU VCORE phase 1 inductor" mpn "PROTOTYPE"
+
+  component J17: connector "imported_connector_audio_jack_3_5mm_cui_sj1_3525n_horizontal" value "Rear audio line-out / front speakers" mpn "SJ1-3525N"
+
+  component L1: inductor "ferrite_bead_0603" value "LAN transformer-centre-tap ferrite bead"
+
+  component R2: resistor "imported_resistor_smd_r_0603_1608metric" value "10k CPU reset pull-up"
+
+  component R1: resistor "imported_resistor_smd_r_0603_1608metric" value "10k BIOS chip-select pull-up"
+
+  component C31: capacitor "imported_capacitor_smd_c_0603_1608metric" value "10uF ALC892 second LDO output capacitor"
+
+  component J18: connector "imported_connector_audio_jack_3_5mm_cui_sj1_3525n_horizontal" value "Rear audio line-in" mpn "SJ1-3525N"
+
+  component J19: connector "imported_connector_audio_jack_3_5mm_cui_sj1_3525n_horizontal" value "Rear microphone input" mpn "SJ1-3525N"
+
+  component C45: capacitor "c_electrolytic_smd_8x10" value "470uF CPU VRM 12V input bulk capacitor"
+
+  component C2: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCCGT decoupler"
+
+  component U17: ic "imported_desktopproto_cpu_drmos_prototype" value "CPU VCORE phase 6 DrMOS power stage" mpn "PROTOTYPE"
+
+  component D20: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+
+  component C12: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF DDR4 1V2 bulk capacitor"
+
+  component C10: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF rear USB VBUS decoupler"
+
+  component J8: connector "imported_desktopproto_sata_7_prototype_4" value "SATA 3" mpn "PROTOTYPE"
+
+  component U12: ic "tps2561_usb_power_switch" value "TPS2561 dual USB3 port current-limit switch"
+
+  component H7: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount M"
+
+  component J6: connector "imported_desktopproto_sata_7_prototype_4" value "SATA 1" mpn "PROTOTYPE"
+
+  component C27: capacitor "imported_capacitor_smd_c_0603_1608metric" value "10uF ALC892 analog reference capacitor"
+
+  component C9: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF BIOS flash decoupler"
+
+  component C14: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF I210 3V3 decoupling"
+
+  component J3: connector "imported_desktopproto_pcie_x16_164_prototype_4" value "PCIe 3.0 x16 GPU slot" mpn "PROTOTYPE"
+
+  component U14: ic "imported_desktopproto_cpu_drmos_prototype" value "CPU VCORE phase 3 DrMOS power stage" mpn "PROTOTYPE"
+
+  component J11: connector "header_1x4" value "CPU fan"
+
+  component H5: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount J"
+
+  component H2: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount C"
+
+  component R10: resistor "imported_resistor_smd_r_0603_1608metric" value "24.9k dual USB current-limit set resistor"
+
+  component C44: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCORE phase 7 DrMOS bootstrap capacitor"
+
+  component U13: ic "imported_desktopproto_cpu_drmos_prototype" value "CPU VCORE phase 2 DrMOS power stage" mpn "PROTOTYPE"
+
+  component J7: connector "imported_desktopproto_sata_7_prototype_4" value "SATA 2" mpn "PROTOTYPE"
+
+  component J1: connector "imported_desktopproto_ddr4_udimm_288_concept_4" value "DDR4 UDIMM A" mpn "PROTOTYPE"
+
+  component C28: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF USB3 switch input bypass"
+
+  component F3: fuse "polyfuse_1r5a" value "USB3 port 1 resettable fuse"
+
+  component C29: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF USB3 port 1 VBUS bypass"
+
+  component U2: ic "imported_desktopproto_b360_fcbga645_prototype_4" value "Intel B360 PCH (prototype)" mpn "FH82B360"
 
   component U5: ic "imported_package_so_soic_8_5_3x5_3mm_p1_27mm" value "W25Q128JV BIOS SPI flash" lcsc_pn "C97521" mpn "W25Q128JVSIQ"
 
-  component H1: mounting_hole "imported_mountinghole_mountinghole_2_5mm" value "ATX mount"
+  component U10: ic "tps2561_usb_power_switch" value "TPS2561 dual USB current-limit switch"
 
-  component C7: capacitor "imported_c_0603_1608metric" value "100nF B360 PCH VCCSA decoupler"
+  component D15: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  component R2: resistor "imported_r_0603_1608metric" value "10k CPU reset pull-up"
+  component U3: ic "imported_desktopproto_cpu_vrm_6phase_prototype_4" value "Six-rail CPU VRM prototype" mpn "PROTOTYPE"
 
-  component C2: capacitor "imported_c_0603_1608metric" value "100nF CPU VCCGT decoupler"
+  component C8: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF clock generator decoupler"
 
-  component C4: capacitor "imported_c_0603_1608metric" value "100nF CPU VCCIO decoupler"
+  component H9: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount S"
 
-  component R1: resistor "imported_r_0603_1608metric" value "10k BIOS chip-select pull-up"
+  component R9: resistor "imported_resistor_smd_r_0603_1608metric" value "2.2k HDMI DDC SDA 5V-side pull-up"
 
-  component C12: capacitor "imported_c_0603_1608metric" value "1uF DDR4 1V2 bulk capacitor"
+  component C40: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCORE phase 3 DrMOS bootstrap capacitor"
 
-  component C9: capacitor "imported_c_0603_1608metric" value "100nF BIOS flash decoupler"
+  component C20: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF HDMI DDC 3V3 translator bypass"
 
-  component C5: capacitor "imported_c_0603_1608metric" value "100nF CPU VDDQ decoupler"
+  component H3: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount F"
 
-  component C10: capacitor "imported_c_0603_1608metric" value "1uF rear USB VBUS decoupler"
+  component C30: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF USB3 port 2 VBUS bypass"
 
-  component C8: capacitor "imported_c_0603_1608metric" value "100nF clock generator decoupler"
+  component J13: connector "usb_a_stacked_cui_uj2_adh_th" value "Rear USB 2.0"
 
-  component C1: capacitor "imported_c_0603_1608metric" value "100nF CPU VCORE decoupler"
+  component R11: resistor "imported_resistor_smd_r_0603_1608metric" value "24.9k USB3 dual-port current-limit set resistor"
 
-  component C3: capacitor "imported_c_0603_1608metric" value "100nF CPU VCCSA decoupler"
+  component C39: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF CPU VCORE phase 2 DrMOS bootstrap capacitor"
 
-  component C6: capacitor "imported_c_0603_1608metric" value "1uF B360 PCH 3V3 decoupler"
+  component H4: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount H"
 
-  component C11: capacitor "imported_c_0603_1608metric" value "10uF ATX 12V input bulk capacitor"
+  component D2: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  net "+12V" class "Power" { C11.p1, J10.p1, J10.p3, J10.p5, J10.p7, J9.p10, J9.p11, J9.p12, U3.p1 }
+  component C36: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 5 output capacitor"
 
-  net "+3V3" class "Power" { C6.p1, C8.p1, C9.p1, J4.p22, J9.p1, J9.p2, R1.p2, U2.BC49, U2.BE48, U5.p8 }
+  component D18: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  net "CPU_RESETN" class "Default" { J12.p1, J3.p67, R2.p1, U1.p293, U2.AG5 }
+  component U7: crystal "osc_smd_25mhz_sit8008ai_33s" value "I210 25 MHz reference oscillator"
 
-  net "DIMM_1V2" class "Default" { C12.p1, J1.p112, J2.p112 }
+  component C23: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF USB load-switch input bypass"
 
-  power "GND" 0v class "GROUND" { C1.p2, C10.p2, C11.p2, C12.p2, C2.p2, C3.p2, C4.p2, C5.p2, C6.p2, C7.p2, C8.p2, C9.p2, J1.p113, J10.p2, J10.p4, J10.p6, J10.p8, J13.gnd1, J13.gnd2, J13.shield, J2.p113, J3.p72, J4.p23, J9.p3, J9.p5, J9.p7, U1.p292, U2.A2, U3.p2, U4.p8, U5.p4 }
+  component R4: resistor "imported_resistor_smd_r_0603_1608metric" value "2.2k HDMI DDC SDA pull-up"
 
-  net "USB_PWR" class "Default" { C10.p1, J13.vbus1, J13.vbus2, J9.p4 }
+  component L7: inductor "imported_desktopproto_cpu_vrm_inductor_7x7_prototype" value "0.22uH CPU VCORE phase 6 inductor" mpn "PROTOTYPE"
 
-  net "VCCGT" class "Default" { C2.p1, U1.p288, U3.p4 }
+  component J16: connector "imported_connector_usb_usb3_a_molex_48406_0001_horizontal_stacked" value "Rear dual USB 3.1 Gen 1 Type-A" mpn "48406-0001"
 
-  net "VCCIO" class "Default" { C4.p1, U1.p290, U3.p6 }
+  component D9: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  net "VCCSA" class "Default" { C3.p1, C7.p1, R2.p2, U1.p289, U2.AA22, U3.p5 }
+  component R7: resistor "imported_resistor_smd_r_0603_1608metric" value "330R amber RJ45 LED current limit"
 
-  net "VCORE" class "Default" { C1.p1, U1.p287, U3.p3 }
+  component U8: ic "imported_package_so_soic_8_5_3x5_3mm_p1_27mm" value "I210 configuration flash" lcsc_pn "C97521" mpn "W25Q128JVSIQ"
 
-  net "VDDQ" class "Default" { C5.p1, U1.p291, U3.p7 }
+  component C22: capacitor "imported_capacitor_smd_c_0603_1608metric" value "1uF second rear USB VBUS decoupling"
 
-  net "net_0" class "Default" { J1.p1, U1.p69 }
+  component J15: connector "rj45_ude_rb1_125b8g1a" value "Rear 1GbE MagJack"
 
-  net "net_1" class "Default" { J1.p2, U1.p70 }
+  component D21: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  net "net_10" class "Default" { J1.p11, U1.p79 }
+  component C25: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF ALC892 analog supply bypass"
 
-  net "net_100" class "Default" { J1.p101, U1.p169 }
+  component R8: resistor "imported_resistor_smd_r_0603_1608metric" value "2.2k HDMI DDC SCL 5V-side pull-up"
 
-  net "net_101" class "Default" { J1.p102, U1.p170 }
+  component J5: connector "imported_desktopproto_sata_7_prototype_4" value "SATA 0" mpn "PROTOTYPE"
 
-  net "net_102" class "Default" { J1.p103, U1.p171 }
+  component U18: ic "imported_desktopproto_cpu_drmos_prototype" value "CPU VCORE phase 7 DrMOS power stage" mpn "PROTOTYPE"
 
-  net "net_103" class "Default" { J1.p104, U1.p172 }
+  component C11: capacitor "imported_capacitor_smd_c_0603_1608metric" value "10uF ATX 12V input bulk capacitor"
 
-  net "net_104" class "Default" { J1.p105, U1.p173 }
+  component D5: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  net "net_105" class "Default" { J1.p106, U1.p174 }
+  component D1: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  net "net_106" class "Default" { J1.p107, U1.p175 }
+  component U11: ic "imported_package_qfp_lqfp_48_7x7mm_p0_5mm" value "Realtek ALC892 HD Audio codec" mpn "ALC892-GR"
 
-  net "net_107" class "Default" { J1.p108, U1.p176 }
+  component D16: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  net "net_108" class "Default" { J1.p109, U1.p177 }
+  component U6: ic "intel_i210_at" value "Intel I210-AT PCIe Gigabit Ethernet"
 
-  net "net_109" class "Default" { J2.p1, U1.p178 }
+  component H6: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount L"
 
-  net "net_11" class "Default" { J1.p12, U1.p80 }
+  component J10: connector "imported_connector_molex_molex_mini_fit_jr_5566_08a_2x04_p4_20mm_vertical" value "CPU EPS12V 8-pin" mpn "PROTOTYPE"
 
-  net "net_110" class "Default" { J2.p2, U1.p179 }
+  component H8: mounting_hole "imported_mountinghole_mountinghole_4mm" value "MicroATX mount R"
 
-  net "net_111" class "Default" { J2.p3, U1.p180 }
+  component D24: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  net "net_112" class "Default" { J2.p4, U1.p181 }
+  component C37: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 6 output capacitor"
 
-  net "net_113" class "Default" { J2.p5, U1.p182 }
+  component D6: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  net "net_114" class "Default" { J2.p6, U1.p183 }
+  component J4: connector "imported_desktopproto_m2_keym_75_prototype_4" value "M.2 Key-M NVMe" mpn "PROTOTYPE"
 
-  net "net_115" class "Default" { J2.p7, U1.p184 }
+  component D10: diode "esd_usb" value "5V low-capacitance ESD protection"
 
-  net "net_116" class "Default" { J2.p8, U1.p185 }
+  component U9: ic "pca9306_i2c_level_shifter" value "HDMI DDC 3V3-to-5V level translator"
 
-  net "net_117" class "Default" { J2.p9, U1.p186 }
+  component C17: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF I210 1V5 decoupling"
 
-  net "net_118" class "Default" { J2.p10, U1.p187 }
+  component C32: capacitor "imported_capacitor_smd_c_0603_1608metric" value "10uF ALC892 regulator reference capacitor"
 
-  net "net_119" class "Default" { J2.p11, U1.p188 }
+  component U16: ic "imported_desktopproto_cpu_drmos_prototype" value "CPU VCORE phase 5 DrMOS power stage" mpn "PROTOTYPE"
 
-  net "net_12" class "Default" { J1.p13, U1.p81 }
+  component C7: capacitor "imported_capacitor_smd_c_0603_1608metric" value "100nF B360 PCH VCCSA decoupler"
 
-  net "net_120" class "Default" { J2.p12, U1.p189 }
+  component C38: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 7 output capacitor"
 
-  net "net_121" class "Default" { J2.p13, U1.p190 }
+  component C35: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 4 output capacitor"
 
-  net "net_122" class "Default" { J2.p14, U1.p191 }
+  component L5: inductor "imported_desktopproto_cpu_vrm_inductor_7x7_prototype" value "0.22uH CPU VCORE phase 4 inductor" mpn "PROTOTYPE"
 
-  net "net_123" class "Default" { J2.p15, U1.p192 }
+  component R5: resistor "imported_resistor_smd_r_0603_1608metric" value "6.04k I210 RSET reference resistor"
 
-  net "net_124" class "Default" { J2.p16, U1.p193 }
+  component D22: diode "esd_usb" value "USB3 low-capacitance ESD protection"
 
-  net "net_125" class "Default" { J2.p17, U1.p194 }
+  net "+12V" { C11.p1, C45.p1, C46.p1, J10.p5, J10.p6, J10.p7, J10.p8, J9.p10, J9.p11, U13.p1, U14.p1, U15.p1, U16.p1, U17.p1, U18.p1, U3.p1 }
 
-  net "net_126" class "Default" { J2.p18, U1.p195 }
+  net "+3V3" { C14.p1, C15.p1, C19.p1, C20.p1, C24.p1, C6.p1, C8.p1, C9.p1, J4.p22, J9.p1, J9.p12, J9.p13, J9.p2, L1.p1, R1.p2, R3.p2, R4.p2, R6.p1, R7.p1, U10.EN1, U10.EN2, U11.p1, U11.p9, U12.EN1, U12.EN2, U2.BC49, U2.BE48, U4.p7, U4.p9, U5.p8, U6.LAN_PWR_GOOD, U6.VDD3p3_10, U6.VDD3p3_27, U6.VDD3p3_41, U6.VDD3p3_51, U6.VDD3p3_64, U7.vcc, U8.p8, U9.en, U9.vref1 }
 
-  net "net_127" class "Default" { J2.p19, U1.p196 }
+  net "+5V" { C13.p1, C21.p1, C23.p1, C25.p1, C28.p1, J14.vcc_5v, J9.p21, J9.p22, J9.p23, J9.p4, J9.p6, R8.p2, R9.p2, U10.IN1, U10.IN2, U11.p29, U12.IN1, U12.IN2, U13.p3, U14.p3, U15.p3, U16.p3, U17.p3, U18.p3, U9.vref2 }
 
-  net "net_128" class "Default" { J2.p20, U1.p197 }
+  net "+5VSB" { J9.p9 }
 
-  net "net_129" class "Default" { J2.p21, U1.p198 }
+  net "-12V" { J9.p14 }
 
-  net "net_13" class "Default" { J1.p14, U1.p82 }
+  net "AUDIO_LDO1" { C26.p1, U11.p25 }
 
-  net "net_130" class "Default" { J2.p22, U1.p199 }
+  net "AUDIO_LDO2" { C31.p1, U11.p38 }
 
-  net "net_131" class "Default" { J2.p23, U1.p200 }
+  net "AUDIO_REGREF" { C32.p1, U11.p3 }
 
-  net "net_132" class "Default" { J2.p24, U1.p201 }
+  net "AUDIO_VREF" { C27.p1, U11.p27 }
 
-  net "net_133" class "Default" { J2.p25, U1.p202 }
+  net "CPU_RESETN" { J12.p1, J3.p67, R2.p1, U1.p293, U2.AG5, U6.PE_RST_N }
 
-  net "net_134" class "Default" { J2.p26, U1.p203 }
+  net "DIMM_1V2" { C12.p1, J1.p112, J2.p112 }
 
-  net "net_135" class "Default" { J2.p27, U1.p204 }
+  net "GND" class "GND plane" { C1.p2, C10.p2, C11.p2, C12.p2, C13.p2, C14.p2, C15.p2, C16.p2, C17.p2, C18.p2, C19.p2, C2.p2, C20.p2, C21.p2, C22.p2, C23.p2, C24.p2, C25.p2, C26.p2, C27.p2, C28.p2, C29.p2, C3.p2, C30.p2, C31.p2, C32.p2, C33.p2, C34.p2, C35.p2, C36.p2, C37.p2, C38.p2, C4.p2, C45.p2, C46.p2, C5.p2, C6.p2, C7.p2, C8.p2, C9.p2, D1.gnd, D10.gnd, D11.gnd, D12.gnd, D13.gnd, D14.gnd, D15.gnd, D16.gnd, D17.gnd, D18.gnd, D19.gnd, D2.gnd, D20.gnd, D21.gnd, D22.gnd, D23.gnd, D24.gnd, D3.gnd, D4.gnd, D5.gnd, D6.gnd, D7.gnd, D8.gnd, D9.gnd, J1.p113, J10.p1, J10.p2, J10.p3, J10.p4, J13.gnd1, J13.gnd2, J13.shield, J14.ck_shield, J14.d0_shield, J14.d1_shield, J14.d2_shield, J14.gnd, J14.shield, J15.gnd, J15.shield, J16.SH, J16.p13, J16.p16, J16.p4, J16.p7, J17.S, J18.S, J19.S, J2.p113, J3.p72, J4.p23, J9.p15, J9.p17, J9.p18, J9.p19, J9.p24, J9.p3, J9.p5, J9.p7, R10.p2, R11.p2, R5.p2, U1.p292, U10.GND, U10.PAD, U11.p26, U11.p42, U11.p7, U12.GND, U12.PAD, U13.p2, U14.p2, U15.p2, U16.p2, U17.p2, U18.p2, U2.A2, U3.p2, U4.p8, U5.p4, U6.GND, U7.gnd, U8.p4, U9.gnd }
 
-  net "net_136" class "Default" { J2.p28, U1.p205 }
+  net "HDMI_DDC_HIGH_SCL" { J14.scl, R8.p1, U9.scl2 }
 
-  net "net_137" class "Default" { J2.p29, U1.p206 }
+  net "HDMI_DDC_HIGH_SDA" { J14.sda, R9.p1, U9.sda2 }
 
-  net "net_138" class "Default" { J2.p30, U1.p207 }
+  net "HDMI_DDC_LOW_SCL" { R3.p1, U1.p313, U9.scl1 }
 
-  net "net_139" class "Default" { J2.p31, U1.p208 }
+  net "HDMI_DDC_LOW_SDA" { R4.p1, U1.p314, U9.sda1 }
 
-  net "net_14" class "Default" { J1.p15, U1.p83 }
+  net "LAN_0V9" { C16.p1, U6.VDD0p9_11, U6.VDD0p9_32, U6.VDD0p9_42, U6.VDD0p9_59, U6.VDD0p9_OUT }
 
-  net "net_140" class "Default" { J2.p32, U1.p209 }
+  net "LAN_1V5" { C17.p1, U6.VDD1p5_47, U6.VDD1p5_56, U6.VDD1p5_OUT }
 
-  net "net_141" class "Default" { J2.p33, U1.p210 }
+  net "LAN_CT" { C18.p1, J15.ct, L1.p2, U6.CBOT, U6.CTOP }
 
-  net "net_142" class "Default" { J2.p34, U1.p211 }
+  net "PS_ON_N" { J9.p16 }
 
-  net "net_143" class "Default" { J2.p35, U1.p212 }
+  net "PWR_OK" { J9.p8 }
 
-  net "net_144" class "Default" { J2.p36, U1.p213 }
+  net "USB1_VBUS" { C10.p1, F1.p2, J13.vbus1 }
 
-  net "net_145" class "Default" { J2.p37, U1.p214 }
+  net "USB2_PWR" { F2.p1, U10.OUT2 }
 
-  net "net_146" class "Default" { J2.p38, U1.p215 }
+  net "USB2_VBUS" { C22.p1, F2.p2, J13.vbus2 }
 
-  net "net_147" class "Default" { J2.p39, U1.p216 }
+  net "USB3_ILIM" { R11.p1, U12.ILM }
 
-  net "net_148" class "Default" { J2.p40, U1.p217 }
+  net "USB3_PWR" { F3.p1, U12.OUT1 }
 
-  net "net_149" class "Default" { J2.p41, U1.p218 }
+  net "USB3_VBUS" { C29.p1, F3.p2, J16.p1 }
 
-  net "net_15" class "Default" { J1.p16, U1.p84 }
+  net "USB4_PWR" { F4.p1, U12.OUT2 }
 
-  net "net_150" class "Default" { J2.p42, U1.p219 }
+  net "USB4_VBUS" { C30.p1, F4.p2, J16.p10 }
 
-  net "net_151" class "Default" { J2.p43, U1.p220 }
+  net "USB_ILIM" { R10.p1, U10.ILM }
 
-  net "net_152" class "Default" { J2.p44, U1.p221 }
+  net "USB_PWR" { F1.p1, U10.OUT1 }
 
-  net "net_153" class "Default" { J2.p45, U1.p222 }
+  net "VCCGT" { C2.p1, U1.p288, U3.p5 }
 
-  net "net_154" class "Default" { J2.p46, U1.p223 }
+  net "VCCIO" { C4.p1, U1.p290, U3.p7 }
 
-  net "net_155" class "Default" { J2.p47, U1.p224 }
+  net "VCCSA" { C3.p1, C7.p1, R2.p2, U1.p289, U2.AA22, U3.p6 }
 
-  net "net_156" class "Default" { J2.p48, U1.p225 }
+  net "VCORE" { C1.p1, C33.p1, C34.p1, C35.p1, C36.p1, C37.p1, C38.p1, L2.p2, L3.p2, L4.p2, L5.p2, L6.p2, L7.p2, U1.p287, U3.p3, U3.p4 }
 
-  net "net_157" class "Default" { J2.p49, U1.p226 }
+  net "VDDQ" { C5.p1, U1.p291, U3.p8 }
 
-  net "net_158" class "Default" { J2.p50, U1.p227 }
+  net "VRM_PHASE1_BOOT" { C39.p1, U13.p5 }
 
-  net "net_159" class "Default" { J2.p51, U1.p228 }
+  net "VRM_PHASE1_SW" { C39.p2, L2.p1, U13.p6 }
 
-  net "net_16" class "Default" { J1.p17, U1.p85 }
+  net "VRM_PHASE2_BOOT" { C40.p1, U14.p5 }
 
-  net "net_160" class "Default" { J2.p52, U1.p229 }
+  net "VRM_PHASE2_SW" { C40.p2, L3.p1, U14.p6 }
 
-  net "net_161" class "Default" { J2.p53, U1.p230 }
+  net "VRM_PHASE3_BOOT" { C41.p1, U15.p5 }
 
-  net "net_162" class "Default" { J2.p54, U1.p231 }
+  net "VRM_PHASE3_SW" { C41.p2, L4.p1, U15.p6 }
 
-  net "net_163" class "Default" { J2.p55, U1.p232 }
+  net "VRM_PHASE4_BOOT" { C42.p1, U16.p5 }
 
-  net "net_164" class "Default" { J2.p56, U1.p233 }
+  net "VRM_PHASE4_SW" { C42.p2, L5.p1, U16.p6 }
 
-  net "net_165" class "Default" { J2.p57, U1.p234 }
+  net "VRM_PHASE5_BOOT" { C43.p1, U17.p5 }
 
-  net "net_166" class "Default" { J2.p58, U1.p235 }
+  net "VRM_PHASE5_SW" { C43.p2, L6.p1, U17.p6 }
 
-  net "net_167" class "Default" { J2.p59, U1.p236 }
+  net "VRM_PHASE6_BOOT" { C44.p1, U18.p5 }
 
-  net "net_168" class "Default" { J2.p60, U1.p237 }
+  net "VRM_PHASE6_SW" { C44.p2, L7.p1, U18.p6 }
 
-  net "net_169" class "Default" { J2.p61, U1.p238 }
+  net "net_0" { J1.p1, U1.p69 }
 
-  net "net_17" class "Default" { J1.p18, U1.p86 }
+  net "net_1" { J1.p2, U1.p70 }
 
-  net "net_170" class "Default" { J2.p62, U1.p239 }
+  net "net_10" { J1.p11, U1.p79 }
 
-  net "net_171" class "Default" { J2.p63, U1.p240 }
+  net "net_100" { J1.p101, U1.p169 }
 
-  net "net_172" class "Default" { J2.p64, U1.p241 }
+  net "net_101" { J1.p102, U1.p170 }
 
-  net "net_173" class "Default" { J2.p65, U1.p242 }
+  net "net_102" { J1.p103, U1.p171 }
 
-  net "net_174" class "Default" { J2.p66, U1.p243 }
+  net "net_103" { J1.p104, U1.p172 }
 
-  net "net_175" class "Default" { J2.p67, U1.p244 }
+  net "net_104" { J1.p105, U1.p173 }
 
-  net "net_176" class "Default" { J2.p68, U1.p245 }
+  net "net_105" { J1.p106, U1.p174 }
 
-  net "net_177" class "Default" { J2.p69, U1.p246 }
+  net "net_106" { J1.p107, U1.p175 }
 
-  net "net_178" class "Default" { J2.p70, U1.p247 }
+  net "net_107" { J1.p108, U1.p176 }
 
-  net "net_179" class "Default" { J2.p71, U1.p248 }
+  net "net_108" { J1.p109, U1.p177 }
 
-  net "net_18" class "Default" { J1.p19, U1.p87 }
+  net "net_109" { J2.p1, U1.p178 }
 
-  net "net_180" class "Default" { J2.p72, U1.p249 }
+  net "net_11" { J1.p12, U1.p80 }
 
-  net "net_181" class "Default" { J2.p73, U1.p250 }
+  net "net_110" { J2.p2, U1.p179 }
 
-  net "net_182" class "Default" { J2.p74, U1.p251 }
+  net "net_111" { J2.p3, U1.p180 }
 
-  net "net_183" class "Default" { J2.p75, U1.p252 }
+  net "net_112" { J2.p4, U1.p181 }
 
-  net "net_184" class "Default" { J2.p76, U1.p253 }
+  net "net_113" { J2.p5, U1.p182 }
 
-  net "net_185" class "Default" { J2.p77, U1.p254 }
+  net "net_114" { J2.p6, U1.p183 }
 
-  net "net_186" class "Default" { J2.p78, U1.p255 }
+  net "net_115" { J2.p7, U1.p184 }
 
-  net "net_187" class "Default" { J2.p79, U1.p256 }
+  net "net_116" { J2.p8, U1.p185 }
 
-  net "net_188" class "Default" { J2.p80, U1.p257 }
+  net "net_117" { J2.p9, U1.p186 }
 
-  net "net_189" class "Default" { J2.p81, U1.p258 }
+  net "net_118" { J2.p10, U1.p187 }
 
-  net "net_19" class "Default" { J1.p20, U1.p88 }
+  net "net_119" { J2.p11, U1.p188 }
 
-  net "net_190" class "Default" { J2.p82, U1.p259 }
+  net "net_12" { J1.p13, U1.p81 }
 
-  net "net_191" class "Default" { J2.p83, U1.p260 }
+  net "net_120" { J2.p12, U1.p189 }
 
-  net "net_192" class "Default" { J2.p84, U1.p261 }
+  net "net_121" { J2.p13, U1.p190 }
 
-  net "net_193" class "Default" { J2.p85, U1.p262 }
+  net "net_122" { J2.p14, U1.p191 }
 
-  net "net_194" class "Default" { J2.p86, U1.p263 }
+  net "net_123" { J2.p15, U1.p192 }
 
-  net "net_195" class "Default" { J2.p87, U1.p264 }
+  net "net_124" { J2.p16, U1.p193 }
 
-  net "net_196" class "Default" { J2.p88, U1.p265 }
+  net "net_125" { J2.p17, U1.p194 }
 
-  net "net_197" class "Default" { J2.p89, U1.p266 }
+  net "net_126" { J2.p18, U1.p195 }
 
-  net "net_198" class "Default" { J2.p90, U1.p267 }
+  net "net_127" { J2.p19, U1.p196 }
 
-  net "net_199" class "Default" { J2.p91, U1.p268 }
+  net "net_128" { J2.p20, U1.p197 }
 
-  net "net_2" class "Default" { J1.p3, U1.p71 }
+  net "net_129" { J2.p21, U1.p198 }
 
-  net "net_20" class "Default" { J1.p21, U1.p89 }
+  net "net_13" { J1.p14, U1.p82 }
 
-  net "net_200" class "Default" { J2.p92, U1.p269 }
+  net "net_130" { J2.p22, U1.p199 }
 
-  net "net_201" class "Default" { J2.p93, U1.p270 }
+  net "net_131" { J2.p23, U1.p200 }
 
-  net "net_202" class "Default" { J2.p94, U1.p271 }
+  net "net_132" { J2.p24, U1.p201 }
 
-  net "net_203" class "Default" { J2.p95, U1.p272 }
+  net "net_133" { J2.p25, U1.p202 }
 
-  net "net_204" class "Default" { J2.p96, U1.p273 }
+  net "net_134" { J2.p26, U1.p203 }
 
-  net "net_205" class "Default" { J2.p97, U1.p274 }
+  net "net_135" { J2.p27, U1.p204 }
 
-  net "net_206" class "Default" { J2.p98, U1.p275 }
+  net "net_136" { J2.p28, U1.p205 }
 
-  net "net_207" class "Default" { J2.p99, U1.p276 }
+  net "net_137" { J2.p29, U1.p206 }
 
-  net "net_208" class "Default" { J2.p100, U1.p277 }
+  net "net_138" { J2.p30, U1.p207 }
 
-  net "net_209" class "Default" { J2.p101, U1.p278 }
+  net "net_139" { J2.p31, U1.p208 }
 
-  net "net_21" class "Default" { J1.p22, U1.p90 }
+  net "net_14" { J1.p15, U1.p83 }
 
-  net "net_210" class "Default" { J2.p102, U1.p279 }
+  net "net_140" { J2.p32, U1.p209 }
 
-  net "net_211" class "Default" { J2.p103, U1.p280 }
+  net "net_141" { J2.p33, U1.p210 }
 
-  net "net_212" class "Default" { J2.p104, U1.p281 }
+  net "net_142" { J2.p34, U1.p211 }
 
-  net "net_213" class "Default" { J2.p105, U1.p282 }
+  net "net_143" { J2.p35, U1.p212 }
 
-  net "net_214" class "Default" { J2.p106, U1.p283 }
+  net "net_144" { J2.p36, U1.p213 }
 
-  net "net_215" class "Default" { J2.p107, U1.p284 }
+  net "net_145" { J2.p37, U1.p214 }
 
-  net "net_216" class "Default" { J2.p108, U1.p285 }
+  net "net_146" { J2.p38, U1.p215 }
 
-  net "net_217" class "Default" { J2.p109, U1.p286 }
+  net "net_147" { J2.p39, U1.p216 }
 
-  net "net_218" class "Default" { J3.p1, U1.p1 }
+  net "net_148" { J2.p40, U1.p217 }
 
-  net "net_219" class "Default" { J3.p3, U1.p3 }
+  net "net_149" { J2.p41, U1.p218 }
 
-  net "net_22" class "Default" { J1.p23, U1.p91 }
+  net "net_15" { J1.p16, U1.p84 }
 
-  net "net_220" class "Default" { J3.p2, U1.p2 }
+  net "net_150" { J2.p42, U1.p219 }
 
-  net "net_221" class "Default" { J3.p4, U1.p4 }
+  net "net_151" { J2.p43, U1.p220 }
 
-  net "net_222" class "Default" { J3.p5, U1.p5 }
+  net "net_152" { J2.p44, U1.p221 }
 
-  net "net_223" class "Default" { J3.p7, U1.p7 }
+  net "net_153" { J2.p45, U1.p222 }
 
-  net "net_224" class "Default" { J3.p6, U1.p6 }
+  net "net_154" { J2.p46, U1.p223 }
 
-  net "net_225" class "Default" { J3.p8, U1.p8 }
+  net "net_155" { J2.p47, U1.p224 }
 
-  net "net_226" class "Default" { J3.p9, U1.p9 }
+  net "net_156" { J2.p48, U1.p225 }
 
-  net "net_227" class "Default" { J3.p11, U1.p11 }
+  net "net_157" { J2.p49, U1.p226 }
 
-  net "net_228" class "Default" { J3.p10, U1.p10 }
+  net "net_158" { J2.p50, U1.p227 }
 
-  net "net_229" class "Default" { J3.p12, U1.p12 }
+  net "net_159" { J2.p51, U1.p228 }
 
-  net "net_23" class "Default" { J1.p24, U1.p92 }
+  net "net_16" { J1.p17, U1.p85 }
 
-  net "net_230" class "Default" { J3.p13, U1.p13 }
+  net "net_160" { J2.p52, U1.p229 }
 
-  net "net_231" class "Default" { J3.p15, U1.p15 }
+  net "net_161" { J2.p53, U1.p230 }
 
-  net "net_232" class "Default" { J3.p14, U1.p14 }
+  net "net_162" { J2.p54, U1.p231 }
 
-  net "net_233" class "Default" { J3.p16, U1.p16 }
+  net "net_163" { J2.p55, U1.p232 }
 
-  net "net_234" class "Default" { J3.p17, U1.p17 }
+  net "net_164" { J2.p56, U1.p233 }
 
-  net "net_235" class "Default" { J3.p19, U1.p19 }
+  net "net_165" { J2.p57, U1.p234 }
 
-  net "net_236" class "Default" { J3.p18, U1.p18 }
+  net "net_166" { J2.p58, U1.p235 }
 
-  net "net_237" class "Default" { J3.p20, U1.p20 }
+  net "net_167" { J2.p59, U1.p236 }
 
-  net "net_238" class "Default" { J3.p21, U1.p21 }
+  net "net_168" { J2.p60, U1.p237 }
 
-  net "net_239" class "Default" { J3.p23, U1.p23 }
+  net "net_169" { J2.p61, U1.p238 }
 
-  net "net_24" class "Default" { J1.p25, U1.p93 }
+  net "net_17" { J1.p18, U1.p86 }
 
-  net "net_240" class "Default" { J3.p22, U1.p22 }
+  net "net_170" { J2.p62, U1.p239 }
 
-  net "net_241" class "Default" { J3.p24, U1.p24 }
+  net "net_171" { J2.p63, U1.p240 }
 
-  net "net_242" class "Default" { J3.p25, U1.p25 }
+  net "net_172" { J2.p64, U1.p241 }
 
-  net "net_243" class "Default" { J3.p27, U1.p27 }
+  net "net_173" { J2.p65, U1.p242 }
 
-  net "net_244" class "Default" { J3.p26, U1.p26 }
+  net "net_174" { J2.p66, U1.p243 }
 
-  net "net_245" class "Default" { J3.p28, U1.p28 }
+  net "net_175" { J2.p67, U1.p244 }
 
-  net "net_246" class "Default" { J3.p29, U1.p29 }
+  net "net_176" { J2.p68, U1.p245 }
 
-  net "net_247" class "Default" { J3.p31, U1.p31 }
+  net "net_177" { J2.p69, U1.p246 }
 
-  net "net_248" class "Default" { J3.p30, U1.p30 }
+  net "net_178" { J2.p70, U1.p247 }
 
-  net "net_249" class "Default" { J3.p32, U1.p32 }
+  net "net_179" { J2.p71, U1.p248 }
 
-  net "net_25" class "Default" { J1.p26, U1.p94 }
+  net "net_18" { J1.p19, U1.p87 }
 
-  net "net_250" class "Default" { J3.p33, U1.p33 }
+  net "net_180" { J2.p72, U1.p249 }
 
-  net "net_251" class "Default" { J3.p35, U1.p35 }
+  net "net_181" { J2.p73, U1.p250 }
 
-  net "net_252" class "Default" { J3.p34, U1.p34 }
+  net "net_182" { J2.p74, U1.p251 }
 
-  net "net_253" class "Default" { J3.p36, U1.p36 }
+  net "net_183" { J2.p75, U1.p252 }
 
-  net "net_254" class "Default" { J3.p37, U1.p37 }
+  net "net_184" { J2.p76, U1.p253 }
 
-  net "net_255" class "Default" { J3.p39, U1.p39 }
+  net "net_185" { J2.p77, U1.p254 }
 
-  net "net_256" class "Default" { J3.p38, U1.p38 }
+  net "net_186" { J2.p78, U1.p255 }
 
-  net "net_257" class "Default" { J3.p40, U1.p40 }
+  net "net_187" { J2.p79, U1.p256 }
 
-  net "net_258" class "Default" { J3.p41, U1.p41 }
+  net "net_188" { J2.p80, U1.p257 }
 
-  net "net_259" class "Default" { J3.p43, U1.p43 }
+  net "net_189" { J2.p81, U1.p258 }
 
-  net "net_26" class "Default" { J1.p27, U1.p95 }
+  net "net_19" { J1.p20, U1.p88 }
 
-  net "net_260" class "Default" { J3.p42, U1.p42 }
+  net "net_190" { J2.p82, U1.p259 }
 
-  net "net_261" class "Default" { J3.p44, U1.p44 }
+  net "net_191" { J2.p83, U1.p260 }
 
-  net "net_262" class "Default" { J3.p45, U1.p45 }
+  net "net_192" { J2.p84, U1.p261 }
 
-  net "net_263" class "Default" { J3.p47, U1.p47 }
+  net "net_193" { J2.p85, U1.p262 }
 
-  net "net_264" class "Default" { J3.p46, U1.p46 }
+  net "net_194" { J2.p86, U1.p263 }
 
-  net "net_265" class "Default" { J3.p48, U1.p48 }
+  net "net_195" { J2.p87, U1.p264 }
 
-  net "net_266" class "Default" { J3.p49, U1.p49 }
+  net "net_196" { J2.p88, U1.p265 }
 
-  net "net_267" class "Default" { J3.p51, U1.p51 }
+  net "net_197" { J2.p89, U1.p266 }
 
-  net "net_268" class "Default" { J3.p50, U1.p50 }
+  net "net_198" { J2.p90, U1.p267 }
 
-  net "net_269" class "Default" { J3.p52, U1.p52 }
+  net "net_199" { J2.p91, U1.p268 }
 
-  net "net_27" class "Default" { J1.p28, U1.p96 }
+  net "net_2" { J1.p3, U1.p71 }
 
-  net "net_270" class "Default" { J3.p53, U1.p53 }
+  net "net_20" { J1.p21, U1.p89 }
 
-  net "net_271" class "Default" { J3.p55, U1.p55 }
+  net "net_200" { J2.p92, U1.p269 }
 
-  net "net_272" class "Default" { J3.p54, U1.p54 }
+  net "net_201" { J2.p93, U1.p270 }
 
-  net "net_273" class "Default" { J3.p56, U1.p56 }
+  net "net_202" { J2.p94, U1.p271 }
 
-  net "net_274" class "Default" { J3.p57, U1.p57 }
+  net "net_203" { J2.p95, U1.p272 }
 
-  net "net_275" class "Default" { J3.p59, U1.p59 }
+  net "net_204" { J2.p96, U1.p273 }
 
-  net "net_276" class "Default" { J3.p58, U1.p58 }
+  net "net_205" { J2.p97, U1.p274 }
 
-  net "net_277" class "Default" { J3.p60, U1.p60 }
+  net "net_206" { J2.p98, U1.p275 }
 
-  net "net_278" class "Default" { J3.p61, U1.p61 }
+  net "net_207" { J2.p99, U1.p276 }
 
-  net "net_279" class "Default" { J3.p63, U1.p63 }
+  net "net_208" { J2.p100, U1.p277 }
 
-  net "net_28" class "Default" { J1.p29, U1.p97 }
+  net "net_209" { J2.p101, U1.p278 }
 
-  net "net_280" class "Default" { J3.p62, U1.p62 }
+  net "net_21" { J1.p22, U1.p90 }
 
-  net "net_281" class "Default" { J3.p64, U1.p64 }
+  net "net_210" { J2.p102, U1.p279 }
 
-  net "net_282" class "Default" { U1.p295, U4.p2 }
+  net "net_211" { J2.p103, U1.p280 }
 
-  net "net_283" class "Default" { U1.p296, U4.p3 }
+  net "net_212" { J2.p104, U1.p281 }
 
-  net "net_284" class "Default" { U2.A6, U4.p6 }
+  net "net_213" { J2.p105, U1.p282 }
 
-  net "net_285" class "Default" { J3.p65, U4.p4 }
+  net "net_214" { J2.p106, U1.p283 }
 
-  net "net_286" class "Default" { J3.p66, U4.p5 }
+  net "net_215" { J2.p107, U1.p284 }
 
-  net "net_288" class "Default" { U1.p65, U2.J35 }
+  net "net_216" { J2.p108, U1.p285 }
 
-  net "net_289" class "Default" { U1.p67, U2.B33 }
+  net "net_217" { J2.p109, U1.p286 }
 
-  net "net_29" class "Default" { J1.p30, U1.p98 }
+  net "net_218" { J3.p1, U1.p1 }
 
-  net "net_290" class "Default" { J4.p1, U2.B17 }
+  net "net_219" { J3.p3, U1.p3 }
 
-  net "net_291" class "Default" { J4.p9, U2.F16 }
+  net "net_22" { J1.p23, U1.p91 }
 
-  net "net_292" class "Default" { U1.p66, U2.K34 }
+  net "net_220" { J3.p2, U1.p2 }
 
-  net "net_293" class "Default" { U1.p68, U2.C33 }
+  net "net_221" { J3.p4, U1.p4 }
 
-  net "net_294" class "Default" { J4.p2, U2.A17 }
+  net "net_222" { J3.p5, U1.p5 }
 
-  net "net_295" class "Default" { J4.p10, U2.G17 }
+  net "net_223" { J3.p7, U1.p7 }
 
-  net "net_296" class "Default" { J5.p1, U2.C36 }
+  net "net_224" { J3.p6, U1.p6 }
 
-  net "net_297" class "Default" { J5.p3, U2.F39 }
+  net "net_225" { J3.p8, U1.p8 }
 
-  net "net_298" class "Default" { J5.p2, U2.B36 }
+  net "net_226" { J3.p9, U1.p9 }
 
-  net "net_299" class "Default" { J5.p4, U2.G38 }
+  net "net_227" { J3.p11, U1.p11 }
 
-  net "net_3" class "Default" { J1.p4, U1.p72 }
+  net "net_228" { J3.p10, U1.p10 }
 
-  net "net_30" class "Default" { J1.p31, U1.p99 }
+  net "net_229" { J3.p12, U1.p12 }
 
-  net "net_300" class "Default" { J6.p1, U2.C40 }
+  net "net_23" { J1.p24, U1.p92 }
 
-  net "net_301" class "Default" { J6.p3, U2.E45 }
+  net "net_230" { J3.p13, U1.p13 }
 
-  net "net_302" class "Default" { J6.p2, U2.B40 }
+  net "net_231" { J3.p15, U1.p15 }
 
-  net "net_303" class "Default" { J6.p4, U2.F44 }
+  net "net_232" { J3.p14, U1.p14 }
 
-  net "net_304" class "Default" { J7.p1, U2.C41 }
+  net "net_233" { J3.p16, U1.p16 }
 
-  net "net_305" class "Default" { J7.p3, U2.M40 }
+  net "net_234" { J3.p17, U1.p17 }
 
-  net "net_306" class "Default" { J7.p2, U2.B41 }
+  net "net_235" { J3.p19, U1.p19 }
 
-  net "net_307" class "Default" { J7.p4, U2.L41 }
+  net "net_236" { J3.p18, U1.p18 }
 
-  net "net_308" class "Default" { J8.p1, U2.B42 }
+  net "net_237" { J3.p20, U1.p20 }
 
-  net "net_309" class "Default" { J8.p3, U2.K44 }
+  net "net_238" { J3.p21, U1.p21 }
 
-  net "net_31" class "Default" { J1.p32, U1.p100 }
+  net "net_239" { J3.p23, U1.p23 }
 
-  net "net_310" class "Default" { J8.p2, U2.A42 }
+  net "net_24" { J1.p25, U1.p93 }
 
-  net "net_311" class "Default" { J8.p4, U2.K43 }
+  net "net_240" { J3.p22, U1.p22 }
 
-  net "net_312" class "Default" { R1.p1, U2.AY47, U5.p1 }
+  net "net_241" { J3.p24, U1.p24 }
 
-  net "net_313" class "Default" { U2.AW47, U5.p6 }
+  net "net_242" { J3.p25, U1.p25 }
 
-  net "net_314" class "Default" { U2.AU41, U5.p5 }
+  net "net_243" { J3.p27, U1.p27 }
 
-  net "net_315" class "Default" { U2.BA45, U5.p2 }
+  net "net_244" { J3.p26, U1.p26 }
 
-  net "net_316" class "Default" { U2.AY48, U5.p3 }
+  net "net_245" { J3.p28, U1.p28 }
 
-  net "net_317" class "Default" { U2.BA46, U5.p7 }
+  net "net_246" { J3.p29, U1.p29 }
 
-  net "net_318" class "Default" { U1.p297, U3.p8 }
+  net "net_247" { J3.p31, U1.p31 }
 
-  net "net_319" class "Default" { U1.p298, U3.p9 }
+  net "net_248" { J3.p30, U1.p30 }
 
-  net "net_32" class "Default" { J1.p33, U1.p101 }
+  net "net_249" { J3.p32, U1.p32 }
 
-  net "net_320" class "Default" { U1.p294, U3.p11 }
+  net "net_25" { J1.p26, U1.p94 }
 
-  net "net_321" class "Default" { J9.p16, U3.p10 }
+  net "net_250" { J3.p33, U1.p33 }
 
-  net "net_322" class "Default" { J11.p1, U1.p301 }
+  net "net_251" { J3.p35, U1.p35 }
 
-  net "net_323" class "Default" { J11.p2, U1.p302 }
+  net "net_252" { J3.p34, U1.p34 }
 
-  net "net_324" class "Default" { J13.d1_plus, U2.J2 }
+  net "net_253" { J3.p36, U1.p36 }
 
-  net "net_325" class "Default" { J13.d1_minus, U2.J3 }
+  net "net_254" { J3.p37, U1.p37 }
 
-  net "net_33" class "Default" { J1.p34, U1.p102 }
+  net "net_255" { J3.p39, U1.p39 }
 
-  net "net_34" class "Default" { J1.p35, U1.p103 }
+  net "net_256" { J3.p38, U1.p38 }
 
-  net "net_35" class "Default" { J1.p36, U1.p104 }
+  net "net_257" { J3.p40, U1.p40 }
 
-  net "net_36" class "Default" { J1.p37, U1.p105 }
+  net "net_258" { J3.p41, U1.p41 }
 
-  net "net_37" class "Default" { J1.p38, U1.p106 }
+  net "net_259" { J3.p43, U1.p43 }
 
-  net "net_38" class "Default" { J1.p39, U1.p107 }
+  net "net_26" { J1.p27, U1.p95 }
 
-  net "net_39" class "Default" { J1.p40, U1.p108 }
+  net "net_260" { J3.p42, U1.p42 }
 
-  net "net_4" class "Default" { J1.p5, U1.p73 }
+  net "net_261" { J3.p44, U1.p44 }
 
-  net "net_40" class "Default" { J1.p41, U1.p109 }
+  net "net_262" { J3.p45, U1.p45 }
 
-  net "net_41" class "Default" { J1.p42, U1.p110 }
+  net "net_263" { J3.p47, U1.p47 }
 
-  net "net_42" class "Default" { J1.p43, U1.p111 }
+  net "net_264" { J3.p46, U1.p46 }
 
-  net "net_43" class "Default" { J1.p44, U1.p112 }
+  net "net_265" { J3.p48, U1.p48 }
 
-  net "net_44" class "Default" { J1.p45, U1.p113 }
+  net "net_266" { J3.p49, U1.p49 }
 
-  net "net_45" class "Default" { J1.p46, U1.p114 }
+  net "net_267" { J3.p51, U1.p51 }
 
-  net "net_46" class "Default" { J1.p47, U1.p115 }
+  net "net_268" { J3.p50, U1.p50 }
 
-  net "net_47" class "Default" { J1.p48, U1.p116 }
+  net "net_269" { J3.p52, U1.p52 }
 
-  net "net_48" class "Default" { J1.p49, U1.p117 }
+  net "net_27" { J1.p28, U1.p96 }
 
-  net "net_49" class "Default" { J1.p50, U1.p118 }
+  net "net_270" { J3.p53, U1.p53 }
 
-  net "net_5" class "Default" { J1.p6, U1.p74 }
+  net "net_271" { J3.p55, U1.p55 }
 
-  net "net_50" class "Default" { J1.p51, U1.p119 }
+  net "net_272" { J3.p54, U1.p54 }
 
-  net "net_51" class "Default" { J1.p52, U1.p120 }
+  net "net_273" { J3.p56, U1.p56 }
 
-  net "net_52" class "Default" { J1.p53, U1.p121 }
+  net "net_274" { J3.p57, U1.p57 }
 
-  net "net_53" class "Default" { J1.p54, U1.p122 }
+  net "net_275" { J3.p59, U1.p59 }
 
-  net "net_54" class "Default" { J1.p55, U1.p123 }
+  net "net_276" { J3.p58, U1.p58 }
 
-  net "net_55" class "Default" { J1.p56, U1.p124 }
+  net "net_277" { J3.p60, U1.p60 }
 
-  net "net_56" class "Default" { J1.p57, U1.p125 }
+  net "net_278" { J3.p61, U1.p61 }
 
-  net "net_57" class "Default" { J1.p58, U1.p126 }
+  net "net_279" { J3.p63, U1.p63 }
 
-  net "net_58" class "Default" { J1.p59, U1.p127 }
+  net "net_28" { J1.p29, U1.p97 }
 
-  net "net_59" class "Default" { J1.p60, U1.p128 }
+  net "net_280" { J3.p62, U1.p62 }
 
-  net "net_6" class "Default" { J1.p7, U1.p75 }
+  net "net_281" { J3.p64, U1.p64 }
 
-  net "net_60" class "Default" { J1.p61, U1.p129 }
+  net "net_282" { U1.p295, U4.p2 }
 
-  net "net_61" class "Default" { J1.p62, U1.p130 }
+  net "net_283" { U1.p296, U4.p3 }
 
-  net "net_62" class "Default" { J1.p63, U1.p131 }
+  net "net_284" { U2.A6, U4.p6 }
 
-  net "net_63" class "Default" { J1.p64, U1.p132 }
+  net "net_285" { J3.p65, U4.p4, U6.PECLKp }
 
-  net "net_64" class "Default" { J1.p65, U1.p133 }
+  net "net_286" { J3.p66, U4.p5, U6.PECLKn }
 
-  net "net_65" class "Default" { J1.p66, U1.p134 }
+  net "net_288" { U1.p65, U2.J35 }
 
-  net "net_66" class "Default" { J1.p67, U1.p135 }
+  net "net_289" { U1.p67, U2.B33 }
 
-  net "net_67" class "Default" { J1.p68, U1.p136 }
+  net "net_29" { J1.p30, U1.p98 }
 
-  net "net_68" class "Default" { J1.p69, U1.p137 }
+  net "net_290" { J4.p1, U2.B17 }
 
-  net "net_69" class "Default" { J1.p70, U1.p138 }
+  net "net_291" { J4.p9, U2.F16 }
 
-  net "net_7" class "Default" { J1.p8, U1.p76 }
+  net "net_292" { U1.p66, U2.K34 }
 
-  net "net_70" class "Default" { J1.p71, U1.p139 }
+  net "net_293" { U1.p68, U2.C33 }
 
-  net "net_71" class "Default" { J1.p72, U1.p140 }
+  net "net_294" { J4.p2, U2.A17 }
 
-  net "net_72" class "Default" { J1.p73, U1.p141 }
+  net "net_295" { J4.p10, U2.G17 }
 
-  net "net_73" class "Default" { J1.p74, U1.p142 }
+  net "net_296" { J5.p1, U2.C36 }
 
-  net "net_74" class "Default" { J1.p75, U1.p143 }
+  net "net_297" { J5.p3, U2.F39 }
 
-  net "net_75" class "Default" { J1.p76, U1.p144 }
+  net "net_298" { J5.p2, U2.B36 }
 
-  net "net_76" class "Default" { J1.p77, U1.p145 }
+  net "net_299" { J5.p4, U2.G38 }
 
-  net "net_77" class "Default" { J1.p78, U1.p146 }
+  net "net_3" { J1.p4, U1.p72 }
 
-  net "net_78" class "Default" { J1.p79, U1.p147 }
+  net "net_30" { J1.p31, U1.p99 }
 
-  net "net_79" class "Default" { J1.p80, U1.p148 }
+  net "net_300" { J6.p1, U2.C40 }
 
-  net "net_8" class "Default" { J1.p9, U1.p77 }
+  net "net_301" { J6.p3, U2.E45 }
 
-  net "net_80" class "Default" { J1.p81, U1.p149 }
+  net "net_302" { J6.p2, U2.B40 }
 
-  net "net_81" class "Default" { J1.p82, U1.p150 }
+  net "net_303" { J6.p4, U2.F44 }
 
-  net "net_82" class "Default" { J1.p83, U1.p151 }
+  net "net_304" { J7.p1, U2.C41 }
 
-  net "net_83" class "Default" { J1.p84, U1.p152 }
+  net "net_305" { J7.p3, U2.M40 }
 
-  net "net_84" class "Default" { J1.p85, U1.p153 }
+  net "net_306" { J7.p2, U2.B41 }
 
-  net "net_85" class "Default" { J1.p86, U1.p154 }
+  net "net_307" { J7.p4, U2.L41 }
 
-  net "net_86" class "Default" { J1.p87, U1.p155 }
+  net "net_308" { J8.p1, U2.B42 }
 
-  net "net_87" class "Default" { J1.p88, U1.p156 }
+  net "net_309" { J8.p3, U2.K44 }
 
-  net "net_88" class "Default" { J1.p89, U1.p157 }
+  net "net_31" { J1.p32, U1.p100 }
 
-  net "net_89" class "Default" { J1.p90, U1.p158 }
+  net "net_310" { J8.p2, U2.A42 }
 
-  net "net_9" class "Default" { J1.p10, U1.p78 }
+  net "net_311" { J8.p4, U2.K43 }
 
-  net "net_90" class "Default" { J1.p91, U1.p159 }
+  net "net_312" { R1.p1, U2.AY47, U5.p1 }
 
-  net "net_91" class "Default" { J1.p92, U1.p160 }
+  net "net_313" { U2.AW47, U5.p6 }
 
-  net "net_92" class "Default" { J1.p93, U1.p161 }
+  net "net_314" { U2.AU41, U5.p5 }
 
-  net "net_93" class "Default" { J1.p94, U1.p162 }
+  net "net_315" { U2.BA45, U5.p2 }
 
-  net "net_94" class "Default" { J1.p95, U1.p163 }
+  net "net_316" { U2.AY48, U5.p3 }
 
-  net "net_95" class "Default" { J1.p96, U1.p164 }
+  net "net_317" { U2.BA46, U5.p7 }
 
-  net "net_96" class "Default" { J1.p97, U1.p165 }
+  net "net_318" { U1.p297, U3.p9 }
 
-  net "net_97" class "Default" { J1.p98, U1.p166 }
+  net "net_319" { U1.p298, U3.p10 }
 
-  net "net_98" class "Default" { J1.p99, U1.p167 }
+  net "net_32" { J1.p33, U1.p101 }
 
-  net "net_99" class "Default" { J1.p100, U1.p168 }
+  net "net_320" { U1.p294, U3.p12 }
+
+  net "net_321" { J11.p1, U1.p301 }
+
+  net "net_322" { J11.p2, U1.p302 }
+
+  net "net_323" { D1.io, J13.d1_plus, U2.J2 }
+
+  net "net_324" { D2.io, J13.d1_minus, U2.J3 }
+
+  net "net_325" { D3.io, J13.d2_plus, U2.G5 }
+
+  net "net_326" { D4.io, J13.d2_minus, U2.G4 }
+
+  net "net_327" { D13.io, J16.p3, U2.N15 }
+
+  net "net_328" { D14.io, J16.p2, U2.N13 }
+
+  net "net_329" { D19.io, J16.p12, U2.K3 }
+
+  net "net_33" { J1.p34, U1.p102 }
+
+  net "net_330" { D20.io, J16.p11, U2.K4 }
+
+  net "net_331" { D15.io, J16.p6, U2.F7 }
+
+  net "net_332" { D16.io, J16.p5, U2.F9 }
+
+  net "net_333" { D17.io, J16.p9, U2.C11 }
+
+  net "net_334" { D18.io, J16.p8, U2.D11 }
+
+  net "net_335" { D21.io, J16.p15, U2.D4 }
+
+  net "net_336" { D22.io, J16.p14, U2.C3 }
+
+  net "net_337" { D23.io, J16.p18, U2.C9 }
+
+  net "net_338" { D24.io, J16.p17, U2.B9 }
+
+  net "net_339" { U11.p6, U2.BD11 }
+
+  net "net_34" { J1.p35, U1.p103 }
+
+  net "net_340" { U11.p10, U2.BG13 }
+
+  net "net_341" { U11.p5, U2.BF12 }
+
+  net "net_342" { U11.p8, U2.BE11 }
+
+  net "net_343" { U11.p11, U2.BE10 }
+
+  net "net_344" { J17.T, U11.p35 }
+
+  net "net_345" { J17.R, U11.p36 }
+
+  net "net_346" { J18.T, U11.p23 }
+
+  net "net_347" { J18.R, U11.p24 }
+
+  net "net_348" { J19.T, U11.p21 }
+
+  net "net_349" { J19.R, U11.p22 }
+
+  net "net_35" { J1.p36, U1.p104 }
+
+  net "net_350" { D5.io, J14.d2_p, U1.p305 }
+
+  net "net_351" { D6.io, J14.d2_n, U1.p306 }
+
+  net "net_352" { D7.io, J14.d1_p, U1.p307 }
+
+  net "net_353" { D8.io, J14.d1_n, U1.p308 }
+
+  net "net_354" { D9.io, J14.d0_p, U1.p309 }
+
+  net "net_355" { D10.io, J14.d0_n, U1.p310 }
+
+  net "net_356" { D11.io, J14.ck_p, U1.p311 }
+
+  net "net_357" { D12.io, J14.ck_n, U1.p312 }
+
+  net "net_358" { J14.hpd, U1.p315 }
+
+  net "net_359" { U2.G20, U6.PE_Tp }
+
+  net "net_36" { J1.p37, U1.p105 }
+
+  net "net_360" { U2.F20, U6.PE_Tn }
+
+  net "net_361" { U2.A22, U6.PE_Rp }
+
+  net "net_362" { U2.B21, U6.PE_Rn }
+
+  net "net_363" { J15.td1_p, U6.MDI_PLUS_0_NC }
+
+  net "net_364" { J15.td1_n, U6.MDI_MINUS_0_SFP_I2C_DATA }
+
+  net "net_365" { J15.td2_p, U6.MDI_PLUS_1_SFP_I2C_CLK }
+
+  net "net_366" { J15.td2_n, U6.MDI_MINUS_1_SRDS_SIG_DET }
+
+  net "net_367" { J15.td3_p, U6.MDI_PLUS_2 }
+
+  net "net_368" { J15.td3_n, U6.MDI_MINUS_2_SET_N }
+
+  net "net_369" { J15.td4_p, U6.MDI_PLUS_3_SER_P }
+
+  net "net_37" { J1.p38, U1.p106 }
+
+  net "net_370" { J15.td4_n, U6.MDI_MINUS_3_SER_N }
+
+  net "net_371" { J15.led1_k, U6.LED0 }
+
+  net "net_372" { J15.led2_k, U6.LED1 }
+
+  net "net_373" { U6.NVM_CS_N, U8.p1 }
+
+  net "net_374" { U6.NVM_SK, U8.p6 }
+
+  net "net_375" { U6.NVM_SI, U8.p5 }
+
+  net "net_376" { U6.NVM_SO, U8.p2 }
+
+  net "net_377" { U4.p1, U6.XTAL1, U7.out }
+
+  net "net_378" { R5.p1, U6.RSET }
+
+  net "net_379" { J15.led1_a, R6.p2 }
+
+  net "net_38" { J1.p39, U1.p107 }
+
+  net "net_380" { J15.led2_a, R7.p2 }
+
+  net "net_381" { U13.p4, U3.p13 }
+
+  net "net_382" { U14.p4, U3.p14 }
+
+  net "net_383" { U15.p4, U3.p15 }
+
+  net "net_384" { U16.p4, U3.p16 }
+
+  net "net_385" { U17.p4, U3.p17 }
+
+  net "net_386" { U18.p4, U3.p18 }
+
+  net "net_39" { J1.p40, U1.p108 }
+
+  net "net_4" { J1.p5, U1.p73 }
+
+  net "net_40" { J1.p41, U1.p109 }
+
+  net "net_41" { J1.p42, U1.p110 }
+
+  net "net_42" { J1.p43, U1.p111 }
+
+  net "net_43" { J1.p44, U1.p112 }
+
+  net "net_44" { J1.p45, U1.p113 }
+
+  net "net_45" { J1.p46, U1.p114 }
+
+  net "net_46" { J1.p47, U1.p115 }
+
+  net "net_47" { J1.p48, U1.p116 }
+
+  net "net_48" { J1.p49, U1.p117 }
+
+  net "net_49" { J1.p50, U1.p118 }
+
+  net "net_5" { J1.p6, U1.p74 }
+
+  net "net_50" { J1.p51, U1.p119 }
+
+  net "net_51" { J1.p52, U1.p120 }
+
+  net "net_52" { J1.p53, U1.p121 }
+
+  net "net_53" { J1.p54, U1.p122 }
+
+  net "net_54" { J1.p55, U1.p123 }
+
+  net "net_55" { J1.p56, U1.p124 }
+
+  net "net_56" { J1.p57, U1.p125 }
+
+  net "net_57" { J1.p58, U1.p126 }
+
+  net "net_58" { J1.p59, U1.p127 }
+
+  net "net_59" { J1.p60, U1.p128 }
+
+  net "net_6" { J1.p7, U1.p75 }
+
+  net "net_60" { J1.p61, U1.p129 }
+
+  net "net_61" { J1.p62, U1.p130 }
+
+  net "net_62" { J1.p63, U1.p131 }
+
+  net "net_63" { J1.p64, U1.p132 }
+
+  net "net_64" { J1.p65, U1.p133 }
+
+  net "net_65" { J1.p66, U1.p134 }
+
+  net "net_66" { J1.p67, U1.p135 }
+
+  net "net_67" { J1.p68, U1.p136 }
+
+  net "net_68" { J1.p69, U1.p137 }
+
+  net "net_69" { J1.p70, U1.p138 }
+
+  net "net_7" { J1.p8, U1.p76 }
+
+  net "net_70" { J1.p71, U1.p139 }
+
+  net "net_71" { J1.p72, U1.p140 }
+
+  net "net_72" { J1.p73, U1.p141 }
+
+  net "net_73" { J1.p74, U1.p142 }
+
+  net "net_74" { J1.p75, U1.p143 }
+
+  net "net_75" { J1.p76, U1.p144 }
+
+  net "net_76" { J1.p77, U1.p145 }
+
+  net "net_77" { J1.p78, U1.p146 }
+
+  net "net_78" { J1.p79, U1.p147 }
+
+  net "net_79" { J1.p80, U1.p148 }
+
+  net "net_8" { J1.p9, U1.p77 }
+
+  net "net_80" { J1.p81, U1.p149 }
+
+  net "net_81" { J1.p82, U1.p150 }
+
+  net "net_82" { J1.p83, U1.p151 }
+
+  net "net_83" { J1.p84, U1.p152 }
+
+  net "net_84" { J1.p85, U1.p153 }
+
+  net "net_85" { J1.p86, U1.p154 }
+
+  net "net_86" { J1.p87, U1.p155 }
+
+  net "net_87" { J1.p88, U1.p156 }
+
+  net "net_88" { J1.p89, U1.p157 }
+
+  net "net_89" { J1.p90, U1.p158 }
+
+  net "net_9" { J1.p10, U1.p78 }
+
+  net "net_90" { J1.p91, U1.p159 }
+
+  net "net_91" { J1.p92, U1.p160 }
+
+  net "net_92" { J1.p93, U1.p161 }
+
+  net "net_93" { J1.p94, U1.p162 }
+
+  net "net_94" { J1.p95, U1.p163 }
+
+  net "net_95" { J1.p96, U1.p164 }
+
+  net "net_96" { J1.p97, U1.p165 }
+
+  net "net_97" { J1.p98, U1.p166 }
+
+  net "net_98" { J1.p99, U1.p167 }
+
+  net "net_99" { J1.p100, U1.p168 }
 }

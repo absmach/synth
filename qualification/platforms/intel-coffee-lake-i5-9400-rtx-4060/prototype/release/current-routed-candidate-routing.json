@@ -1,60 +1,25 @@
 {
   "board": "i5_9400_b360_microatx_prototype.kicad_pcb",
-  "checkpoint": "passives-12layer-hdi-ground-stitches-route80-targeted-cleanup",
-  "components": 36,
-  "nets": 336,
-  "copper_layers": 12,
-  "preserved_copper_source": "this same-board 12-layer candidate",
-  "microvia_stitches": {
+  "router": "KiCadRoutingTools (KRT)",
+  "layers": 12,
+  "nets": 434,
+  "ground_pass": {
+    "source_report": "review-layout-audio-headers-grounded.json",
     "net": "GND",
-    "count": 26,
-    "diameter_mm": 0.25,
-    "drill_mm": 0.1,
-    "span": "F.Cu-In1.Cu or B.Cu-In10.Cu",
-    "via_in_pad_process_requirement": "declared in Synth source; via fill/cap is a required fabrication process"
+    "multipoint_pads_connected": 154,
+    "multipoint_pads_total": 154,
+    "failed": 0,
+    "open": 0,
+    "vias_added": 3
+  },
+  "refill_followup": {
+    "source_report": "review-layout-audio-headers-gndclosed.json",
+    "plane_refill": "ok",
+    "router_open_or_failed_nets": 0,
+    "route_changes": 0
   },
   "independent_kicad_drc": {
-    "version": "10.0.9",
-    "refill_zones": true,
-    "unconnected_items": 0,
-    "warnings": 31,
-    "errors": 0,
-    "warning_breakdown": {
-      "missing_local_footprint_library": 28,
-      "silkscreen_edge_clearance": 2,
-      "remaining_ground_track_stub": 1
-    }
-  },
-  "remaining_open_items_by_net": {},
-  "status": "all nets connected; independent KiCad DRC has 0 unconnected items and 0 errors",
-  "routing_passes": [
-    {
-      "pass": "77",
-      "router": "KiCad Routing Tools",
-      "scope": [
-        "+12V",
-        "VCCSA",
-        "CPU_RESETN",
-        "VCORE"
-      ],
-      "routed_nets": 4,
-      "failed_nets": 0,
-      "candidate": "review-pass77-open4-targeted.kicad_pcb"
-    },
-    {
-      "pass": "78",
-      "router": "KiCad Routing Tools",
-      "scope": [
-        "GND"
-      ],
-      "routed_nets": 1,
-      "failed_nets": 0,
-      "candidate": "review-pass78-ground-targeted.kicad_pcb"
-    },
-    {
-      "pass": "80",
-      "action": "removed two isolated ground stubs; KiCad recheck retained zero unconnected items",
-      "candidate": "review-pass80-ground-stub-cleanup.kicad_pcb"
-    }
-  ]
+    "violations": 0,
+    "unconnected_items": 0
+  }
 }

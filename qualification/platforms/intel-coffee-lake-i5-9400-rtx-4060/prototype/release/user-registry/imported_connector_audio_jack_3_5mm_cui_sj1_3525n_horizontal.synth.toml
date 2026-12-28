@@ -1,0 +1,41 @@
+id = "imported_connector_audio_jack_3_5mm_cui_sj1_3525n_horizontal"
+kind = "connector"
+description = "Imported from KiCad footprint Connector_Audio:Jack_3.5mm_CUI_SJ1-3525N_Horizontal; pins are named by pad number and are unverified until reviewed"
+kicad_footprint = "Connector_Audio:Jack_3.5mm_CUI_SJ1-3525N_Horizontal"
+
+[footprint_dimensions]
+width_mm = 12
+height_mm = 14
+courtyard_margin_mm = 0.25
+center_offset_x_mm = 0
+center_offset_y_mm = -0.7000000000000002
+
+[provenance]
+source = "imported"
+generator = "synth-import-kicad 0.1"
+reviewed_by = ""
+
+[[pins]]
+name = "R"
+number = "R"
+electrical_type = "passive"
+
+[[pins]]
+name = "RN"
+number = "RN"
+electrical_type = "passive"
+
+[[pins]]
+name = "S"
+number = "S"
+electrical_type = "passive"
+
+[[pins]]
+name = "T"
+number = "T"
+electrical_type = "passive"
+
+[[pins]]
+name = "TN"
+number = "TN"
+electrical_type = "passive"

@@ -1,41 +1,27 @@
-# i5-9400 / B360 MicroATX routing prototype
+# i5-9400 / B360 MicroATX prototype
 
-The canonical board is 244 × 244 mm, 12 copper layers, with one i5-9400
-socket, one B360 PCH, two DDR4 UDIMM sockets, a PCIe x16 graphics slot, M.2
-NVMe, SATA, ATX/EPS inputs, rear USB/HDMI/Ethernet/audio, and MicroATX
-mounting locations. The current Synth source defines 36 components and 336
-nets, including added decoupling passives.
+This single 244 × 244 mm desktop board has 12 copper layers and 138 footprints: one LGA1151 i5-9400 socket, one B360 PCH, six-phase CPU VRM, two DDR4 UDIMM sockets, one PCIe x16 graphics slot, one M.2 NVMe socket, four SATA ports, ATX/EPS power, rear USB, HDMI, gigabit Ethernet, rear audio, and MicroATX mounting points. The populated support parts include 46 capacitors, 11 resistors, 24 protection diodes, seven inductors, and four fuses.
 
-## Routing checkpoint
+## Routed release candidate
 
-`i5_9400_b360_microatx_prototype.kicad_pcb` is the current saved candidate.
-It has 36 components, 336 nets and 12 copper layers. Two targeted KRT passes
-closed the remaining +12V, VCCSA, CPU_RESETN, VCORE and GND connectivity while
-preserving this board's own routed copper. KiCad 10.0.9 DRC after zone refill
-reports **0 unconnected items and 0 errors**. It reports 31 warnings: 28 local
-footprint-library configuration warnings, 2 silk-edge warnings and 1 remaining
-GND track-dangling warning. Two isolated GND stubs were removed and the board
-was rechecked.
+The canonical artifacts are `i5_9400_b360_microatx_prototype.kicad_pcb`, `i5_9400_b360_microatx_prototype_routed.synth`, and its `.placement.layout.toml` and `.copper.toml` sidecars. The saved board has **434 nets and 1,138 assigned pad connections**; a pad-by-pad comparison between the Synth IR and KiCad board reports exact netlist parity. KRT’s GND pass connected 154/154 multipoint pads with no failed or open nets. KiCad 10.0.9, with zones refilled and the 12 V clearance rules aligned to the selected HDI process, reports **0 DRC violations and 0 unconnected items**.
 
-The routed Synth source and sidecars are `i5_9400_b360_microatx_prototype_routed.synth`,
-`i5_9400_b360_microatx_prototype_routed.copper.toml`, and
-`i5_9400_b360_microatx_prototype_routed.placement.layout.toml`. The copper
-sidecar was refreshed from the connected candidate. The imported prototype
-parts are in `user-registry/`. Ground stitching uses 26 0.25/0.10 mm HDI
-microvia-in-pad stitches; the Synth source declares the required filled/capped
-via-in-pad process.
+The 12 V trace clearance is 0.10 mm and copper-to-hole clearance is 0.15 mm. JLCPCB’s current HDI capability sheet lists 0.09 mm multilayer line/space and a 0.15 mm hole-to-trace floor; via-in-pad must use a filled/capped process. This board uses 0.2/0.1 mm blind microvias and declares filled/capped via-in-pad in its fabrication notes. See [JLCPCB HDI capabilities](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq).
 
-## Evidence status
+### Renders
 
-- `current-routed-candidate-drc.json`: current KiCad DRC after zone refill
-  (0 unconnected items, 0 errors, 31 warnings).
-- `current-routed-candidate-routing.json` and
-  `current-routed-candidate-connectivity.txt`: targeted route passes and final
-  connectivity result.
-- ERC, full Synth MCP qualification, netlist-parity and fabrication evidence
-  still need to be rerun for this final routed checkpoint.
+![Top-side 3D render](motherboard-3d-top.png)
 
-This is a topology prototype, not a functionally qualified or manufacturing
-ready motherboard. CPU, PCH, socket and memory pin maps remain conceptual;
-power sequencing, DDR4 support circuits, signal integrity and thermal design
-are not signed off. Do not connect it to a PSU.
+![Bottom-side 3D render](motherboard-3d-bottom.png)
+
+![Top copper and silkscreen](motherboard-top-copper.png)
+
+![Bottom copper and silkscreen](motherboard-bottom-copper.png)
+
+Gerbers for all 12 copper layers, masks, paste, silkscreen, and board outline plus separate PTH/NPTH drills and maps are in `fabrication/`.
+
+## Qualification limits
+
+Synth MCP `synth_validate` reports no errors (557 warnings, mainly unverified imported parts and schematic consistency warnings). A full `synth_route` call on this source still has a tool-path issue: it rebuilds CPU escape fanout before merging the saved routed copper and fails 3 of 15 U1 escape requests. It produced no candidate, so the independently routed KiCad board above remains the saved candidate. The Synth copper analyzer also isolates J14.2 in its GND grouping even though that pad lies inside the refilled GND zone and KiCad/KRT report no unconnected copper; this is recorded as an analyzer discrepancy.
+
+This is a topology and layout prototype, not a bootable or manufacturing-qualified motherboard. CPU, PCH, socket, memory, and several power-stage models are conceptual; power sequencing, DDR4 training, PCIe/HDMI signal integrity, thermal design, and component pin-map signoff remain unverified.

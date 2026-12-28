@@ -1,5 +1,4 @@
-Independent KiCad 10.0.9 connectivity result after zone refill for the saved 36-component, 336-net, 12-layer board: 0 unconnected items.
-
-KRT targeted pass 77 routed +12V, VCCSA, CPU_RESETN, and VCORE. Pass 78 connected the remaining GND plane island. A cleanup pass removed two isolated GND stubs and KiCad DRC reconfirmed zero open items. The DRC report has 0 errors and 31 warnings: 28 local footprint-library configuration warnings, 2 silk-edge warnings, and 1 remaining GND track-dangling warning.
-
-ERC, Synth MCP qualification, netlist parity, and fabrication outputs have not been rerun for this final routed checkpoint.
+Current saved candidate: 138 footprints, 12 copper layers, 434 nets.
+Synth-to-KiCad netlist parity is exact: 1,138/1,138 assigned pad connections, 0 mismatches.
+KRT GND multipoint pass: 154/154 pads connected, 0 failed, 0 open, 3 vias added.
+Independent KiCad 10.0.9 DRC after zone refill: 0 violations, 0 unconnected items.
