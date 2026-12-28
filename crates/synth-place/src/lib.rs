@@ -16582,14 +16582,18 @@ board "ring" {
             component R3: resistor "r_generic_0603" value "10k"
             component R4: resistor "r_generic_0603" value "10k"
             connect J1.p1 -> R2.p1
+            connect J1.p3 -> U1.gp0
         "##;
         let (board, mut placement) = row_board(components, &[0.0; 6]);
         move_part(&mut placement, &board, "J1", 15.0, 15.0);
         move_part(&mut placement, &board, "U1", 50.0, 15.0);
-        move_part(&mut placement, &board, "R1", 28.0, 15.0);
-        move_part(&mut placement, &board, "R2", 33.0, 15.0);
-        move_part(&mut placement, &board, "R3", 38.0, 15.0);
-        move_part(&mut placement, &board, "R4", 43.0, 15.0);
+        // Keep the blockers inside the first 20 mm of the direct escape
+        // channel. Parts farther down the connector-to-core segment are
+        // routable around on another layer and are intentionally not flagged.
+        move_part(&mut placement, &board, "R1", 21.0, 12.0);
+        move_part(&mut placement, &board, "R2", 26.0, 18.0);
+        move_part(&mut placement, &board, "R3", 29.0, 12.0);
+        move_part(&mut placement, &board, "R4", 34.0, 18.0);
         let desc = describe_placement(&board, &placement);
         let warning = desc
             .visual_review
@@ -17575,7 +17579,18 @@ board "ring" {
             component J1: connector "header_1x12"
             component R1: resistor "r_generic_0603" value "1k"
         "#;
-        let (board, mut placement) = row_board(components, &[30.0, 10.0]);
+        let (mut board, mut placement) = row_board(components, &[30.0, 10.0]);
+        // This header is normally an internal GPIO connector. Mark it as an
+        // edge-mount in this fixture so the review exercises the external
+        // connector rotation recommendation, not just generic placement.
+        board
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "J1")
+            .and_then(|component| component.part.as_mut())
+            .and_then(|part| part.footprint_dimensions.as_mut())
+            .expect("header footprint dimensions")
+            .edge_mount = true;
         move_part(&mut placement, &board, "J1", 30.0, 6.0);
         let j1 = board.components.iter().find(|c| c.refdes == "J1").unwrap();
         let j1_placement = placement

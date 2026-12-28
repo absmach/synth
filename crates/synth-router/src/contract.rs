@@ -2234,7 +2234,7 @@ mod tests {
             .required_processes
             .insert(synth_ir::ProcessRequirement::ViaInPad);
 
-        request.use_profile_floor("jlc-filled-via", 2);
+        request.use_profile_floor("jlc-filled-via", 4);
         let unmet = request.use_board_process_requirements(&board);
 
         assert!(unmet.is_empty());
