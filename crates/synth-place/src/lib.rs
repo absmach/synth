@@ -18891,6 +18891,11 @@ board "ring" {
                 && a.refdes == "J1"
                 && (a.rationale.contains("edge:") || a.rationale.contains("move "))
         }));
+        // J1 is deliberately left 6.7 mm inside the edge here: this case
+        // tests the review finding that tells the caller to move it. The
+        // layout must therefore request revision; a different flush-board
+        // fixture covers a placement that passes review.
+        assert!(desc.visual_review.requires_revision);
         assert!(
             !desc.visual_review.recommended_actions.iter().any(|action| {
                 action.action == "place_connector_flush" && action.refdes == "J2"
