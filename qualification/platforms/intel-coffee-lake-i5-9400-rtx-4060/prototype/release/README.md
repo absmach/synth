@@ -2,7 +2,7 @@
 
 The canonical candidate is the single 244 × 244 mm, 14-layer board in [`ddr4-pinmap-candidate/`](ddr4-pinmap-candidate/). It has one LGA1151 processor position, one B360 PCH, two DDR4 UDIMM sockets, a PCIe x16 graphics slot, M.2 NVMe, four SATA ports, ATX/EPS power, rear USB, HDMI, Ethernet, audio, and MicroATX mounting points. The current Synth source defines 177 components, including the DDR power network, pull-ups, decoupling, protection, USB power switches, and audio support.
 
-The earlier 12-layer board in this release directory is superseded and is not the canonical design.
+The earlier 12-layer board is superseded and is not the canonical design. Stale 8-layer and 12-layer Gerber bundles were removed; no fabrication bundle is presented as current until a fresh export is made from this 14-layer candidate.
 
 ## Current 14-layer candidate
 
@@ -12,7 +12,7 @@ The earlier 12-layer board in this release directory is superseded and is not th
 - Routed KiCad board: [`i5_9400_b360_ddr_signal_150_217.kicad_pcb`](ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb)
 - Routing and DRC reports: [`ddr_signal_150_217_route.json`](ddr4-pinmap-candidate/ddr_signal_150_217_route.json), [`final-14layer-drc.json`](ddr4-pinmap-candidate/final-14layer-drc.json)
 
-The design has 450 nets and 1,511 assigned pin endpoints. Independent netlist parity reports 1,511/1,511 matching pads. KiCad 10.0.9 with zones refilled reports 0 unconnected items and no DRC errors; 49 warnings remain, chiefly imported-footprint and silkscreen warnings. KiCadRoutingTools' full-board connectivity check reports `OK`.
+The design has 450 nets and 1,511 assigned pin endpoints. Independent netlist parity reports 1,511/1,511 matching pads. KiCad 10.0.9 with zones refilled reports 0 unconnected items and no DRC errors; 49 warnings remain, chiefly imported-footprint and silkscreen warnings. The CPU fan +12 V feed trace was widened to the 0.60 mm power-net rule and rechecked with the same DRC result. KiCadRoutingTools' full-board connectivity check reports `OK`.
 
 ### Images
 

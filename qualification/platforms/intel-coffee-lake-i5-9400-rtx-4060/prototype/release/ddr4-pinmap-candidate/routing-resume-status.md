@@ -1,30 +1,20 @@
-# Routing resume status
+# Routing checkpoint status
 
-## Current checkpoint
+## Canonical board
 
-`i5_9400_b360_ddr_signal_150_217.kicad_pcb` is the best saved checkpoint. It has 175 footprints and 14 copper layers. All nets are connected in the current KRT and independent KiCad checks.
+`i5_9400_b360_ddr_signal_150_217.kicad_pcb` is the single current board candidate: 14 copper layers, 177 footprints, 450 nets, and 1,511 assigned pin endpoints. Its editable Synth source and placement sidecar are in this directory. The saved `.copper.toml` was extracted from this same KiCad board; it preserves track/via layer spans.
 
-## Measured progress
+The source-to-board pad/net comparison is exact for the current source: 450 nets and 1,511 endpoints. The board is fully connected in the saved checkpoint. Independent KiCad 10.0.9 DRC with zones refilled reports 0 errors, 0 unconnected items, and 49 warnings (24 footprint-library issues, 12 silkscreen-to-edge, 8 silkscreen-to-mask, 4 footprint mismatches, 1 dangling via). The authoritative report is `final-14layer-drc.json`.
 
-- Starting checkpoint: 58 KiCad unconnected items.
-- The 12-layer incremental route reduced the independent KiCad count to 17 items. Its checkpoint is retained in Git history at `1f9eb3fef`.
-- Expanding the same board to 14 copper layers and routing from the preserved copper checkpoint closed nine signals.
-- Bounded rip-up closed `net_210` and rerouted `net_101`, then closed `net_63` while rerouting `net_245` and `net_24`.
-- The latest bounded rip-up closed `net_154` and rerouted `net_257`. A further bounded rip-up routed `net_55`, restoring the temporarily opened `net_77`. A full-stack GND tap pass connected J2.191 and rerouted its blocker net `net_11` successfully. KRT reports 375/375 GND pads connected; independent KiCad 10 DRC reports zero unconnected items.
-- Current DRC reports zero unconnected items and 41 warnings: 24 library footprint issues, 8 silk-over-copper, 4 dangling tracks, 4 footprint mismatches, and 1 dangling via. The report is `ddr_signal_150_217_drc.json`.
+## Latest targeted correction
 
-## Remaining route blockers
+Reviewer found that the CPU fan +12 V feed was only 0.127 mm wide despite the 0.60 mm `PROTO_PWR` rule. The saved board segment from `(51.5, 230.0)` to `(46.0, 224.5)` on `In11.Cu` is now 0.60 mm. Re-running independent KiCad DRC on the edited board still reports 0 errors and 0 unconnected items, with the same 49 warnings.
 
-KRT connected all 375 GND pads, including the J2.191 tap, and rerouted `net_11` successfully. Independent KiCad DRC reports zero unconnected items. The strict KRT pass still exits on one via-to-hole measurement of 0.186 mm against the board’s original 0.25 mm floor; the current advanced-fab copper-to-hole floor is 0.15 mm, and KiCad reports no clearance violation. Retain this as a qualification caveat until the floor is explicitly reconciled or that via is rerouted.
+## Open electrical and qualification issues
 
-## Fabrication caveat
+- DDR4 socket SPD address pins (SA0, SA1, SA2; pads 139, 140, 238) are not assigned. The two sockets therefore do not yet have distinct SPD addresses.
+- ATX `+5VSB`, `PS_ON_N`, and `PWR_OK` remain singleton nets; no complete standby/startup sequencing is represented.
+- CPU/PCH pin maps and power-stage models remain conceptual. Board power, clocks, reset, training, high-speed signal integrity, thermal performance, and real component signoff are not proven. Do not connect this board to a power supply.
+- The stale 8-layer and 12-layer Gerber bundles were removed. Fresh fabrication outputs must be exported from the canonical 14-layer board after the open electrical review items are resolved.
 
-The board uses HDI microvias and has via-in-pad sites. KRT reports 247 via-in-pad sites, 236 stamped/already filled and capped, and 11 without a Type VII record; the CPU socket escapes also require IPC-4761 Type VII filled, capped, and plated construction. The fabrication package must document Type VII for every via-in-pad site. This board is not ready to fabricate.
-
-The retained board is `i5_9400_b360_ddr_signal_150_217.kicad_pcb` with its sibling `.kicad_pro`; intermediate route snapshots have been removed.
-
-## 2026-12-28 stackup and source checkpoint
-
-The saved board and its editable Synth source now both declare 14 copper layers and a symmetric 1.8 mm stackup. The correction changed only stackup metadata; routed geometry was preserved. Synth CLI validation exits successfully with 176 warnings and one informational diagnostic. A real Synth MCP `synth_validate` call reports compile/design pass and ERC/schematic-readability warnings. The current independent KiCad DRC report has 0 unconnected items and 41 warnings.
-
-`verify_netlist_parity.py` reports exact parity: 449 nets, 1,487 Synth endpoints, and 1,487 PCB pads. Synth copper-sidecar round-trip is still unresolved: authored generic-passive IDs mismatch the imported sidecar IDs (all 10,964 copper items are dropped); the import-matched source preserves connectivity but fails DRC because its imported fabrication rules reject the current advanced-HDI geometry. The verified routed KiCad board remains the saved route checkpoint.
+This is a routed topology/layout prototype, not a bootable or manufacturing-qualified motherboard.

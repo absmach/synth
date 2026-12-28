@@ -1,4 +1,0 @@
-Current saved candidate: 138 footprints, 12 copper layers, 434 nets.
-Synth-to-KiCad netlist parity is exact: 1,138/1,138 assigned pad connections, 0 mismatches.
-KRT GND multipoint pass: 154/154 pads connected, 0 failed, 0 open, 3 vias added.
-Independent KiCad 10.0.9 DRC after zone refill: 0 violations, 0 unconnected items.
