@@ -888,6 +888,12 @@ struct PadBox {
     sin: f64,
 }
 
+/// A pad shape and the clearance override it requires from a different net.
+struct PadObstacle {
+    copper: PadBox,
+    clearance_mm: f64,
+}
+
 impl PadBox {
     /// The pad's `size`. For a custom pad that is its anchor only: what surely
     /// is copper, so what may count as touching.
@@ -1011,7 +1017,7 @@ type Segment = ((f64, f64), (f64, f64), f64);
 /// round the via when it is refilled.
 struct Keepout {
     /// `(min, max)` of each pad's copper.
-    pads: Vec<PadBox>,
+    pads: Vec<PadObstacle>,
     /// `(start, end, half width)` of each track of another net.
     tracks: Vec<Segment>,
     /// `(centre, radius)` of each via.
@@ -1054,16 +1060,14 @@ impl Keepout {
             for pad in &footprint.pads {
                 let own_pad = net_of(board, pad.net, pad.net_name.as_ref()).as_deref() == Some(own);
                 if !(skip_own_pads && own_pad) {
-                    let mut copper = PadBox::copper(pad);
-                    // A pad may ask more room of other nets than the board's
-                    // rule: a sense electrode with 2 mm around it. The gap
-                    // every test here adds is the rule's, so the pad stands
-                    // in for the rest.
-                    let more = nm_to_mm(pad.clearance_nm) - gap_mm;
-                    if !own_pad && more > 0.0 {
-                        copper.half = (copper.half.0 + more, copper.half.1 + more);
-                    }
-                    pads.push(copper);
+                    pads.push(PadObstacle {
+                        copper: PadBox::copper(pad),
+                        clearance_mm: if own_pad {
+                            0.0
+                        } else {
+                            nm_to_mm(pad.clearance_nm)
+                        },
+                    });
                 }
             }
         }
@@ -1111,7 +1115,9 @@ impl Keepout {
     /// obstacle.
     fn clear(&self, p: (f64, f64), radius: f64) -> bool {
         let need = radius + self.gap_mm;
-        self.pads.iter().all(|pad| pad.distance(p) >= need - EPS)
+        self.pads
+            .iter()
+            .all(|pad| pad.copper.distance(p) >= radius + self.gap_mm.max(pad.clearance_mm) - EPS)
             && self
                 .tracks
                 .iter()
@@ -3209,7 +3215,9 @@ impl Keepout {
     /// the one being moved and sits where the track starts.
     fn track_clear(&self, p: (f64, f64), half: f64, ignore: (f64, f64)) -> bool {
         let need = half + TRACK_GAP_MM;
-        self.pads.iter().all(|pad| pad.distance(p) >= need - EPS)
+        self.pads
+            .iter()
+            .all(|pad| pad.copper.distance(p) >= half + TRACK_GAP_MM.max(pad.clearance_mm) - EPS)
             && self
                 .tracks
                 .iter()
@@ -3258,7 +3266,9 @@ impl Keepout {
     /// from, so it would never be clear of itself).
     fn clear_of_pads_only(&self, p: (f64, f64), radius: f64, ignore: (f64, f64)) -> bool {
         let need = radius + self.gap_mm;
-        self.pads.iter().all(|pad| pad.distance(p) >= need - EPS)
+        self.pads
+            .iter()
+            .all(|pad| pad.copper.distance(p) >= radius + self.gap_mm.max(pad.clearance_mm) - EPS)
             && self
                 .tracks
                 .iter()
@@ -4541,17 +4551,16 @@ mod tests {
         let ground = Keepout::from_board(&board, "GND", gap);
         // The pad's edge is at x = 11. A via of radius 0.3 needs its centre
         // 2.3 mm from it, not the rule's 0.5 mm; the footprint's 1 mm, 1.3 mm.
-        let clear = |keepout: &Keepout, x: f64| {
-            keepout
-                .pads
-                .iter()
-                .all(|pad| pad.distance((x, 10.0)) >= 0.3 + gap - EPS)
-        };
+        let clear = |keepout: &Keepout, x: f64| keepout.clear((x, 10.0), 0.3);
         assert!(!clear(&ground, 13.2) && clear(&ground, 13.35));
         assert!(!clear(&ground, 28.0) && clear(&ground, 27.65));
         // Its own net's via answers to the rule alone.
         let sense = Keepout::from_board(&board, "SENSE", gap);
         assert!(clear(&sense, 11.55) && !clear(&sense, 11.4));
+        // Clearance is a rounded offset from the pad, not an enlarged box:
+        // this diagonal is 2.305 mm from the pad's corner and clears 2 mm.
+        assert!(ground.clear((12.63, 12.63), 0.3));
+        assert!(!ground.clear((12.62, 12.62), 0.3));
     }
 
     /// A return via keeps the copper the board's own rules ask around it: the
