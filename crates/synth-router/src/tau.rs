@@ -824,12 +824,24 @@ fn follow(
     let keep_to = std::env::var_os(KEEP_TO_ENV)
         .filter(|path| !path.is_empty())
         .map(std::path::PathBuf::from);
-    let mut kept = None;
+    // Looked at every few seconds and not only when Tau speaks: it says
+    // nothing while it checks and mends the board after the search.
+    let (gone, going) = std::sync::mpsc::channel::<()>();
+    let keeper = std::thread::spawn(move || {
+        let mut kept = None;
+        loop {
+            let over =
+                going.recv_timeout(KEEP_LOOK) != Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+            keep_standing(standing.as_deref(), keep_to.as_deref(), &mut kept);
+            if over {
+                break;
+            }
+        }
+    });
     let run = spawn(request, bin, &args, timeout, &mut |line| {
         if let Some(now) = line.strip_prefix("progress ") {
             let _ = writeln!(log, "{now}");
         }
-        keep_standing(standing.as_deref(), keep_to.as_deref(), &mut kept);
         if follow.hear(line) {
             // Tau looks for the file after each round. Should it not appear,
             // the search ends by its own limit as it always did.
@@ -839,13 +851,17 @@ fn follow(
     drop(done);
     let _ = timer.join();
     // Once more when Tau has gone, however it went.
-    keep_standing(standing.as_deref(), keep_to.as_deref(), &mut kept);
+    drop(gone);
+    let _ = keeper.join();
     Ok((run?, follow))
 }
 
 /// Names the file a route's standing board is copied to while Tau runs: the
 /// same file a later run names with [`ROUTE_FROM_ENV`] to go on from it.
 pub const KEEP_TO_ENV: &str = "SYNTH_TAU_KEEP_TO";
+
+/// How often the standing board is looked at while Tau runs.
+const KEEP_LOOK: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Copy the board Tau last wrote to `to`, if it changed since `seen`. The
 /// copy replaces the file whole: a reader never meets half a board.
