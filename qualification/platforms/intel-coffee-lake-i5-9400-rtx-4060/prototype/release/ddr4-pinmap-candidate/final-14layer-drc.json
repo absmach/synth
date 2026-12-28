@@ -1,0 +1,653 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-28T10:35:50",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.9",
+    "schematic_parity": [],
+    "source": "i5_9400_b360_ddr_signal_150_217.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L9 on F.Silkscreen",
+                    "pos": {
+                        "x": 170.9,
+                        "y": 78.9
+                    },
+                    "uuid": "05d0b6ee-8dfb-49fd-bfb9-a9937938bd4a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L9 on F.Silkscreen",
+                    "pos": {
+                        "x": 170.9,
+                        "y": 85.1
+                    },
+                    "uuid": "5e752524-6941-4e51-8a62-602c7ea5db46"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L9 on F.Silkscreen",
+                    "pos": {
+                        "x": 177.1,
+                        "y": 78.9
+                    },
+                    "uuid": "b1390193-e294-40f1-8182-3ee1a1519434"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L9 on F.Silkscreen",
+                    "pos": {
+                        "x": 177.1,
+                        "y": 85.1
+                    },
+                    "uuid": "6563e64b-481f-485d-9b5b-e830d0fefdb8"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L8 on F.Silkscreen",
+                    "pos": {
+                        "x": 141.9,
+                        "y": 78.9
+                    },
+                    "uuid": "3d141741-e3d8-49e5-acc4-a355a6bfe6a8"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L8 on F.Silkscreen",
+                    "pos": {
+                        "x": 141.9,
+                        "y": 85.1
+                    },
+                    "uuid": "92738336-87cb-4627-bb9e-0263ecea7108"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L8 on F.Silkscreen",
+                    "pos": {
+                        "x": 148.1,
+                        "y": 78.9
+                    },
+                    "uuid": "3dfb11b1-d233-47eb-8c7e-e9dda80b65f6"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of L8 on F.Silkscreen",
+                    "pos": {
+                        "x": 148.1,
+                        "y": 85.1
+                    },
+                    "uuid": "9d35347c-05df-414f-90cd-ee0213a77f43"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U1",
+                    "pos": {
+                        "x": 120.0,
+                        "y": 112.0
+                    },
+                    "uuid": "056a2bb9-db70-52ef-a580-fed0ea6b4bba"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint L3",
+                    "pos": {
+                        "x": 64.0,
+                        "y": 108.0
+                    },
+                    "uuid": "0daf8db5-f0ff-58cf-8665-13add4344543"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U15",
+                    "pos": {
+                        "x": 88.0,
+                        "y": 92.0
+                    },
+                    "uuid": "10e3480a-6421-513e-8568-1f12540b8f0b"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint L6",
+                    "pos": {
+                        "x": 64.0,
+                        "y": 119.0
+                    },
+                    "uuid": "2170045c-c7a6-5d3d-a985-a449c4d66ef4"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U4",
+                    "pos": {
+                        "x": 145.0,
+                        "y": 140.0
+                    },
+                    "uuid": "220242c1-98a4-56b8-92ef-cfe6d4bb73ba"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 105.0,
+                        "y": 47.0
+                    },
+                    "uuid": "25f1d5a3-3f73-5d10-86b8-566968977c61"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint L4",
+                    "pos": {
+                        "x": 72.5,
+                        "y": 110.5
+                    },
+                    "uuid": "3811b756-390d-5a84-b6c1-5e8df45ef77c"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint L2",
+                    "pos": {
+                        "x": 53.5,
+                        "y": 108.5
+                    },
+                    "uuid": "4034d167-d1e0-57fa-82b8-4d50c69834c1"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "Footprint 'Jack_3.5mm_CUI_SJ1-3525N_Horizontal' does not match copy in library 'Connector_Audio'",
+            "items": [
+                {
+                    "description": "Footprint J17",
+                    "pos": {
+                        "x": 8.0,
+                        "y": 108.0
+                    },
+                    "uuid": "40d0e107-d255-57a4-9f96-b6d8b644956e"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        },
+        {
+            "description": "Footprint 'Jack_3.5mm_CUI_SJ1-3525N_Horizontal' does not match copy in library 'Connector_Audio'",
+            "items": [
+                {
+                    "description": "Footprint J18",
+                    "pos": {
+                        "x": 8.0,
+                        "y": 127.0
+                    },
+                    "uuid": "4a2ac500-866f-5324-a3b6-c2a25d9f6a19"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        },
+        {
+            "description": "Footprint 'Jack_3.5mm_CUI_SJ1-3525N_Horizontal' does not match copy in library 'Connector_Audio'",
+            "items": [
+                {
+                    "description": "Footprint J19",
+                    "pos": {
+                        "x": 8.0,
+                        "y": 146.0
+                    },
+                    "uuid": "4ad5ebef-f18a-553f-aaa9-d5f27a7afe26"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U17",
+                    "pos": {
+                        "x": 76.0,
+                        "y": 104.0
+                    },
+                    "uuid": "55f4aa61-e6b7-5b06-8cdd-66db20e2276c"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J8",
+                    "pos": {
+                        "x": 227.0,
+                        "y": 120.0
+                    },
+                    "uuid": "5abef44f-6110-5462-93a1-0e6efc017286"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J6",
+                    "pos": {
+                        "x": 227.0,
+                        "y": 90.0
+                    },
+                    "uuid": "5bcbd3b5-7207-5027-b4bd-ee87f9b494cc"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J3",
+                    "pos": {
+                        "x": 60.0,
+                        "y": 220.0
+                    },
+                    "uuid": "64ab87ef-e63d-59bc-aee0-75e83344cbb8"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U14",
+                    "pos": {
+                        "x": 76.0,
+                        "y": 92.0
+                    },
+                    "uuid": "6757520f-2f2c-5acf-b9f4-b9651241cb25"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U13",
+                    "pos": {
+                        "x": 64.0,
+                        "y": 92.0
+                    },
+                    "uuid": "772069c7-339c-53aa-bdd4-bb70b40276ec"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J7",
+                    "pos": {
+                        "x": 227.0,
+                        "y": 105.0
+                    },
+                    "uuid": "773e8f78-5032-58c1-ab21-f490a3afa4ae"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J1",
+                    "pos": {
+                        "x": 105.0,
+                        "y": 32.0
+                    },
+                    "uuid": "78411ac6-0d89-5ba2-baab-572b64d4dea8"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U2",
+                    "pos": {
+                        "x": 120.0,
+                        "y": 165.0
+                    },
+                    "uuid": "86426b5a-09f4-5d61-a1fb-459b09629e5f"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U3",
+                    "pos": {
+                        "x": 88.0,
+                        "y": 112.0
+                    },
+                    "uuid": "8b0732ca-36ef-5a47-9daa-063248bed5db"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint L7",
+                    "pos": {
+                        "x": 74.0,
+                        "y": 119.0
+                    },
+                    "uuid": "a80c9b32-fedd-5698-a2ca-f89ba31e00ca"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "Footprint 'RJ45_UDE_RB1-125B8G1A' does not match copy in library 'Connector_RJ'",
+            "items": [
+                {
+                    "description": "Footprint J15",
+                    "pos": {
+                        "x": 20.03,
+                        "y": 75.5
+                    },
+                    "uuid": "ba177da2-0376-5ccd-86b4-107f03b7e359"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J5",
+                    "pos": {
+                        "x": 227.0,
+                        "y": 75.0
+                    },
+                    "uuid": "c499e701-06cc-52cc-929f-5b82b316e112"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U18",
+                    "pos": {
+                        "x": 88.0,
+                        "y": 104.0
+                    },
+                    "uuid": "c9e71e4b-4ea3-5174-a6ef-10adab2aeb34"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint J4",
+                    "pos": {
+                        "x": 156.0,
+                        "y": 138.0
+                    },
+                    "uuid": "e8fe351c-eae3-5bf6-b5f4-e599945bb1cf"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint U16",
+                    "pos": {
+                        "x": 61.5,
+                        "y": 101.5
+                    },
+                    "uuid": "f8f4d94a-acf0-5ba6-8b3b-9b4f89c44e67"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'DesktopProto'",
+            "items": [
+                {
+                    "description": "Footprint L5",
+                    "pos": {
+                        "x": 54.0,
+                        "y": 119.0
+                    },
+                    "uuid": "fedd8b0f-e6a8-5bbf-8978-b39e8aafba9a"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [net_137] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 131.8,
+                        "y": 94.2
+                    },
+                    "uuid": "41e6a317-8ab0-4bf1-bd47-e541a870ed5f"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Track has unconnected end",
+            "items": [
+                {
+                    "description": "Track [net_145] on In7.Cu, length 0.8485 mm",
+                    "pos": {
+                        "x": 126.4,
+                        "y": 45.8
+                    },
+                    "uuid": "eaa6acad-9429-406f-be5d-cbe09705fc47"
+                }
+            ],
+            "severity": "warning",
+            "type": "track_dangling"
+        },
+        {
+            "description": "Track has unconnected end",
+            "items": [
+                {
+                    "description": "Track [net_149] on In10.Cu, length 0.5000 mm",
+                    "pos": {
+                        "x": 135.9,
+                        "y": 44.0
+                    },
+                    "uuid": "7b05d7fd-0286-4f9a-a029-a8e7a4ee9dcf"
+                }
+            ],
+            "severity": "warning",
+            "type": "track_dangling"
+        },
+        {
+            "description": "Track has unconnected end",
+            "items": [
+                {
+                    "description": "Track [net_164] on In3.Cu, length 1.8385 mm",
+                    "pos": {
+                        "x": 126.4,
+                        "y": 87.9
+                    },
+                    "uuid": "b4738c1e-1468-401b-afa0-70e5461d8b4e"
+                }
+            ],
+            "severity": "warning",
+            "type": "track_dangling"
+        },
+        {
+            "description": "Track has unconnected end",
+            "items": [
+                {
+                    "description": "Track [net_165] on In9.Cu, length 0.5000 mm",
+                    "pos": {
+                        "x": 118.0,
+                        "y": 124.9
+                    },
+                    "uuid": "42f3496b-22a1-40da-9483-3b8638495ed9"
+                }
+            ],
+            "severity": "warning",
+            "type": "track_dangling"
+        }
+    ]
+}

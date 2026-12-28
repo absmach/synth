@@ -3,7 +3,7 @@
 	(generator "pcbnew")
 	(generator_version "10.0")
 	(general
-		(thickness 1.6)
+		(thickness 1.8)
 		(legacy_teardrops no)
 	)
 	(paper "A3")
@@ -108,9 +108,9 @@
 			)
 			(layer "dielectric 6"
 				(type "dielectric")
-				(thickness 0.298)
-				(material "core")
-				(epsilon_r 4.6)
+				(thickness 0.1)
+				(material "prepreg")
+				(epsilon_r 4.1)
 				(loss_tangent 0.02)
 			)
 			(layer "In6.Cu"
@@ -119,9 +119,9 @@
 			)
 			(layer "dielectric 7"
 				(type "dielectric")
-				(thickness 0.12)
-				(material "prepreg")
-				(epsilon_r 4.1)
+				(thickness 0.298)
+				(material "core")
+				(epsilon_r 4.6)
 				(loss_tangent 0.02)
 			)
 			(layer "In7.Cu"
@@ -163,6 +163,28 @@
 			)
 			(layer "dielectric 11"
 				(type "dielectric")
+				(thickness 0.12)
+				(material "prepreg")
+				(epsilon_r 4.1)
+				(loss_tangent 0.02)
+			)
+			(layer "In11.Cu"
+				(type "copper")
+				(thickness 0.0152)
+			)
+			(layer "dielectric 12"
+				(type "dielectric")
+				(thickness 0.1)
+				(material "prepreg")
+				(epsilon_r 4.1)
+				(loss_tangent 0.02)
+			)
+			(layer "In12.Cu"
+				(type "copper")
+				(thickness 0.0152)
+			)
+			(layer "dielectric 13"
+				(type "dielectric")
 				(thickness 0.1)
 				(material "prepreg")
 				(epsilon_r 4.1)
@@ -173,6 +195,7 @@
 				(thickness 0.035)
 			)
 			(copper_finish "None")
+
 			(dielectric_constraints no)
 		)
 		(pad_to_mask_clearance 0.05)
