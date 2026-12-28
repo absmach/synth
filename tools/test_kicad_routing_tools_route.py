@@ -418,6 +418,25 @@ class DifferentialPairStageTest(unittest.TestCase):
             board.write_text('(kicad_pcb (net 1 "DQ[0]") (net 2 "DQ0"))')
             self.assertEqual(adapter._nets_for_patterns(board, ["DQ[0]"]), ["DQ[0]"])
 
+    def test_diff_pair_selection_and_clearance_share_supported_name_styles(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "in.kicad_pcb"
+            board.write_text("""(kicad_pcb
+(net 1 "TXP") (net 2 "TXN")
+(net 3 "PCIE_P0") (net 4 "PCIE_N0")
+(net 5 "RXP1") (net 6 "RXN1")
+(net 7 "DQS0_TA") (net 8 "DQS0_CA")
+(net 9 "VREFP") (net 10 "VREFN")
+)""")
+            selectors = adapter._differential_pair_selectors(board, ["*"], set())
+            self.assertEqual(
+                adapter._differential_pair_members(board, selectors),
+                [("TXP", "TXN"), ("PCIE_P0", "PCIE_N0"),
+                 ("RXP1", "RXN1"), ("DQS0_TA", "DQS0_CA")],
+            )
+            self.assertNotIn("VREFP", selectors)
+
     def test_qfn_stub_escape_runs_only_the_requested_signal_nets(self):
         adapter = load_adapter()
         with tempfile.TemporaryDirectory() as tmp:

@@ -825,7 +825,8 @@ def _differential_pair_selectors(board: Path, patterns: list[str],
             mate = f"{base}{separator}N{index}"
             if mate in name_set:
                 add_pair(name, mate)
-        elif name.endswith("P") and len(name) > 1:
+        elif (name.endswith("P") and len(name) > 1
+              and re.search(r"(?:^|[_-])(?:TX|RX|HDMI|PCIE|USB|SATA)[A-Z0-9_]*P$", name)):
             mate = name[:-1] + "N"
             if mate in name_set:
                 add_pair(name, mate)
@@ -851,6 +852,28 @@ def _differential_pair_members(board: Path, selectors: list[str]) -> list[tuple[
     )
     result = []
     for selector in selectors:
+        match = re.match(r"^(.*?)(?:_P|P)(\d+)$", selector)
+        if match:
+            base, index = match.groups()
+            separator = "_" if "_P" in selector else ""
+            mate = f"{base}{separator}N{index}"
+            if mate in names:
+                result.append((selector, mate))
+                continue
+        if (selector.endswith("P")
+                and re.search(
+                    r"(?:^|[_-])(?:TX|RX|HDMI|PCIE|USB|SATA)[A-Z0-9_]*P$", selector
+                )):
+            mate = selector[:-1] + "N"
+            if mate in names:
+                result.append((selector, mate))
+                continue
+        dqs = re.match(r"^(.*)_T([A-Z])$", selector)
+        if dqs:
+            mate = f"{dqs.group(1)}_C{dqs.group(2)}"
+            if mate in names:
+                result.append((selector, mate))
+                continue
         for positive_suffix, negative_suffix in suffixes:
             if not selector.endswith(positive_suffix):
                 continue
