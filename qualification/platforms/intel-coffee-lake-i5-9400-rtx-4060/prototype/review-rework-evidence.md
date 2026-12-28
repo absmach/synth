@@ -14,7 +14,7 @@ The single canonical candidate is the 14-layer board at
 
 ## Rebase state
 
-GitHub reports `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`, while the PR's recorded base is `957c2daafda95e618002537913ab43c0e33c4729`. The local SSH fetch cannot resolve `github.com`; the local branch has not yet been rebased or pushed.
+The branch was rebased onto `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`. The 204-commit replay completed with one import-test conflict; the rebase retained the new mainline plane-selection regression test. The rebased branch is saved locally and awaits a force-with-lease update of the PR head.
 
 ## Review-item reconciliation
 
