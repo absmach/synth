@@ -1896,10 +1896,28 @@ fn arc_vertices(node: &Node) -> Option<Vec<Point>> {
     Some(arc_points((ux, uy), radius, a_s, sweep))
 }
 
+/// The shortest chord a curve is cut into, in nanometres, where the curve is
+/// wide enough to allow it. A fillet a tenth of a millimetre across cut at
+/// [`CURVE_STEP_RAD`] comes out in pieces of 7 micrometres: KiCad joins
+/// outline ends closer than 5, and reads such an outline as crossing itself.
+const SHORTEST_CHORD_NM: f64 = 50_000.0;
+
+/// The widest step of a small curve, so that a quarter turn keeps its shape.
+const WIDEST_STEP_RAD: f64 = std::f64::consts::PI / 8.0;
+
+/// The step a curve of this radius is cut at: [`CURVE_STEP_RAD`], or wider
+/// on a small curve so that no chord is shorter than [`SHORTEST_CHORD_NM`].
+fn curve_step(radius: f64) -> f64 {
+    if radius <= 0.0 {
+        return WIDEST_STEP_RAD;
+    }
+    (SHORTEST_CHORD_NM / radius).clamp(CURVE_STEP_RAD, WIDEST_STEP_RAD)
+}
+
 /// Points around a circle from `from` through `sweep` radians, a step of at
-/// most [`CURVE_STEP_RAD`], both ends included.
+/// most [`curve_step`], both ends included.
 fn arc_points(centre: (f64, f64), radius: f64, from: f64, sweep: f64) -> Vec<Point> {
-    let steps = ((sweep.abs() / CURVE_STEP_RAD).ceil() as i64).max(1);
+    let steps = ((sweep.abs() / curve_step(radius)).ceil() as i64).max(1);
     (0..=steps)
         .map(|i| {
             let a = from + sweep * i as f64 / steps as f64;
@@ -2659,6 +2677,32 @@ mod tests {
         // 1.6 x 0.8 mm roundrect, 20 um step: pinned from before the cap rose.
         let pad = pad_at_origin("roundrect", 1.6, 0.8, 0.0, 0.25);
         assert_eq!(pad.outline_points_nm(20_000.0).len(), 225);
+    }
+
+    #[test]
+    fn a_small_fillet_is_not_cut_into_pieces_kicad_reads_as_touching() {
+        // A quarter turn of 0.126 mm radius, as a board's corner relief has.
+        let board = PcbBoard::parse(
+            r#"(kicad_pcb (version 20260206)
+  (gr_arc (start 10 10.126) (mid 10.0369 10.0369) (end 10.126 10) (layer "Edge.Cuts"))
+  (gr_arc (start 20 30) (mid 27.0711 27.0711) (end 30 20) (layer "Edge.Cuts"))
+)"#,
+        )
+        .expect("board");
+        let length =
+            |(a, b): &(Point, Point)| ((a.x_nm - b.x_nm) as f64).hypot((a.y_nm - b.y_nm) as f64);
+        let small: Vec<_> = board
+            .edge_cuts
+            .iter()
+            .filter(|(a, _)| a.x_nm < 15_000_000)
+            .collect();
+        // A few chords keep the shape of the quarter turn; at the step of
+        // a wide curve there would be 32 of them, 6 micrometres each.
+        assert!((4..=5).contains(&small.len()), "{small:?}");
+        assert!(small.iter().all(|chord| length(chord) > 30_000.0));
+        // A wide curve is cut as finely as before.
+        let wide = board.edge_cuts.len() - small.len();
+        assert!(wide >= 31, "{wide}");
     }
 
     #[test]
