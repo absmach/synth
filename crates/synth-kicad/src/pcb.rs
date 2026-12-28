@@ -4715,7 +4715,10 @@ pub fn build_synthesized_footprint_module(
 /// never was.
 fn build_3d_model_sexp(lib_id: &str) -> Option<Sexp> {
     let path = synth_layout::qualify_facts::default_model(lib_id)?;
-    if !synth_layout::qualify_facts::model_exists(&path) {
+    // Only emit this library URI when that exact KiCad model file exists.
+    // Qualification STEP files are searched separately by basename; treating
+    // one as proof that this library path exists would still emit a broken URI.
+    if !synth_layout::kicad_footprint_loader::model_file(&path).is_file() {
         return None;
     }
     Some(Sexp::list(
