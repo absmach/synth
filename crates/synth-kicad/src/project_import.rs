@@ -2020,9 +2020,14 @@ fn outline_loops(
     // How far apart two ends are, when that is within the tolerance. An
     // outline can have segments shorter than the tolerance, so a chain goes on
     // from the nearest end, not the first one in reach.
-    let gap = |a: &P, b: &P| -> Option<i64> {
-        let (dx, dy) = ((a.x_nm - b.x_nm).abs(), (a.y_nm - b.y_nm).abs());
-        (dx <= TOL_NM && dy <= TOL_NM).then_some(dx.max(dy))
+    let gap = |a: &P, b: &P| -> Option<i128> {
+        let dx = i128::from(a.x_nm) - i128::from(b.x_nm);
+        let dy = i128::from(a.y_nm) - i128::from(b.y_nm);
+        if dx.abs() > i128::from(TOL_NM) || dy.abs() > i128::from(TOL_NM) {
+            return None;
+        }
+        let distance_squared = dx * dx + dy * dy;
+        (distance_squared <= i128::from(TOL_NM) * i128::from(TOL_NM)).then_some(distance_squared)
     };
     let near = |a: &P, b: &P| gap(a, b).is_some();
     let mut remaining = segments.to_vec();
@@ -2571,6 +2576,23 @@ mod tests {
         assert_eq!((loops.len(), open), (1, 0));
         // A gap KiCad would not join is still an open outline.
         let (loops, open) = outline_loops(&square_with_gap(10.0 - 0.05).edge_cuts);
+        assert!(loops.is_empty() && open > 0, "{loops:?}, {open} open");
+    }
+
+    #[test]
+    fn a_diagonal_outline_gap_outside_kicads_tolerance_stays_open() {
+        // Each coordinate is within 10 um, but the Euclidean gap is about
+        // 11.3 um, so KiCad does not chain these ends.
+        let board = PcbBoard::parse(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (gr_line (start 0 0) (end 10 0) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 10 0) (end 10 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 10 10) (end 0 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 0 10) (end 0.008 0.008) (layer \"Edge.Cuts\")))",
+        )
+        .expect("the board parses");
+        let (loops, open) = outline_loops(&board.edge_cuts);
         assert!(loops.is_empty() && open > 0, "{loops:?}, {open} open");
     }
 

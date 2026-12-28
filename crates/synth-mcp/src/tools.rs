@@ -12727,10 +12727,9 @@ mod import_project_tests {
         );
     }
 
-    /// Two footprints with one refdes: the first is the component, and the
-    /// sidecar must place that one, not the second.
+    /// Two footprints with one refdes are both retained under unique names.
     #[test]
-    fn a_duplicate_refdes_keeps_the_first_footprint_in_the_sidecar() {
+    fn a_duplicate_refdes_keeps_both_footprints_in_the_sidecar() {
         let dir = scratch("duplicate_refdes");
         let board = dir.join("dupes.kicad_pcb");
         let footprint = |x: &str, y: &str| {
@@ -12763,22 +12762,31 @@ mod import_project_tests {
         )
         .expect("the import should succeed");
         assert!(
-            imported["skipped"].as_array().unwrap().iter().any(|item| {
-                item["name"] == "R1"
-                    && item["detail"]
-                        .as_str()
-                        .is_some_and(|detail| detail.contains("duplicate"))
-            }),
-            "the duplicate is reported: {imported}"
+            imported["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| {
+                    item["title"].as_str().is_some_and(|detail| {
+                        detail.contains("R1_2") && detail.contains("more than once")
+                    })
+                }),
+            "the renamed duplicate is reported: {imported}"
         );
+        let parts = imported["parts"].as_array().expect("parts are reported");
+        assert_eq!(parts.len(), 2, "both footprints are imported: {imported}");
+        assert_eq!(parts[0]["refdes"], "R1");
+        assert_eq!(parts[1]["refdes"], "R1_2");
         let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(
             &out.join("dupes.placement.layout.toml"),
         )
         .expect("the sidecar loads")
         .expect("the sidecar exists");
-        assert_eq!(sidecar.components.len(), 1);
-        assert_eq!(sidecar.components["R1"].x, 10.0, "the first footprint wins");
+        assert_eq!(sidecar.components.len(), 2);
+        assert_eq!(sidecar.components["R1"].x, 10.0);
         assert_eq!(sidecar.components["R1"].y, 10.0);
+        assert_eq!(sidecar.components["R1_2"].x, 20.0);
+        assert_eq!(sidecar.components["R1_2"].y, 20.0);
     }
 
     /// A footprint id is untrusted text that becomes a TOML string and a file
