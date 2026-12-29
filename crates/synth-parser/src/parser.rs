@@ -2684,7 +2684,8 @@ impl Parser {
     }
 
     /// `minimum { trace_width 0.2mm clearance 0.2mm edge_clearance 0.5mm
-    /// via_diameter 0.8mm via_drill 0.4mm }`.
+    /// via_diameter 0.8mm via_drill 0.4mm microvia_diameter 0.2mm
+    /// microvia_drill 0.1mm }`.
     fn parse_minimum(&mut self) -> Option<MinimumStmt> {
         let start = self.peek().span.byte_start;
         self.bump(); // consume `minimum`
@@ -2706,6 +2707,8 @@ impl Parser {
             edge_clearance: None,
             via_diameter: None,
             via_drill: None,
+            microvia_diameter: None,
+            microvia_drill: None,
             span: Span::new(start, start),
         };
         loop {
@@ -2723,12 +2726,18 @@ impl Parser {
                 TokenKind::Ident(name) if name == "via_drill" => {
                     ("via_drill", &mut minimum.via_drill)
                 }
+                TokenKind::Ident(name) if name == "microvia_diameter" => {
+                    ("microvia_diameter", &mut minimum.microvia_diameter)
+                }
+                TokenKind::Ident(name) if name == "microvia_drill" => {
+                    ("microvia_drill", &mut minimum.microvia_drill)
+                }
                 _ => {
                     self.emit(
                         self.peek().span,
                         "E-SYNTH-PARSE-012",
                         "unknown minimum",
-                        "one of: trace_width, clearance, edge_clearance, via_diameter, via_drill",
+                        "one of: trace_width, clearance, edge_clearance, via_diameter, via_drill, microvia_diameter, microvia_drill",
                         self.describe_current(),
                         None,
                     );
@@ -2877,11 +2886,34 @@ impl Parser {
                 }
             }
         }
+        let mut loss_tangent = None;
+        if matches!(self.peek_kind(), TokenKind::Ident(name) if name == "loss_tangent") {
+            self.bump();
+            loss_tangent = match self.peek_kind() {
+                TokenKind::IntLit(n) => Some(n.to_string()),
+                TokenKind::DecimalLit(d) => Some(d.clone()),
+                _ => {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-038",
+                        "expected a plain number for the dielectric loss tangent",
+                        "a number without a unit, e.g. `0.02`",
+                        self.describe_current(),
+                        None,
+                    );
+                    None
+                }
+            };
+            if loss_tangent.is_some() {
+                self.bump();
+            }
+        }
         let span = Span::new(entry_start, self.last_offset());
         Some(StackupLayerAst::Insulator {
             thickness,
             er,
             material,
+            loss_tangent,
             span,
         })
     }
@@ -5626,8 +5658,9 @@ mod tests {
 
     #[test]
     fn parse_stackup_lists_layers_in_written_order() {
-        let res =
-            parse_stackup("copper 0.035mm insulator 0.2mm er 4.2 material \"FR4\" copper 1.4mil");
+        let res = parse_stackup(
+            "copper 0.035mm insulator 0.2mm er 4.2 material \"FR4\" loss_tangent 0.02 copper 1.4mil",
+        );
         assert!(res.diagnostics.is_empty(), "{:?}", res.diagnostics);
         let ast = res.ast.unwrap();
         let StatementAst::Stackup(st) = &ast.board.statements[0] else {
@@ -5640,10 +5673,11 @@ mod tests {
         ));
         assert!(matches!(
             &st.layers[1],
-            StackupLayerAst::Insulator { thickness, er, material, .. }
+            StackupLayerAst::Insulator { thickness, er, material, loss_tangent, .. }
                 if thickness.literal == "0.2"
                     && er == "4.2"
                     && material.as_deref() == Some("FR4")
+                    && loss_tangent.as_deref() == Some("0.02")
         ));
         assert!(matches!(
             &st.layers[2],

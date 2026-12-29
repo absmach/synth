@@ -1528,6 +1528,7 @@ impl<'a> LowerCtx<'a> {
                     thickness,
                     er,
                     material,
+                    loss_tangent,
                     span,
                 } => {
                     let thickness = match Length::try_from(thickness) {
@@ -1545,10 +1546,12 @@ impl<'a> LowerCtx<'a> {
                         self.emit_unit_error(&e, "stackup insulator er");
                         continue;
                     };
+                    let loss_tangent = loss_tangent.as_deref().and_then(|value| value.parse().ok());
                     layers.push(StackupLayer::Insulator {
                         thickness,
                         er,
                         material: material.clone(),
+                        loss_tangent,
                         source_span: *span,
                     });
                 }
@@ -2249,6 +2252,8 @@ impl<'a> LowerCtx<'a> {
             edge_clearance: length(&m.edge_clearance, "minimum edge_clearance"),
             via_diameter: length(&m.via_diameter, "minimum via_diameter"),
             via_drill: length(&m.via_drill, "minimum via_drill"),
+            microvia_diameter: length(&m.microvia_diameter, "minimum microvia_diameter"),
+            microvia_drill: length(&m.microvia_drill, "minimum microvia_drill"),
         }
     }
 

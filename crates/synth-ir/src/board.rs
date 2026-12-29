@@ -44,6 +44,11 @@ pub struct DesignMinimum {
     pub via_diameter: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_drill: Option<Length>,
+    /// Minimum finished microvia diameter and drill, if the process uses them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_diameter: Option<Length>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_drill: Option<Length>,
 }
 
 impl DesignMinimum {
@@ -1145,6 +1150,9 @@ pub enum StackupLayer {
         er: DielectricConstant,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         material: Option<String>,
+        /// Dielectric loss tangent retained from the fabrication stackup.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loss_tangent: Option<f64>,
         source_span: Span,
     },
 }

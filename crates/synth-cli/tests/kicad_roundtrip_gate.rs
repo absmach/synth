@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use synth_drc::pcb_read::PcbBoard;
 
 fn repo() -> PathBuf {
@@ -44,6 +44,106 @@ fn parse_board(path: &Path) -> PcbBoard {
     let text =
         std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{} reads: {e}", path.display()));
     PcbBoard::parse(&text).unwrap_or_else(|e| panic!("{} parses: {e}", path.display()))
+}
+
+/// Check the exported project before the DRC comparison replaces its settings
+/// with the source project's ruler. Stronger process floors are acceptable;
+/// a missing or weaker global/class rule is not. Explicit netclass assignments
+/// must retain their class names exactly.
+fn verify_project_rule_export(source_board: &Path, exported_board: &Path) -> Result<(), String> {
+    let read = |board: &Path| -> Result<Value, String> {
+        let path = board.with_extension("kicad_pro");
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        serde_json::from_str(&text)
+            .map_err(|error| format!("{} is not valid JSON: {error}", path.display()))
+    };
+    let source = read(source_board)?;
+    let exported = read(exported_board)?;
+    let mut differences = Vec::new();
+    let minimum_keys = [
+        "min_clearance",
+        "min_track_width",
+        "min_through_hole_diameter",
+        "min_via_annular_width",
+        "min_via_diameter",
+        "min_via_drill",
+        "min_copper_edge_clearance",
+        "min_hole_clearance",
+        "min_microvia_diameter",
+        "min_microvia_drill",
+    ];
+    let source_rules = &source["board"]["design_settings"]["rules"];
+    let exported_rules = &exported["board"]["design_settings"]["rules"];
+    for key in minimum_keys {
+        let Some(before) = source_rules[key].as_f64().filter(|value| *value > 0.0) else {
+            continue;
+        };
+        match exported_rules[key].as_f64() {
+            Some(after) if after + 1e-9 >= before => {}
+            Some(after) => differences.push(format!(
+                "global {key} weakened from {before:.4} mm to {after:.4} mm"
+            )),
+            None => differences.push(format!("global {key} was dropped")),
+        }
+    }
+
+    let classes = |project: &Value| -> BTreeMap<String, Value> {
+        project["net_settings"]["classes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|class| {
+                class["name"]
+                    .as_str()
+                    .map(|name| (name.to_string(), class.clone()))
+            })
+            .collect()
+    };
+    let before_classes = classes(&source);
+    let after_classes = classes(&exported);
+    for (name, before) in &before_classes {
+        let Some(after) = after_classes.get(name) else {
+            differences.push(format!("source net class `{name}` was dropped"));
+            continue;
+        };
+        for key in [
+            "track_width",
+            "clearance",
+            "via_diameter",
+            "via_drill",
+            "microvia_diameter",
+            "microvia_drill",
+        ] {
+            let Some(value) = before[key].as_f64().filter(|value| *value > 0.0) else {
+                continue;
+            };
+            match after[key].as_f64() {
+                Some(actual) if actual + 1e-9 >= value => {}
+                Some(actual) => differences.push(format!(
+                    "class `{name}` {key} weakened from {value:.4} mm to {actual:.4} mm"
+                )),
+                None => differences.push(format!("class `{name}` {key} was dropped")),
+            }
+        }
+    }
+    let source_assignments = &source["net_settings"]["netclass_assignments"];
+    let exported_assignments = &exported["net_settings"]["netclass_assignments"];
+    if let Some(assignments) = source_assignments.as_object() {
+        for (net, class) in assignments {
+            if exported_assignments.get(net) != Some(class) {
+                differences.push(format!("net `{net}` class assignment changed"));
+            }
+        }
+    }
+    if differences.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "KiCad project rule export changed: {}",
+            differences.join("; ")
+        ))
+    }
 }
 
 fn references(board: &PcbBoard) -> BTreeSet<String> {
@@ -382,7 +482,17 @@ fn normalize_board_keepouts(target: &Path, source: &Path) -> Result<(), String> 
         let signatures = board
             .zones
             .iter()
-            .filter(|zone| zone.rule_area)
+            // Synth may add a named area whose restrictions are all
+            // `allowed` to preserve a placement/routing annotation. It has
+            // no KiCad rule effect, so it must not make the source board's
+            // effective keepout set appear changed.
+            .filter(|zone| {
+                zone.rule_area
+                    && zone
+                        .keepout
+                        .values()
+                        .any(|restriction| restriction == "not_allowed")
+            })
             .map(|zone| {
                 let outlines = zone
                     .outlines
@@ -405,7 +515,10 @@ fn normalize_board_keepouts(target: &Path, source: &Path) -> Result<(), String> 
             .collect::<Vec<_>>();
         let spans = top_level_form_spans(text, "zone")?
             .into_iter()
-            .filter(|&(start, end)| text[start..end].contains("(keepout"))
+            .filter(|&(start, end)| {
+                let form = &text[start..end];
+                form.contains("(keepout") && form.contains("not_allowed")
+            })
             .map(|(start, end)| text[start..end].to_string())
             .collect::<Vec<_>>();
         if signatures.len() != spans.len() {
@@ -683,6 +796,16 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
 
     let original = parse_board(board_path);
     let round_trip = parse_board(&exported_pcb);
+    verify_project_rule_export(board_path, &exported_pcb)?;
+    if original.pad_to_mask_clearance_nm != round_trip.pad_to_mask_clearance_nm {
+        return Err(format!(
+            "board setup pad-to-mask clearance changed: {} nm -> {} nm",
+            original.pad_to_mask_clearance_nm, round_trip.pad_to_mask_clearance_nm
+        ));
+    }
+    if original.stackup != round_trip.stackup {
+        return Err("board setup stackup changed".to_string());
+    }
 
     let missing = references(&original)
         .difference(&references(&round_trip))
@@ -946,6 +1069,41 @@ fn round_trip_keepout_check_rejects_losses_and_merges_only_derived_areas() {
     let merged = PcbBoard::parse(&std::fs::read_to_string(&original).expect("read merged board"))
         .expect("merged board parses");
     assert_eq!(merged.zones.iter().filter(|zone| zone.rule_area).count(), 3);
+}
+
+#[test]
+fn project_rule_parity_rejects_a_weaker_export_and_accepts_profile_floors() {
+    let dir = scratch("project-rule-parity");
+    let source = dir.join("source.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    let project = |edge: f64, via: f64, class_clearance: f64| {
+        json!({
+            "board": { "design_settings": { "rules": {
+                "min_copper_edge_clearance": edge,
+                "min_via_diameter": via
+            }}},
+            "net_settings": { "classes": [{
+                "name": "Default", "clearance": class_clearance,
+                "track_width": 0.2, "via_diameter": 0.6, "via_drill": 0.3
+            }], "netclass_assignments": {} }
+        })
+    };
+    let write = |board: &Path, value: Value| {
+        std::fs::write(
+            board.with_extension("kicad_pro"),
+            serde_json::to_vec(&value).expect("serialize project"),
+        )
+        .expect("write project");
+    };
+    write(&source, project(0.5, 0.2, 0.1));
+    write(&exported, project(0.5, 0.46, 0.127));
+    assert!(verify_project_rule_export(&source, &exported).is_ok());
+    write(&exported, project(0.3, 0.46, 0.127));
+    let error = verify_project_rule_export(&source, &exported).unwrap_err();
+    assert!(
+        error.contains("min_copper_edge_clearance weakened"),
+        "{error}"
+    );
 }
 
 #[test]

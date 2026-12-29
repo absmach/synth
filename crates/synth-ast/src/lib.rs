@@ -210,6 +210,10 @@ pub struct MinimumStmt {
     pub via_diameter: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_drill: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_diameter: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_drill: Option<ValueWithUnit>,
     pub span: Span,
 }
 
@@ -299,6 +303,9 @@ pub enum StackupLayerAst {
         er: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         material: Option<String>,
+        /// Dielectric loss tangent as written (for example `0.02`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loss_tangent: Option<String>,
         span: Span,
     },
 }

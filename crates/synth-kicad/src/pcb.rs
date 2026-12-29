@@ -4479,6 +4479,7 @@ fn build_stackup(stackup: &Stackup) -> Sexp {
                 thickness,
                 er,
                 material,
+                loss_tangent,
                 ..
             } => {
                 dielectric_seen += 1;
@@ -4489,6 +4490,12 @@ fn build_stackup(stackup: &Stackup) -> Sexp {
                 ];
                 children.extend(material.as_ref().map(|m| str_pair("material", m.as_str())));
                 children.push(Sexp::list("epsilon_r", vec![Sexp::atom(fixed_6(er.0))]));
+                if let Some(loss_tangent) = loss_tangent {
+                    children.push(Sexp::list(
+                        "loss_tangent",
+                        vec![Sexp::atom(format!("{loss_tangent}"))],
+                    ));
+                }
                 Sexp::list("layer", children)
             }
         })
