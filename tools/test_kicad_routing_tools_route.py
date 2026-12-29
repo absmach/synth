@@ -251,84 +251,6 @@ class PerimeterTest(unittest.TestCase):
 
 
 class DifferentialPairStageTest(unittest.TestCase):
-    def test_priority_stage_sizes_must_meet_selected_process_floor(self):
-        adapter = load_adapter()
-        stages = [(0.0762, 0.09, 0.25, 0.15, ["DQ0"])]
-        self.assertIn(
-            "advanced process floor 0.09 mm",
-            adapter._validate_priority_stage_floors(stages, "advanced"),
-        )
-        valid = [(0.09, 0.09, 0.25, 0.15, ["DQ0"])]
-        self.assertIsNone(adapter._validate_priority_stage_floors(valid, "advanced"))
-        self.assertIn(
-            "auto process floor 0.127 mm",
-            adapter._validate_priority_stage_floors(valid, "auto"),
-        )
-
-    def test_ordered_priority_stages_preserve_wide_escape_before_narrow_nets(self):
-        board = """(kicad_pcb
-(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))
-(net 1 "/ACDRV1") (net 2 "Net-(U15-BTST1)")
-(net 3 "HDMI_CLKP") (net 4 "HDMI_CLKN")
-)"""
-        route_calls, diff_calls = [], []
-        project = json.dumps({"board": {"design_settings": {"rules": {
-            "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1}},
-            "net_settings": {"classes": [{"microvia_diameter": 0.3,
-                                            "microvia_drill": 0.1}]}}})
-        code, _ = run_adapter(
-            [
-                {"summary": CLEAN, "preserve_input": True, "exit": 3},
-                {"summary": CLEAN, "preserve_input": True, "exit": 3},
-                CLEAN,
-            ],
-            board_text=board, project_text=project,
-            calls_out=route_calls, with_diff=True, diff_calls_out=diff_calls,
-            extra=(
-                "--fab-tier", "advanced",
-                "--priority-stage", "0.2/0.2/0.35/0.15=/ACDRV1",
-                "--priority-stage", "0.09/0.09/0.25/0.15=Net-(U15-BTST1)",
-            ),
-        )
-        self.assertEqual(code, 0)
-        self.assertEqual(len(route_calls), 3)
-        self.assertIn("--nets /ACDRV1", route_calls[0])
-        self.assertIn("--track-width 0.2 --clearance 0.2", route_calls[0])
-        self.assertIn("--via-size 0.35 --via-drill 0.15", route_calls[0])
-        self.assertIn("--nets Net-(U15-BTST1)", route_calls[1])
-        self.assertIn("--track-width 0.09 --clearance 0.09", route_calls[1])
-        self.assertIn("--via-size 0.25 --via-drill 0.15", route_calls[1])
-        self.assertIn("priority-stage-1.priority.kicad_pcb", route_calls[1])
-        self.assertIn("priority-stage-2.priority.kicad_pcb", diff_calls[0])
-        self.assertIn("!/ACDRV1", route_calls[2])
-        self.assertIn("!Net-(U15-BTST1)", route_calls[2])
-
-    def test_advanced_route_does_not_relax_project_microvia_rules(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            project = {
-                "board": {"design_settings": {"rules": {
-                    "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1,
-                    "min_via_diameter": 0.3,
-                }}},
-                "net_settings": {"classes": [
-                    {"microvia_diameter": 0.3, "microvia_drill": 0.1},
-                    {"microvia_diameter": 0.3, "microvia_drill": 0.1},
-                ]},
-            }
-            output_project = Path(tmp) / "captured.kicad_pro"
-            code, _ = run_adapter(
-                [CLEAN, CLEAN],
-                board_text='(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "Net-(U1-PAD1)"))',
-                project_text=json.dumps(project),
-                project_out=output_project,
-                extra=(
-                    "--fab-tier", "advanced",
-                    "--priority-stage", "0.09/0.09/0.25/0.15=Net-(U1-PAD1)",
-                ),
-            )
-            self.assertEqual(code, 0)
-            self.assertEqual(json.loads(output_project.read_text()), project)
-
     def test_diff_pair_filter_does_not_filter_the_final_board_router(self):
         board = """(kicad_pcb
 (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
@@ -383,38 +305,6 @@ class DifferentialPairStageTest(unittest.TestCase):
         self.assertIn("--via-size 0.25 --via-drill 0.15", diff_calls[0])
         self.assertIn("--same-net-pad-clearance -1", diff_calls[0])
         self.assertIn("Synth diff breakout PCIE_TX_P PCIE_TX_N", rules_out[-1])
-
-    def test_measured_priority_net_is_routed_narrow_before_pairs_and_protected(self):
-        board = """(kicad_pcb
-(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))
-(net 1 "HDMI_CLKP") (net 2 "HDMI_CLKN") (net 3 "Net-(U10-XOUT)")
-)"""
-        route_calls, diff_calls = [], []
-        code, _ = run_adapter(
-            [{"summary": CLEAN, "preserve_input": True, "exit": 3}, CLEAN],
-            board_text=board, calls_out=route_calls,
-            project_text=json.dumps({"board": {"design_settings": {"rules": {
-                "min_microvia_diameter": 0.2, "min_microvia_drill": 0.1}},
-                "net_settings": {"classes": [{"microvia_diameter": 0.3,
-                                                "microvia_drill": 0.1}]}}}),
-            with_diff=True, diff_calls_out=diff_calls,
-            extra=("--fab-tier", "advanced",
-                   "--priority-net-pattern", "Net-(U10-XOUT)",
-                   "--priority-track-width", "0.09",
-                   "--priority-clearance", "0.09",
-                   "--priority-via-size", "0.25",
-                   "--priority-via-drill", "0.15", "--grid-step", "0.04"),
-        )
-        self.assertEqual(code, 0)
-        self.assertEqual(len(route_calls), 2)
-        self.assertIn("--nets Net-(U10-XOUT)", route_calls[0])
-        self.assertIn("--track-width 0.09 --clearance 0.09", route_calls[0])
-        self.assertIn("--via-size 0.25 --via-drill 0.15", route_calls[0])
-        self.assertIn("--grid-step 0.04", route_calls[0])
-        self.assertIn("--write-fill", route_calls[0])
-        self.assertIn("out.priority-stage-1.priority.kicad_pcb", diff_calls[0])
-        self.assertIn("out.diff-pairs.kicad_pcb", route_calls[1])
-        self.assertIn("!Net-(U10-XOUT)", route_calls[1])
 
     def test_pair_clearance_rule_resolves_only_selected_pn_pairs(self):
         adapter = load_adapter()

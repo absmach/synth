@@ -1124,120 +1124,6 @@ def _route_pinned(python: str, route: Path, board: Path, output: Path,
     return current
 
 
-def _route_priority_nets(python: str, route: Path, board: Path, output: Path,
-                         stats: Path, nets: list[str], ordering: str,
-                         grid_step: float | None, track_width: float,
-                         clearance: float, via_size: float, via_drill: float,
-                         via_cost: int | None,
-                         same_net_pad_clearance: float, fab_tier: str,
-                         escalation: str, fab_overrides: Path | None,
-                         strict_sizes: bool, write_fill: bool,
-                         budget_seconds: int) -> Path:
-    """Route measured, narrow-access nets before the dense differential pairs.
-
-    Callers should select nets whose pads are geometrically passable at
-    ``track_width`` but whose escape is blocked when the general pass uses a
-    wider default track or when later pair copper occupies the channel. The
-    saved board then becomes the input to pair routing, preserving this
-    priority copper and giving the pair router the freedom to route around it.
-    """
-    staged = output.with_name(f"{output.stem}.priority{output.suffix}")
-    priority_stats = stats.with_name(f"{stats.stem}.priority.json")
-    command = [
-        python, str(route), str(board), str(staged),
-        "--nets", *nets,
-        "--ordering", ordering,
-        "--stats", "--json-out", str(priority_stats),
-        "--escalation", escalation,
-        "--same-net-pad-clearance", str(same_net_pad_clearance),
-        "--fab-tier", fab_tier,
-        "--track-width", str(track_width),
-        "--clearance", str(clearance),
-        "--via-size", str(via_size),
-        "--via-drill", str(via_drill),
-    ]
-    if grid_step is not None:
-        command.extend(("--grid-step", str(grid_step)))
-    if via_cost is not None:
-        command.extend(("--via-cost", str(via_cost)))
-    if fab_overrides is not None:
-        command.extend(("--fab-overrides", str(fab_overrides)))
-    if strict_sizes:
-        command.append("--strict-sizes")
-    if write_fill:
-        command.append("--write-fill")
-    print("routing measured priority nets before differential pairs:",
-          " ".join(command), flush=True)
-    staged.unlink(missing_ok=True)
-    priority_stats.unlink(missing_ok=True)
-    completed = _run_bounded(command, budget_seconds) if budget_seconds > 0 else None
-    if completed is None:
-        raise RuntimeError("priority-net route exceeded its bounded time budget")
-    if completed.returncode not in (0, POLICY_REJECTED):
-        raise RuntimeError(
-            f"priority-net route for {', '.join(nets)} exited {completed.returncode}"
-        )
-    report = _load_summary(priority_stats)
-    failed = _failed_net_names(report)
-    if _failed_count(report) or failed:
-        raise RuntimeError(
-            "priority-net route did not close every selected connection: "
-            + ", ".join(failed or [str(_failed_count(report)) + " failed group(s)"])
-        )
-    if not staged.is_file():
-        raise RuntimeError("priority-net route reported success without a board")
-    _carry_rules(board, staged)
-    return staged
-
-
-def _parse_priority_stage(spec: str) -> tuple[float, float, float, float, list[str]]:
-    """Parse ``track/clearance/via/drill=pattern,pattern`` stage syntax."""
-    settings, separator, pattern_text = spec.partition("=")
-    values = settings.split("/")
-    patterns = [pattern.strip() for pattern in pattern_text.split(",") if pattern.strip()]
-    if not separator or len(values) != 4 or not patterns:
-        raise argparse.ArgumentTypeError(
-            "expected TRACK/CLEARANCE/VIA/DRILL=NET_PATTERN[,NET_PATTERN...]"
-        )
-    try:
-        track, clearance, via, drill = (float(value) for value in values)
-    except ValueError as error:
-        raise argparse.ArgumentTypeError("priority-stage sizes must be numbers") from error
-    if track <= 0 or clearance < 0 or via <= 0 or drill <= 0 or drill >= via:
-        raise argparse.ArgumentTypeError(
-            "priority-stage sizes require track/via/drill > 0, clearance >= 0, and drill < via"
-        )
-    return track, clearance, via, drill, patterns
-
-
-def _validate_priority_stage_floors(
-    stages: list[tuple[float, float, float, float, list[str]]], fab_tier: str,
-) -> str | None:
-    """Reject stage geometry below the selected KRT process floor.
-
-    A priority pass may change the route size, but it must not silently make
-    geometry that the selected fabrication tier cannot build. `auto` has no
-    single resolved process at this point, so validate it against the
-    conservative standard floor.
-    """
-    floors = {
-        "standard": (0.127, 0.127, 0.30, 0.20),
-        "advanced": (0.09, 0.09, 0.25, 0.15),
-        "auto": (0.127, 0.127, 0.30, 0.20),
-    }
-    minimums = floors[fab_tier]
-    for index, (track, clearance, via, drill, _patterns) in enumerate(stages, 1):
-        requested = (track, clearance, via, drill)
-        names = ("track width", "clearance", "via diameter", "via drill")
-        for name, value, minimum in zip(names, requested, minimums, strict=True):
-            if value + 1e-9 < minimum:
-                return (
-                    f"priority stage {index} {name} {value:g} mm is below the "
-                    f"{fab_tier} process floor {minimum:g} mm"
-                )
-    return None
-
-
 def _load_summary(stats: Path) -> dict:
     """Read the engine's JSON summary, or explain why it could not be read."""
     if not stats.is_file():
@@ -1646,30 +1532,6 @@ def main() -> int:
         help="Select differential pairs independently of the full-board net pass; "
              "repeatable, primarily for resuming pair checkpoints",
     )
-    parser.add_argument(
-        "--priority-stage", action="append", default=[],
-        help="Ordered single-ended priority stage: TRACK/CLEARANCE/VIA/DRILL=PATTERN[,PATTERN...]; repeat to establish wider escape copper before narrow nets",
-    )
-    parser.add_argument(
-        "--priority-net-pattern", action="append", default=[],
-        help="Append measured narrow-access nets as a stage using the priority size flags",
-    )
-    parser.add_argument(
-        "--priority-track-width", type=float, default=0.127,
-        help="Track width for the priority-net stage (default: standard 0.127 mm)",
-    )
-    parser.add_argument(
-        "--priority-clearance", type=float, default=0.127,
-        help="Clearance for the priority-net stage (default: standard 0.127 mm)",
-    )
-    parser.add_argument(
-        "--priority-via-size", type=float, default=0.30,
-        help="Via diameter for the priority-net stage (default: standard 0.30 mm)",
-    )
-    parser.add_argument(
-        "--priority-via-drill", type=float, default=0.20,
-        help="Via drill for the priority-net stage (default: standard 0.20 mm)",
-    )
     parser.add_argument("--stats", type=Path, help="JSON route summary output")
     parser.add_argument(
         "--wall-clock-budget-seconds",
@@ -1774,8 +1636,7 @@ def main() -> int:
     args = parser.parse_args()
     if any(
         not pattern or len(pattern) > 128 or any(ord(char) < 32 for char in pattern)
-        for pattern in [*args.net_pattern, *(args.diff_net_pattern or []), *args.rip_existing_net_pattern,
-                        *args.priority_net_pattern]
+        for pattern in [*args.net_pattern, *(args.diff_net_pattern or []), *args.rip_existing_net_pattern]
     ):
         parser.error("each net pattern must contain 1–128 printable characters")
     if any(pattern.startswith("-") for pattern in args.rip_existing_net_pattern):
@@ -1845,70 +1706,6 @@ def main() -> int:
             args.python, route, board_to_route, args.output_board,
             args.net_layers, pinned_base,
         )
-    priority_net_names: list[str] = []
-    priority_stages: list[tuple[float, float, float, float, list[str]]] = []
-    if not args.fast:
-        for spec in args.priority_stage:
-            try:
-                priority_stages.append(_parse_priority_stage(spec))
-            except argparse.ArgumentTypeError as error:
-                parser.error(f"invalid --priority-stage {spec!r}: {error}")
-        if args.priority_net_pattern:
-            priority_stages.append((
-                args.priority_track_width, args.priority_clearance,
-                args.priority_via_size, args.priority_via_drill,
-                args.priority_net_pattern,
-            ))
-    if priority_stages:
-        floor_error = _validate_priority_stage_floors(priority_stages, args.fab_tier)
-        if floor_error:
-            parser.error(floor_error)
-        all_names = _board_net_names(board_to_route)
-        all_pair_members = {
-            name
-            for pair in _differential_pair_selectors(board_to_route, ["*"], set())
-            for name in pair
-        }
-        for index, (track_width, clearance, via_size, via_drill, patterns) in enumerate(
-            priority_stages, start=1
-        ):
-            stage_nets = sorted({
-                name for name in all_names
-                if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
-            })
-            if not stage_nets:
-                parser.error(f"priority stage {index} did not match any board nets")
-            overlap = sorted(set(stage_nets) & all_pair_members)
-            if overlap:
-                parser.error(
-                    f"priority stage {index} must be single-ended; matched "
-                    "differential-pair members: " + ", ".join(overlap)
-                )
-            duplicate = sorted(set(stage_nets) & set(priority_net_names))
-            if duplicate:
-                parser.error(
-                    "a net can appear in only one priority stage: " + ", ".join(duplicate)
-                )
-            stage_output = args.output_board.with_name(
-                f"{args.output_board.stem}.priority-stage-{index}{args.output_board.suffix}"
-            )
-            stage_stats = stats.with_name(f"{stats.stem}.priority-stage-{index}.json")
-            priority_budget = _retry_budget_seconds(
-                route_deadline, postprocess_reserve_seconds, 0.1
-            )
-            try:
-                board_to_route = _route_priority_nets(
-                    args.python, route, board_to_route, stage_output, stage_stats,
-                    stage_nets, args.ordering, args.grid_step,
-                    track_width, clearance, via_size, via_drill,
-                    args.via_cost, args.same_net_pad_clearance, args.fab_tier,
-                    args.escalation, args.fab_overrides, args.strict_sizes,
-                    not args.no_write_fill, priority_budget,
-                )
-            except RuntimeError as error:
-                print(f"error: priority stage {index}: {error}", file=sys.stderr)
-                return ROUTE_FAILED
-            priority_net_names.extend(stage_nets)
     differential_pairs_routed = False
     pair_selectors = _differential_pair_selectors(
         board_to_route,
@@ -1947,7 +1744,6 @@ def main() -> int:
         # re-route it on a layer its class rules out. One the pinned pass
         # could not finish stays open and fails the route.
         *(f"!{spec.rpartition('=')[0]}" for spec in args.net_layers),
-        *(f"!{name}" for name in priority_net_names),
         "--ordering",
         args.ordering,
         "--stats",
