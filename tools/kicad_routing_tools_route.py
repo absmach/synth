@@ -1210,6 +1210,34 @@ def _parse_priority_stage(spec: str) -> tuple[float, float, float, float, list[s
     return track, clearance, via, drill, patterns
 
 
+def _validate_priority_stage_floors(
+    stages: list[tuple[float, float, float, float, list[str]]], fab_tier: str,
+) -> str | None:
+    """Reject stage geometry below the selected KRT process floor.
+
+    A priority pass may change the route size, but it must not silently make
+    geometry that the selected fabrication tier cannot build. `auto` has no
+    single resolved process at this point, so validate it against the
+    conservative standard floor.
+    """
+    floors = {
+        "standard": (0.127, 0.127, 0.30, 0.20),
+        "advanced": (0.09, 0.09, 0.25, 0.15),
+        "auto": (0.127, 0.127, 0.30, 0.20),
+    }
+    minimums = floors[fab_tier]
+    for index, (track, clearance, via, drill, _patterns) in enumerate(stages, 1):
+        requested = (track, clearance, via, drill)
+        names = ("track width", "clearance", "via diameter", "via drill")
+        for name, value, minimum in zip(names, requested, minimums, strict=True):
+            if value + 1e-9 < minimum:
+                return (
+                    f"priority stage {index} {name} {value:g} mm is below the "
+                    f"{fab_tier} process floor {minimum:g} mm"
+                )
+    return None
+
+
 def _load_summary(stats: Path) -> dict:
     """Read the engine's JSON summary, or explain why it could not be read."""
     if not stats.is_file():
@@ -1627,20 +1655,20 @@ def main() -> int:
         help="Append measured narrow-access nets as a stage using the priority size flags",
     )
     parser.add_argument(
-        "--priority-track-width", type=float, default=0.0762,
-        help="Track width for the priority-net stage (default: 0.0762 mm)",
+        "--priority-track-width", type=float, default=0.127,
+        help="Track width for the priority-net stage (default: standard 0.127 mm)",
     )
     parser.add_argument(
-        "--priority-clearance", type=float, default=0.09,
-        help="Clearance for the priority-net stage (default: 0.09 mm)",
+        "--priority-clearance", type=float, default=0.127,
+        help="Clearance for the priority-net stage (default: standard 0.127 mm)",
     )
     parser.add_argument(
-        "--priority-via-size", type=float, default=0.25,
-        help="Via diameter for the priority-net stage (default: JLC Advanced 0.25 mm)",
+        "--priority-via-size", type=float, default=0.30,
+        help="Via diameter for the priority-net stage (default: standard 0.30 mm)",
     )
     parser.add_argument(
-        "--priority-via-drill", type=float, default=0.15,
-        help="Via drill for the priority-net stage (default: 0.15 mm)",
+        "--priority-via-drill", type=float, default=0.20,
+        help="Via drill for the priority-net stage (default: standard 0.20 mm)",
     )
     parser.add_argument("--stats", type=Path, help="JSON route summary output")
     parser.add_argument(
@@ -1832,6 +1860,9 @@ def main() -> int:
                 args.priority_net_pattern,
             ))
     if priority_stages:
+        floor_error = _validate_priority_stage_floors(priority_stages, args.fab_tier)
+        if floor_error:
+            parser.error(floor_error)
         all_names = _board_net_names(board_to_route)
         all_pair_members = {
             name

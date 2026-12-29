@@ -251,6 +251,20 @@ class PerimeterTest(unittest.TestCase):
 
 
 class DifferentialPairStageTest(unittest.TestCase):
+    def test_priority_stage_sizes_must_meet_selected_process_floor(self):
+        adapter = load_adapter()
+        stages = [(0.0762, 0.09, 0.25, 0.15, ["DQ0"])]
+        self.assertIn(
+            "advanced process floor 0.09 mm",
+            adapter._validate_priority_stage_floors(stages, "advanced"),
+        )
+        valid = [(0.09, 0.09, 0.25, 0.15, ["DQ0"])]
+        self.assertIsNone(adapter._validate_priority_stage_floors(valid, "advanced"))
+        self.assertIn(
+            "auto process floor 0.127 mm",
+            adapter._validate_priority_stage_floors(valid, "auto"),
+        )
+
     def test_ordered_priority_stages_preserve_wide_escape_before_narrow_nets(self):
         board = """(kicad_pcb
 (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))
@@ -273,7 +287,7 @@ class DifferentialPairStageTest(unittest.TestCase):
             extra=(
                 "--fab-tier", "advanced",
                 "--priority-stage", "0.2/0.2/0.35/0.15=/ACDRV1",
-                "--priority-stage", "0.0762/0.09/0.25/0.15=Net-(U15-BTST1)",
+                "--priority-stage", "0.09/0.09/0.25/0.15=Net-(U15-BTST1)",
             ),
         )
         self.assertEqual(code, 0)
@@ -282,7 +296,7 @@ class DifferentialPairStageTest(unittest.TestCase):
         self.assertIn("--track-width 0.2 --clearance 0.2", route_calls[0])
         self.assertIn("--via-size 0.35 --via-drill 0.15", route_calls[0])
         self.assertIn("--nets Net-(U15-BTST1)", route_calls[1])
-        self.assertIn("--track-width 0.0762 --clearance 0.09", route_calls[1])
+        self.assertIn("--track-width 0.09 --clearance 0.09", route_calls[1])
         self.assertIn("--via-size 0.25 --via-drill 0.15", route_calls[1])
         self.assertIn("priority-stage-1.priority.kicad_pcb", route_calls[1])
         self.assertIn("priority-stage-2.priority.kicad_pcb", diff_calls[0])
@@ -309,7 +323,7 @@ class DifferentialPairStageTest(unittest.TestCase):
                 project_out=output_project,
                 extra=(
                     "--fab-tier", "advanced",
-                    "--priority-stage", "0.0762/0.09/0.25/0.15=Net-(U1-PAD1)",
+                    "--priority-stage", "0.09/0.09/0.25/0.15=Net-(U1-PAD1)",
                 ),
             )
             self.assertEqual(code, 0)
@@ -384,14 +398,17 @@ class DifferentialPairStageTest(unittest.TestCase):
                 "net_settings": {"classes": [{"microvia_diameter": 0.3,
                                                 "microvia_drill": 0.1}]}}}),
             with_diff=True, diff_calls_out=diff_calls,
-            extra=("--priority-net-pattern", "Net-(U10-XOUT)",
-                   "--priority-track-width", "0.0762",
-                   "--priority-clearance", "0.09", "--grid-step", "0.04"),
+            extra=("--fab-tier", "advanced",
+                   "--priority-net-pattern", "Net-(U10-XOUT)",
+                   "--priority-track-width", "0.09",
+                   "--priority-clearance", "0.09",
+                   "--priority-via-size", "0.25",
+                   "--priority-via-drill", "0.15", "--grid-step", "0.04"),
         )
         self.assertEqual(code, 0)
         self.assertEqual(len(route_calls), 2)
         self.assertIn("--nets Net-(U10-XOUT)", route_calls[0])
-        self.assertIn("--track-width 0.0762 --clearance 0.09", route_calls[0])
+        self.assertIn("--track-width 0.09 --clearance 0.09", route_calls[0])
         self.assertIn("--via-size 0.25 --via-drill 0.15", route_calls[0])
         self.assertIn("--grid-step 0.04", route_calls[0])
         self.assertIn("--write-fill", route_calls[0])
