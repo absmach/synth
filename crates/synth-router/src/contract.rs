@@ -1459,6 +1459,17 @@ impl RouteRequest {
     /// those same defaults, which is the behaviour this copy exists to
     /// prevent, and it would do so while reporting success.
     pub fn preserve_baseline(&self) -> Result<(), RouterFailure> {
+        self.copy_baseline()?;
+        // A part's thermal holes are opened to what the board can be drilled
+        // at before any route, in the board every route starts from and is
+        // compared with: the lands grow with the holes, and a track laid at
+        // the clearance from the old land would stand too close to the new.
+        crate::island_vias::open_fine_thermal_holes(&self.baseline_path())
+            .map(|_| ())
+            .map_err(|detail| RouterFailure::io(self.engine, detail))
+    }
+
+    fn copy_baseline(&self) -> Result<(), RouterFailure> {
         if self.board_path == self.baseline_path() {
             return Ok(());
         }

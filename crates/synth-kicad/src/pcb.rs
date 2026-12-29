@@ -3095,6 +3095,10 @@ pub(crate) fn via_in_pad_rule_pads(board: &Board) -> Vec<ViaInPadRulePad> {
     out
 }
 
+/// The corners of the area drawn for a round pad. They lie on the circle, so
+/// the area is never larger than the pad it stands for.
+const ROUND_AREA_SIDES: u32 = 32;
+
 /// Named areas let the custom rule limit the relaxed drill to the declared
 /// under-pad geometry instead of the footprint's entire courtyard.
 ///
@@ -3133,12 +3137,19 @@ fn via_in_pad_rule_areas(
             let half_w = mm_to_nm(w) / 2 + ring_nm;
             let half_h = mm_to_nm(h) / 2 + ring_nm;
             let center = Point::new(origin.x_nm + dx, origin.y_nm + dy);
-            let polygon = [
-                Point::new(center.x_nm - half_w, center.y_nm - half_h),
-                Point::new(center.x_nm + half_w, center.y_nm - half_h),
-                Point::new(center.x_nm + half_w, center.y_nm + half_h),
-                Point::new(center.x_nm - half_w, center.y_nm + half_h),
-            ];
+            let polygon = if entry.pad.round {
+                // A round pad is drawn round: the square inside it refuses
+                // a via whose hole is wholly in the pad but off its middle.
+                let across = entry.pad.size_mm.0.min(entry.pad.size_mm.1);
+                round_area(center, mm_to_nm(across) / 2 + ring_nm)
+            } else {
+                vec![
+                    Point::new(center.x_nm - half_w, center.y_nm - half_h),
+                    Point::new(center.x_nm + half_w, center.y_nm - half_h),
+                    Point::new(center.x_nm + half_w, center.y_nm + half_h),
+                    Point::new(center.x_nm - half_w, center.y_nm + half_h),
+                ]
+            };
             Some(build_pad_rule_area(
                 &polygon,
                 &layers,
@@ -3146,6 +3157,23 @@ fn via_in_pad_rule_areas(
                 &entry.area_name,
                 &format!("via-in-pad {}", entry.area_name),
             ))
+        })
+        .collect()
+}
+
+/// The outline of the area for a round pad: corners on the circle of
+/// `radius_nm` about `center`.
+fn round_area(center: Point, radius_nm: i64) -> Vec<Point> {
+    #[allow(clippy::cast_precision_loss)]
+    let radius = radius_nm as f64;
+    (0..ROUND_AREA_SIDES)
+        .map(|i| {
+            let turn = std::f64::consts::TAU * f64::from(i) / f64::from(ROUND_AREA_SIDES);
+            #[allow(clippy::cast_possible_truncation)]
+            Point::new(
+                center.x_nm + (radius * turn.cos()).round() as i64,
+                center.y_nm + (radius * turn.sin()).round() as i64,
+            )
         })
         .collect()
 }
@@ -6138,6 +6166,23 @@ mod tests {
     #[test]
     fn a_footprint_with_no_model_file_gets_no_made_up_model() {
         assert!(build_3d_model_sexp("footprints:NoSuchPartAnywhere").is_none());
+    }
+
+    /// The area of a round pad reaches its rim all the way round and never
+    /// goes past it: a square inside the circle would stop short of the rim
+    /// on the axes, and one about it would take in copper beside the pad.
+    #[test]
+    fn the_area_of_a_round_pad_follows_its_rim() {
+        let center = Point::new(5_000_000, -2_000_000);
+        let outline = round_area(center, 300_000);
+        assert_eq!(outline.len(), ROUND_AREA_SIDES as usize);
+        for point in &outline {
+            #[allow(clippy::cast_precision_loss)]
+            let far = ((point.x_nm - center.x_nm) as f64).hypot((point.y_nm - center.y_nm) as f64);
+            assert!((far - 300_000.0).abs() < 2.0, "{far}");
+        }
+        assert!(outline.contains(&Point::new(5_300_000, -2_000_000)));
+        assert!(outline.contains(&Point::new(5_000_000, -1_700_000)));
     }
     use synth_diagnostics::Span;
     use synth_registry::{ElectricalType, Lifecycle, Pin, PinNumber};
