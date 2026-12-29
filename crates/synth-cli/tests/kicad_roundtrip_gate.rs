@@ -46,6 +46,50 @@ fn parse_board(path: &Path) -> PcbBoard {
     PcbBoard::parse(&text).unwrap_or_else(|e| panic!("{} parses: {e}", path.display()))
 }
 
+fn assignment_or_plane_class_is_preserved(
+    net: &str,
+    source_class: &Value,
+    source_classes: &BTreeMap<String, Value>,
+    exported_classes: &BTreeMap<String, Value>,
+    exported_assignments: &Value,
+) -> bool {
+    if exported_assignments.get(net) == Some(source_class) {
+        return true;
+    }
+    let Some(before) = source_class
+        .as_str()
+        .and_then(|name| source_classes.get(name))
+    else {
+        return false;
+    };
+    let prefix = format!("{net} plane");
+    let Some(after) = exported_assignments
+        .get(net)
+        .and_then(Value::as_str)
+        .filter(|name| name.starts_with(&prefix))
+        .and_then(|name| exported_classes.get(name))
+    else {
+        return false;
+    };
+    [
+        "track_width",
+        "clearance",
+        "via_diameter",
+        "via_drill",
+        "microvia_diameter",
+        "microvia_drill",
+    ]
+    .into_iter()
+    .all(|key| {
+        let Some(required) = before[key].as_f64().filter(|value| *value > 0.0) else {
+            return true;
+        };
+        after[key]
+            .as_f64()
+            .is_some_and(|actual| actual + 1e-9 >= required)
+    })
+}
+
 /// Check the exported project before the DRC comparison replaces its settings
 /// with the source project's ruler. Stronger process floors are acceptable;
 /// a missing or weaker global/class rule is not. Explicit netclass assignments
@@ -131,38 +175,13 @@ fn verify_project_rule_export(source_board: &Path, exported_board: &Path) -> Res
     let exported_assignments = &exported["net_settings"]["netclass_assignments"];
     if let Some(assignments) = source_assignments.as_object() {
         for (net, class) in assignments {
-            if exported_assignments.get(net) == Some(class) {
-                continue;
-            }
-            let source_class = class.as_str().and_then(|name| before_classes.get(name));
-            let plane_class = exported_assignments
-                .get(net)
-                .and_then(Value::as_str)
-                .filter(|name| name.starts_with(&format!("{net} plane")))
-                .and_then(|name| after_classes.get(name));
-            let plane_keeps_rules = source_class
-                .zip(plane_class)
-                .is_some_and(|(before, after)| {
-                    [
-                        "track_width",
-                        "clearance",
-                        "via_diameter",
-                        "via_drill",
-                        "microvia_diameter",
-                        "microvia_drill",
-                    ]
-                    .into_iter()
-                    .all(|key| {
-                        let Some(required) = before[key].as_f64().filter(|value| *value > 0.0)
-                        else {
-                            return true;
-                        };
-                        after[key]
-                            .as_f64()
-                            .is_some_and(|actual| actual + 1e-9 >= required)
-                    })
-                });
-            if !plane_keeps_rules {
+            if !assignment_or_plane_class_is_preserved(
+                net,
+                class,
+                &before_classes,
+                &after_classes,
+                exported_assignments,
+            ) {
                 differences.push(format!("net `{net}` class assignment changed"));
             }
         }

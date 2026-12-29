@@ -1972,6 +1972,9 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
                     if let Some(material) = material.as_deref().filter(|m| !m.is_empty()) {
                         let _ = write!(line, " material \"{}\"", escape(material));
                     }
+                    if let Some(loss_tangent) = loss_tangent {
+                        let _ = write!(line, " loss_tangent {loss_tangent}");
+                    }
                     let _ = writeln!(out, "{line}");
                 }
             }

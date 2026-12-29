@@ -7396,7 +7396,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             board,
             &mut dense_layout,
             &fp_targets,
-            &pinned,
+            pinned,
             rotation_overrides,
         );
         face_edge_connectors_outward(

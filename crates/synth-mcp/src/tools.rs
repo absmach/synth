@@ -1290,9 +1290,9 @@ fn validate_krt_options(args: &Value) -> Result<(), String> {
         ));
     }
     if present("krt_via_cost")
-        && !args["krt_via_cost"]
+        && args["krt_via_cost"]
             .as_u64()
-            .is_some_and(|value| u32::try_from(value).is_ok())
+            .is_none_or(|value| u32::try_from(value).is_err())
     {
         return Err(refusal(
             Some("krt_via_cost"),
