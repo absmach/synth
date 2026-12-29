@@ -6,8 +6,8 @@ The canonical 14-layer candidate is [`draft/ddr4-pinmap-candidate/i5_9400_b360_d
 
 - Independent Synth IR to KiCad pad/net parity passes: 488 nets, 1,711 connected endpoints, 230 components on each side, no missing or extra pads. Exact source and board SHA-256 values are in `draft/ddr4-pinmap-candidate/netlist-parity-14layer.json`.
 - KiCadRoutingTools whole-board connectivity passes with zero unconnected nets after zone refill.
-- KiCad 10.0.9 DRC was rerun with `--severity-all --refill-zones` on that exact saved board. It reports 198 violations and zero unconnected items. The report and exact source/board hashes are in `draft/ddr4-pinmap-candidate/final-14layer-drc.json`. This is not a clean DRC or fabrication signoff.
-- The DRC count improved from 263 violations and 36 unconnected items on the earlier 230-footprint checkpoint to 198 violations and zero unconnected items on the saved candidate. The remaining errors include shorts, copper clearances, solder-mask bridges, hole clearances, courtyard overlaps, track widths, and a starved thermal. Review and fix them before claiming a DRC pass.
+- KiCad 10.0.9 DRC was rerun with `--severity-all --refill-zones` on the current exact saved board. It reports 136 violations (94 errors, 42 warnings), including 23 shorts, and zero unconnected items. The report and exact source/board hashes are in `draft/ddr4-pinmap-candidate/final-14layer-drc.json`. This is not a clean DRC or fabrication signoff.
+- Six targeted KRT batches on `net_363`, `+5V`, RJ45-side `net_371`/`net_373`, display-link `net_364`/`net_365`, HDMI DDC `HDMI_DDC_LOW_SDA`/`HDMI_DDC_LOW_SCL`, and DIMM SMBus `net_152`/`DIMM_SMBDATA_PCH` reduced the prior 198 findings / 57 shorts to 136 findings / 23 shorts, with zero unconnected items. The remaining errors include shorts, copper clearances, solder-mask bridges, hole clearances, courtyard overlaps, track widths, and starved thermals. Continue fixing them before claiming a DRC pass.
 - `verify_netlist_parity.py` now checks component counts and records exact source/board hashes. It takes the Synth source, dumped IR JSON, and KiCad board as arguments.
 
 ## Routing history
@@ -24,4 +24,4 @@ No ERC result is claimed yet because a schematic has not been exported and check
 
 The branch was rebased on the locally available `origin/main`. After rebase, both named CI regressions pass locally: `a_supply_plane_and_a_class_given_by_pattern_reach_the_source` and `jlcpcb_six_and_eight_layer_default_tier_requires_filled_via_option`. The deterministic KiCad export golden test also passes. The bounded real-board round-trip gate passes for BLE node, mnt-mainboard, homebrew_486, and mnt-rk3588-som.
 
-The rebased branch has not reached GitHub. A push retry using a clean SSH config failed because this machine could not resolve `github.com`; the GitHub connector still reports PR #731 at `e36a4c9`. The PR description and remote CI therefore still describe the old head and have not been updated against this checkpoint.
+PR #731 is updated through commit `b4b588f7d`; CI on that code checkpoint was pending when last checked. The current routed-board checkpoint is a follow-on board/evidence update and must be pushed with its refreshed DRC/parity evidence before it is presented as the PR’s latest PCB.
