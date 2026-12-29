@@ -99,6 +99,29 @@ pub const OVERRIDABLE_CODES: &[&str] = &[
     "npth_inside_courtyard",
 ];
 
+/// The one clearance an `override` may accept: the gap between two pads of
+/// one part. That gap is the part's own and no routing changes it. Where it
+/// is no smaller than the manufacturer makes, the board can be built, and
+/// what it falls short of is a rule of the design's own, such as a wider gap
+/// asked of a power net. Whether that rule gives way at this part is its
+/// owner's call. Copper closer than the manufacturer makes, and a gap to a
+/// track, a zone or another part, is never accepted: see [`pad_gap`].
+pub const PAD_GAP_CODE: &str = "clearance";
+
+/// The part and its two pads an override of [`PAD_GAP_CODE`] names, written
+/// `"J15.A4 J15.B8"`: two different pads of the same part.
+#[must_use]
+pub fn pad_gap(target: &str) -> Option<(&str, [&str; 2])> {
+    let parts = override_parts(target);
+    let [first, second] = parts.as_slice() else {
+        return None;
+    };
+    let (part, a) = first.split_once('.')?;
+    let (other, b) = second.split_once('.')?;
+    (part == other && !part.is_empty() && !a.is_empty() && !b.is_empty() && a != b)
+        .then_some((part, [a, b]))
+}
+
 /// The parts an override is between: its target, split at spaces and commas.
 #[must_use]
 pub fn override_parts(target: &str) -> Vec<&str> {
@@ -121,7 +144,8 @@ pub fn override_for<'a>(
         let named = override_parts(&waiver.target);
         waiver.overrides
             && waiver.code == code
-            && OVERRIDABLE_CODES.contains(&code)
+            && (OVERRIDABLE_CODES.contains(&code)
+                || (code == PAD_GAP_CODE && pad_gap(&waiver.target).is_some()))
             && !waiver.reason.trim().is_empty()
             && named.len() == parts.len()
             && named.iter().all(|part| parts.contains(part))
@@ -136,7 +160,28 @@ pub fn override_for<'a>(
 /// with overrides never reads as a plain pass.
 fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mut Vec<Diagnostic>) {
     let location = Location::from_span(file.to_string(), waiver.source_span);
-    if !OVERRIDABLE_CODES.contains(&waiver.code.as_str()) {
+    let gap = (waiver.code == PAD_GAP_CODE)
+        .then(|| pad_gap(&waiver.target))
+        .flatten();
+    if waiver.code == PAD_GAP_CODE && gap.is_none() {
+        out.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-OVERRIDE-001",
+                Severity::Error,
+                "override names a finding that cannot be overridden",
+            )
+            .location(location)
+            .expected("two pads of one part, as \"J15.A4 J15.B8\": the only clearance an override accepts")
+            .found(format!(
+                "clearance between {}; copper too close between parts, or to a track or a zone, cannot be overridden; fix the board",
+                waiver.target
+            ))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-OVERRIDE-001")
+            .build(),
+        );
+        return;
+    }
+    if gap.is_none() && !OVERRIDABLE_CODES.contains(&waiver.code.as_str()) {
         out.push(
             DiagnosticBuilder::new(
                 "E-SYNTH-OVERRIDE-001",
@@ -155,7 +200,10 @@ fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mu
         return;
     }
     let parts = override_parts(&waiver.target);
-    let missing: Vec<&str> = parts
+    // A pad gap is checked by its part; whether the part has those pads is
+    // for the board check, which names them in the finding it raises.
+    let named: Vec<&str> = gap.map_or_else(|| parts.clone(), |(part, _)| vec![part]);
+    let missing: Vec<&str> = named
         .iter()
         .copied()
         .filter(|part| !board.components.iter().any(|c| c.refdes == *part))

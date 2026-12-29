@@ -2894,6 +2894,7 @@ fn route_design_externally_with(
     );
     request.use_board_layers(board.layers);
     request.use_board_escapes(&board);
+    request.use_board_overrides(&board);
     request.use_board_layer_pins(&board);
     request.use_board_diff_pairs(&board);
     request.routing_rules = Some(synth_router::RoutingRules::for_board(&board));
@@ -4568,6 +4569,7 @@ fn evaluate_candidate_mcp(
     // the board asked: without the escape intent a declared `escape { off }`
     // or a chosen method would change the winner.
     request.use_board_escapes(board);
+    request.use_board_overrides(board);
     request.use_board_layer_pins(board);
     request.use_board_diff_pairs(board);
     request.routing_rules = Some(synth_router::RoutingRules::for_board(board));
@@ -4900,6 +4902,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     );
     request.use_board_layers(board.layers);
     request.use_board_escapes(&board);
+    request.use_board_overrides(&board);
     request.use_board_layer_pins(&board);
     request.use_board_diff_pairs(&board);
     request.routing_rules = Some(synth_router::RoutingRules::for_board(&board));

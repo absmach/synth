@@ -49,6 +49,58 @@ pub struct DrcFinding {
 }
 
 impl DrcFinding {
+    /// The gap a clearance finding is about, when it is between two pads of
+    /// one part: the pads as `REF.PAD`, sorted, and the gap KiCad measured in
+    /// nanometres. Nothing for a finding with a track, a zone or a second
+    /// part in it.
+    #[must_use]
+    pub fn pad_gap(&self) -> Option<(Vec<String>, i64)> {
+        let [first, second] = self.items.as_slice() else {
+            return None;
+        };
+        // `Pad A4_B9 [VBUS] of J15 on F.Cu`: the pad, its net, its part.
+        let pad = |item: &str| -> Option<(String, String)> {
+            let rest = ["PTH pad ", "NPTH pad ", "Pad "]
+                .iter()
+                .find_map(|prefix| item.strip_prefix(prefix))?;
+            let (name, rest) = rest.split_once(" [")?;
+            let (_, rest) = rest.split_once("] of ")?;
+            let part = rest.split_whitespace().next()?;
+            (!name.is_empty() && !name.contains(' ')).then(|| (part.to_string(), name.to_string()))
+        };
+        let (part, a) = pad(first)?;
+        let (other, b) = pad(second)?;
+        if part != other || a == b {
+            return None;
+        }
+        let (_, actual) = self.description.rsplit_once("actual ")?;
+        let millimetres: f64 = actual.split_whitespace().next()?.parse().ok()?;
+        let mut pads = vec![format!("{part}.{a}"), format!("{part}.{b}")];
+        pads.sort();
+        Some((pads, synth_geometry::mm_to_nm(millimetres)))
+    }
+
+    /// The parts the finding is between, each once: taken from KiCad's
+    /// description of each item, `Footprint J1` or `PTH pad 5 [GND] of J2`,
+    /// and from the references it named.
+    #[must_use]
+    pub fn parts(&self) -> Vec<String> {
+        let mut parts: Vec<String> = self
+            .items
+            .iter()
+            .filter_map(|item| {
+                let named = item
+                    .strip_prefix("Footprint ")
+                    .or_else(|| item.rsplit_once(" of ").map(|(_, rest)| rest))?;
+                named.split_whitespace().next().map(str::to_string)
+            })
+            .chain(self.references.iter().cloned())
+            .collect();
+        parts.sort();
+        parts.dedup();
+        parts
+    }
+
     /// Whether this finding blocks fabrication.
     ///
     /// Errors block; warnings and informational severities do not.
@@ -57,9 +109,17 @@ impl DrcFinding {
     /// would double every unconnected pad in the blocking total.
     #[must_use]
     pub fn is_blocking(&self) -> bool {
-        !matches!(self.severity.as_str(), "warning" | "ignore" | "unconnected")
+        !matches!(
+            self.severity.as_str(),
+            "warning" | "ignore" | "unconnected" | OVERRIDDEN
+        )
     }
 }
+
+/// The severity of a finding the design's author accepted with `override`.
+/// It stays in the report under this name, and is neither an error nor a
+/// warning.
+pub const OVERRIDDEN: &str = "overridden";
 
 /// The result of running DRC over a candidate board.
 ///
@@ -116,6 +176,49 @@ impl DrcReport {
         reasons
     }
 
+    /// Mark the findings the design accepts with `override`. A finding is
+    /// accepted when its type and the parts it is between are those of one
+    /// override; every other finding is left as KiCad judged it.
+    ///
+    /// A clearance is accepted only as the gap between two pads of one part
+    /// that the override names, and only at or above `clearance_floor_nm`,
+    /// the smallest gap the manufacturer makes. Below it, or with the floor
+    /// unknown, the finding blocks whatever the design says.
+    pub fn accept(
+        &mut self,
+        overrides: &[crate::contract::OverriddenFinding],
+        clearance_floor_nm: Option<i64>,
+    ) {
+        for finding in &mut self.findings {
+            if !finding.is_blocking() {
+                continue;
+            }
+            let parts = if finding.violation_type == synth_validate::PAD_GAP_CODE {
+                match (finding.pad_gap(), clearance_floor_nm) {
+                    (Some((pads, actual_nm)), Some(floor)) if actual_nm >= floor => pads,
+                    _ => continue,
+                }
+            } else {
+                finding.parts()
+            };
+            if overrides
+                .iter()
+                .any(|accepted| accepted.accepts(&finding.violation_type, &parts))
+            {
+                finding.severity = OVERRIDDEN.to_string();
+            }
+        }
+    }
+
+    /// How many findings the design accepted with `override`.
+    #[must_use]
+    pub fn overridden(&self) -> usize {
+        self.findings
+            .iter()
+            .filter(|f| f.severity == OVERRIDDEN)
+            .count()
+    }
+
     /// Counts in the shape the rest of Synth's gates already consume.
     #[must_use]
     pub fn counts(&self) -> synth_drc::DrcCounts {
@@ -126,7 +229,7 @@ impl DrcReport {
         let warnings = self
             .findings
             .iter()
-            .filter(|f| !f.is_blocking() && f.severity != "unconnected")
+            .filter(|f| !f.is_blocking() && f.severity != "unconnected" && f.severity != OVERRIDDEN)
             .count();
         synth_drc::DrcCounts {
             errors,
@@ -771,6 +874,117 @@ mod tests {
         assert_eq!(report.counts().unconnected, 1);
         assert_eq!(report.counts().blocking_count(), 1);
         assert!(!report.is_clean());
+    }
+
+    fn finding(kind: &str, items: &[&str]) -> DrcFinding {
+        DrcFinding {
+            violation_type: kind.to_string(),
+            severity: "error".to_string(),
+            description: String::new(),
+            nets: Vec::new(),
+            references: Vec::new(),
+            items: items.iter().map(ToString::to_string).collect(),
+        }
+    }
+
+    #[test]
+    fn a_finding_the_author_overrode_does_not_block_and_the_next_one_does() {
+        let mut report = DrcReport {
+            findings: vec![
+                finding("courtyards_overlap", &["Footprint J601", "Footprint J1"]),
+                finding(
+                    "pth_inside_courtyard",
+                    &["PTH pad 5 [GND] of J2", "Footprint D2"],
+                ),
+                // The same parts, another finding: not what was accepted.
+                finding(
+                    "clearance",
+                    &["Pad 1 [GND] of J1 on F.Cu", "Pad 2 [VBUS] of J601 on F.Cu"],
+                ),
+                // The same finding, other parts.
+                finding("courtyards_overlap", &["Footprint J1", "Footprint H102"]),
+            ],
+            unconnected_items: 0,
+            unavailable_reason: None,
+        };
+        let accepted = |code: &str, parts: &[&str]| crate::contract::OverriddenFinding {
+            code: code.to_string(),
+            parts: parts.iter().map(ToString::to_string).collect(),
+        };
+        report.accept(
+            &[
+                accepted("courtyards_overlap", &["J1", "J601"]),
+                accepted("pth_inside_courtyard", &["D2", "J2"]),
+                // A clearance between two parts is nobody's to accept.
+                accepted("clearance", &["J1", "J601"]),
+            ],
+            Some(127_000),
+        );
+        assert_eq!(report.overridden(), 2);
+        let counts = report.counts();
+        assert_eq!((counts.errors, counts.warnings), (2, 0));
+        assert!(report.findings[2].is_blocking() && report.findings[3].is_blocking());
+    }
+
+    fn gap(actual: &str, items: &[&str]) -> DrcFinding {
+        DrcFinding {
+            description: format!(
+                "Clearance violation (netclass 'pwrhi' clearance 0.2500 mm; actual {actual} mm)"
+            ),
+            ..finding("clearance", items)
+        }
+    }
+
+    #[test]
+    fn a_pad_gap_the_manufacturer_can_make_is_the_only_clearance_accepted() {
+        let socket = crate::contract::OverriddenFinding {
+            code: "clearance".to_string(),
+            parts: vec!["J15.A1_B12".to_string(), "J15.A4_B9".to_string()],
+        };
+        let report = |actual: &str, floor: Option<i64>| {
+            let mut report = DrcReport {
+                findings: vec![
+                    gap(
+                        actual,
+                        &[
+                            "Pad A4_B9 [VBUS] of J15 on F.Cu",
+                            "Pad A1_B12 [GND] of J15 on F.Cu",
+                        ],
+                    ),
+                    // Other pads of the part, a track, and a pad of another part.
+                    gap(
+                        actual,
+                        &[
+                            "Pad B5 [/CC2] of J15 on F.Cu",
+                            "Pad B4_A9 [VBUS] of J15 on F.Cu",
+                        ],
+                    ),
+                    gap(
+                        actual,
+                        &[
+                            "Pad A4_B9 [VBUS] of J15 on F.Cu",
+                            "Track [/CC1] on F.Cu, length 0.3889 mm",
+                        ],
+                    ),
+                    gap(
+                        actual,
+                        &[
+                            "Pad A4_B9 [VBUS] of J15 on F.Cu",
+                            "Pad A1_B12 [GND] of J16 on F.Cu",
+                        ],
+                    ),
+                ],
+                unconnected_items: 0,
+                unavailable_reason: None,
+            };
+            report.accept(std::slice::from_ref(&socket), floor);
+            report.overridden()
+        };
+        assert_eq!(report("0.2000", Some(127_000)), 1);
+        // Closer than the manufacturer makes: a board that cannot be built.
+        assert_eq!(report("0.1000", Some(127_000)), 0);
+        // The manufacturer's figure unknown: nothing is accepted.
+        assert_eq!(report("0.2000", None), 0);
     }
 
     #[test]

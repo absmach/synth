@@ -381,7 +381,9 @@ pub fn validate_paths(
     // second run over the same board, which can disagree if the board
     // changed in between — and would let the summary say `kicad_drc: null`
     // beside a verdict of `routed`.
-    let drc = crate::drc::run_detailed(candidate_path, request);
+    let mut drc = crate::drc::run_detailed(candidate_path, request);
+    // What the author accepted with `override` does not hold the board back.
+    drc.accept(&request.overrides, request.clearance_floor_nm);
     let counts = if drc.unavailable_reason.is_some() {
         None
     } else {

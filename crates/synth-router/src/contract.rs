@@ -539,6 +539,28 @@ impl Default for KiCadRoutingToolsOptions {
     }
 }
 
+/// A finding of the board check the design's author has accepted with an
+/// `override`: one code between the parts named, never a whole check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverriddenFinding {
+    /// KiCad's violation type, e.g. `courtyards_overlap`.
+    pub code: String,
+    /// The reference designators the finding is between.
+    pub parts: Vec<String>,
+}
+
+impl OverriddenFinding {
+    /// Whether this accepts a finding of `code` between `parts`: the same
+    /// code and the same parts, in any order.
+    #[must_use]
+    pub fn accepts(&self, code: &str, parts: &[String]) -> bool {
+        self.code == code
+            && self.parts.len() == parts.len()
+            && self.parts.iter().all(|part| parts.contains(part))
+            && parts.iter().all(|part| self.parts.contains(part))
+    }
+}
+
 /// One package to escape before the general router sees the board, and how.
 ///
 /// Carried by reference designator, which is what the engine takes and what
@@ -849,6 +871,32 @@ impl RouteRequest {
         Ok(())
     }
 
+    /// Take the findings the design accepts with `override` from the board.
+    ///
+    /// Only the codes an author may override are taken, and only with a
+    /// reason given: the same test the validator applies, so the routing
+    /// gate accepts exactly what the validator reports as accepted.
+    pub fn use_board_overrides(&mut self, board: &synth_ir::Board) {
+        self.overrides = board
+            .waivers
+            .iter()
+            .filter(|waiver| {
+                waiver.overrides
+                    && !waiver.reason.trim().is_empty()
+                    && (synth_validate::OVERRIDABLE_CODES.contains(&waiver.code.as_str())
+                        || (waiver.code == synth_validate::PAD_GAP_CODE
+                            && synth_validate::pad_gap(&waiver.target).is_some()))
+            })
+            .map(|waiver| OverriddenFinding {
+                code: waiver.code.clone(),
+                parts: synth_validate::override_parts(&waiver.target)
+                    .into_iter()
+                    .map(str::to_string)
+                    .collect(),
+            })
+            .collect();
+    }
+
     /// Take the per-package escape intent the board declared.
     ///
     /// Lives here for the reason [`Self::use_board_process_requirements`]
@@ -960,10 +1008,10 @@ impl RouteRequest {
     /// is not routed and gated against a 0.2 mm drill nobody will drill.
     pub fn use_profile_floor(&mut self, manufacturer: &str, layers: u32) {
         let allow_via_in_pad = self.policy.allow_via_in_pad;
-        self.policy = FabricationPolicy::from_profile(&synth_drc::ManufacturerProfile::for_layers(
-            manufacturer,
-            layers,
-        ));
+        let profile = synth_drc::ManufacturerProfile::for_layers(manufacturer, layers);
+        self.clearance_floor_nm =
+            (profile.min_copper_clearance_nm > 0).then_some(profile.min_copper_clearance_nm);
+        self.policy = FabricationPolicy::from_profile(&profile);
         self.policy.allow_via_in_pad = allow_via_in_pad;
         self.profile_name = manufacturer.to_string();
     }
@@ -1157,6 +1205,16 @@ pub struct RouteRequest {
     /// which overrides geometric selection.
     #[serde(default)]
     pub escapes_off: Vec<String>,
+    /// Findings of the board check the design's author accepted with an
+    /// `override`. The routed board is not held back for these, and for no
+    /// other finding.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<OverriddenFinding>,
+    /// The smallest gap between copper the board's manufacturer makes, in
+    /// nanometres. An overridden pad gap is accepted only at or above it,
+    /// and not at all while it is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance_floor_nm: Option<i64>,
     /// Name of the manufacturing profile the board was exported against,
     /// recorded in provenance.
     pub profile_name: String,
@@ -1493,6 +1551,8 @@ impl RouteRequest {
             kicad_routing_tools: KiCadRoutingToolsOptions::default(),
             escapes: Vec::new(),
             escapes_off: Vec::new(),
+            overrides: Vec::new(),
+            clearance_floor_nm: None,
             policy: FabricationPolicy::default(),
             profile_name: "unspecified".to_string(),
             input_hash: String::new(),

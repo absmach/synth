@@ -2593,6 +2593,7 @@ dependencies = [
  "synth-pcb",
  "synth-place",
  "synth-registry",
+ "synth-validate",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
