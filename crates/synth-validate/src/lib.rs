@@ -454,6 +454,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(I2cPeerCapabilityRule),
         Box::new(I2cPullupMissingRule),
         Box::new(SpiPeerCapabilityRule),
+        Box::new(MemoryChipSelectPullupRule),
         Box::new(UartPeerCapabilityRule),
         Box::new(DiffPairImpedanceRule),
         Box::new(DiffPairSelfReferenceRule),
@@ -1557,6 +1558,88 @@ impl ErcRule for SpiPeerCapabilityRule {
                 self.code(),
                 file,
                 &mut out,
+            );
+        }
+        out
+    }
+}
+
+// -----------------------------------------------------------------------------
+// W-SYNTH-SPI-003 — memory chip select floats while the controller is in reset
+// -----------------------------------------------------------------------------
+
+struct MemoryChipSelectPullupRule;
+
+impl ErcRule for MemoryChipSelectPullupRule {
+    fn code(&self) -> &'static str {
+        "W-SYNTH-SPI-003"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Protocol
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        for component in &board.components {
+            if component.dnp || component_kind(component) != "memory" {
+                continue;
+            }
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+            // An SDRAM has a chip select too, but no serial clock.
+            if capability_pin(part, PinCapability::SpiSck).is_none() {
+                continue;
+            }
+            let Some(select) = capability_pin(part, PinCapability::SpiCs) else {
+                continue;
+            };
+            let Some((_, net)) = board.nets_containing(component.id, select).next() else {
+                continue;
+            };
+            // Tied to a rail, or driven by a controller's own flash port,
+            // which holds the select itself: neither one floats.
+            if net_is_ground(board, net)
+                || net_is_supply(board, net)
+                || net.endpoints.iter().any(|endpoint| {
+                    endpoint.component != component.id
+                        && board
+                            .pin(endpoint.component, endpoint.pin)
+                            .is_some_and(|pin| {
+                                pin.electrical_type == ElectricalType::Output
+                                    && !pin.capabilities.contains(&PinCapability::Gpio)
+                            })
+                })
+            {
+                continue;
+            }
+            if matches!(
+                pin_strap_bias(board, component.id, select),
+                StrapBias::High | StrapBias::Conflict
+            ) {
+                continue;
+            }
+            let pin = component.describe_pin(&part.pins[select.0 as usize].name);
+            out.push(
+                DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Warning,
+                    "memory chip select has no pull-up",
+                )
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .primary_entity(EntityRef::Component {
+                    id: component.refdes.clone(),
+                })
+                .expected(format!(
+                    "a resistor, typically 10k, from {pin} to the memory's supply"
+                ))
+                .found(format!(
+                    "{pin} on net `{}` floats while the controller is in reset or being programmed, so the memory can answer on the shared bus",
+                    net.name
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .build(),
             );
         }
         out

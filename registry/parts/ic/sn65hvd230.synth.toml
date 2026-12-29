@@ -1,0 +1,80 @@
+# Pins, supply range and quiescent current from TI SLOS346O (April 2018),
+# sections 7, 8.3 and 8.5. max_current_ma is the supply current with no bus
+# load; a dominant bit into a terminated bus adds the bus current to it.
+# Rs selects the mode: tie it to ground for high speed, or through 10k to 100k
+# for slope control. Left open the mode is not defined, so it is required.
+id = "sn65hvd230"
+kind = "ic"
+version = 0
+lifecycle = "active"
+description = "TI SN65HVD230 CAN transceiver, 3.3 V supply, up to 1 Mbps, standby and slope control on Rs, SOIC-8"
+mpn = "SN65HVD230DR"
+lcsc_pn = "C12084"
+kicad_symbol = "Interface_CAN_LIN:SN65HVD230"
+kicad_footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+
+[footprint_dimensions]
+width_mm = 3.9
+height_mm = 4.9
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+min_voltage_v = 3.0
+max_voltage_v = 3.6
+max_current_ma = 17.0
+
+[[pins]]
+name = "d"
+number = "1"
+electrical_type = "input"
+
+[[pins]]
+name = "gnd"
+number = "2"
+electrical_type = "ground_reference"
+required = true
+
+[[pins]]
+name = "vcc"
+number = "3"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "r"
+number = "4"
+electrical_type = "output"
+
+[[pins]]
+name = "vref"
+number = "5"
+electrical_type = "output"
+
+[[pins]]
+name = "canl"
+number = "6"
+electrical_type = "bidirectional"
+required = true
+
+[[pins]]
+name = "canh"
+number = "7"
+electrical_type = "bidirectional"
+required = true
+
+[[pins]]
+name = "rs"
+number = "8"
+electrical_type = "input"
+required = true
+
+[[required_decoupling]]
+net = "vcc"
+value = "100nf"
+count = 1
+
+[provenance]
+source = "authored"
+generator = "synth_author_part"
+datasheet_url = "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf"
+reviewed_by = ""
