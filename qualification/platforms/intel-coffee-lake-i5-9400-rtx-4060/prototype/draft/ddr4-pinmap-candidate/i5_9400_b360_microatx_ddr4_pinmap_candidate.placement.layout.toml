@@ -816,7 +816,7 @@ layer = "top"
 priority = "hard"
 rotation = 270
 source = "imported"
-x = 7.95
+x = 3.5
 y = 108
 
 [components.J18]
@@ -826,7 +826,7 @@ layer = "top"
 priority = "hard"
 rotation = 270
 source = "imported"
-x = 7.95
+x = 3.5
 y = 127
 
 [components.J19]
@@ -836,7 +836,7 @@ layer = "top"
 priority = "hard"
 rotation = 270
 source = "imported"
-x = 7.95
+x = 3.5
 y = 146
 
 [components.J16]
@@ -847,7 +847,7 @@ priority = "hard"
 rotation = 270
 source = "imported"
 x = 11.2
-y = 175
+y = 168
 
 [components.U11]
 dx = 0.0
