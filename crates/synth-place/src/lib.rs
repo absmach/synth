@@ -14377,7 +14377,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// A position the author chose is judged by the fab's limit (0.3 mm), not
+    /// A position the author chose is judged by the fab's limit (0.2 mm), not
     /// by the 0.5 mm margin the placer keeps for itself, and it is kept.
     #[test]
     fn a_requested_position_is_judged_by_the_fab_edge_limit() {
@@ -14416,11 +14416,17 @@ mod tests {
             index,
             at(0.35)
         ));
-        assert!(!requested_position_is_legal(
+        assert!(requested_position_is_legal(
             &board,
             &placement,
             index,
             at(0.25)
+        ));
+        assert!(!requested_position_is_legal(
+            &board,
+            &placement,
+            index,
+            at(0.15)
         ));
         assert!(
             !sidecar_position_is_legal(&board, &placement, index, at(0.35)),
