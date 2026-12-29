@@ -3913,6 +3913,7 @@ mod tests {
             part: Some(part),
             part_id: "ap2112k_1v8".to_string(),
             kind: "regulator".to_string(),
+            dnp: false,
             pin_names: std::collections::BTreeMap::new(),
             lcsc_pn: None,
             mpn: None,
