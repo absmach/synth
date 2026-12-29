@@ -11,8 +11,8 @@
 //!   declare, a part that is missing or has no pin on that net, a layer the
 //!   board does not have as copper, or a negative margin; or its polygon has
 //!   fewer than three distinct vertices, encloses no area, or lies wholly
-//!   outside the declared board outline. Any of these would otherwise export
-//!   a fill in the wrong place, or none at all.
+//!   outside the declared board outline, or crosses itself. Any of these would
+//!   otherwise export a fill in the wrong place, or none at all.
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_ir::{Board, Pour};
@@ -113,6 +113,12 @@ fn check_pour(board: &Board, pour: &Pour, file: &str, out: &mut Vec<Diagnostic>)
                 format!("{} distinct vertex(es)", distinct.len()),
                 "three or more different points",
             );
+        } else if polygon_self_intersects(&polygon) {
+            report(
+                "pour polygon crosses itself",
+                "non-adjacent polygon edges intersect".to_string(),
+                "a simple polygon without self-intersections",
+            );
         } else if polygon_area_mm2(&polygon) <= MIN_AREA_MM2 {
             report(
                 "pour polygon encloses no area",
@@ -168,6 +174,57 @@ fn polygon_area_mm2(points: &[(f64, f64)]) -> f64 {
         .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
         .sum();
     twice.abs() / 2.0
+}
+
+/// Whether any pair of non-adjacent outline edges intersects. A repeated
+/// closing vertex is accepted as a conventional way to write a closed ring.
+fn polygon_self_intersects(points: &[(f64, f64)]) -> bool {
+    let count = if points.len() > 3 && same_point(points[0], points[points.len() - 1]) {
+        points.len() - 1
+    } else {
+        points.len()
+    };
+    if count < 3 {
+        return false;
+    }
+    (0..count).any(|i| {
+        let a = points[i];
+        let b = points[(i + 1) % count];
+        ((i + 1)..count).any(|j| {
+            if j == i + 1 || (i == 0 && j == count - 1) {
+                return false;
+            }
+            let c = points[j];
+            let d = points[(j + 1) % count];
+            segments_intersect(a, b, c, d)
+        })
+    })
+}
+
+/// Whether two closed segments intersect, including a touch or collinear
+/// overlap. The tolerance is far below the one-nanometre source precision.
+fn segments_intersect(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+    const CROSS_EPSILON: f64 = 1e-12;
+    const POSITION_EPSILON: f64 = 1e-9;
+    let side = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+    };
+    let on_segment = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        q.0 >= p.0.min(r.0) - POSITION_EPSILON
+            && q.0 <= p.0.max(r.0) + POSITION_EPSILON
+            && q.1 >= p.1.min(r.1) - POSITION_EPSILON
+            && q.1 <= p.1.max(r.1) + POSITION_EPSILON
+    };
+    let (ab_c, ab_d) = (side(a, b, c), side(a, b, d));
+    let (cd_a, cd_b) = (side(c, d, a), side(c, d, b));
+    ((ab_c > CROSS_EPSILON && ab_d < -CROSS_EPSILON
+        || ab_c < -CROSS_EPSILON && ab_d > CROSS_EPSILON)
+        && (cd_a > CROSS_EPSILON && cd_b < -CROSS_EPSILON
+            || cd_a < -CROSS_EPSILON && cd_b > CROSS_EPSILON))
+        || (ab_c.abs() <= CROSS_EPSILON && on_segment(a, c, b))
+        || (ab_d.abs() <= CROSS_EPSILON && on_segment(a, d, b))
+        || (cd_a.abs() <= CROSS_EPSILON && on_segment(c, a, d))
+        || (cd_b.abs() <= CROSS_EPSILON && on_segment(c, b, d))
 }
 
 /// Whether two simple polygons share any point: an edge of one crosses an

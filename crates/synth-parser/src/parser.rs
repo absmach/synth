@@ -3040,6 +3040,8 @@ impl Parser {
         self.bump();
         let mut around = Vec::new();
         let mut polygon = Vec::new();
+        let mut polygon_seen = false;
+        let mut duplicate_polygon = false;
         let mut layers = Vec::new();
         let mut margin = None;
         loop {
@@ -3060,6 +3062,7 @@ impl Parser {
                     }
                 }
                 TokenKind::Ident(word) if word == "polygon" => {
+                    let clause_span = self.peek().span;
                     self.bump();
                     let Some(points) = self.parse_polygon_vertices(
                         "a pour polygon",
@@ -3075,7 +3078,20 @@ impl Parser {
                         }
                         return None;
                     };
-                    polygon = points;
+                    if polygon_seen {
+                        self.emit(
+                            clause_span,
+                            "E-SYNTH-PARSE-056",
+                            "pour repeats its polygon",
+                            "one `polygon` clause in a pour",
+                            "a second `polygon` clause".to_string(),
+                            None,
+                        );
+                        duplicate_polygon = true;
+                    } else {
+                        polygon = points;
+                        polygon_seen = true;
+                    }
                 }
                 TokenKind::KwLayers => {
                     self.bump();
@@ -3109,6 +3125,9 @@ impl Parser {
             self.bump();
         }
         let end = self.last_offset();
+        if duplicate_polygon {
+            return None;
+        }
         // The region is given exactly one way; each other shape of the block
         // is refused here, so nothing later has to guess what was meant.
         let refusal = match (around.is_empty(), polygon.is_empty()) {

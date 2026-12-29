@@ -192,6 +192,20 @@ fn a_pour_with_both_regions_is_a_parse_error() {
 }
 
 #[test]
+fn a_pour_with_a_repeated_polygon_is_a_parse_error() {
+    let errors = parse_errors(
+        r#"pour "HI" { polygon (0mm, 0mm) (4mm, 0mm) (4mm, 4mm) layers "F.Cu" polygon (10mm, 10mm) (12mm, 10mm) (12mm, 12mm) }"#,
+    );
+    assert_eq!(
+        errors,
+        [(
+            "E-SYNTH-PARSE-056".to_string(),
+            "pour repeats its polygon".to_string()
+        )]
+    );
+}
+
+#[test]
 fn a_pour_with_neither_region_says_so() {
     let errors = parse_errors(r#"pour "HI" { layers "F.Cu" }"#);
     assert_eq!(
@@ -287,5 +301,16 @@ fn a_polygon_pour_with_no_area_is_refused() {
         titles(&repeated),
         ["pour polygon has fewer than three distinct vertices"],
         "{repeated:?}"
+    );
+}
+
+#[test]
+fn a_self_crossing_polygon_with_nonzero_area_is_refused() {
+    let diagnostics =
+        run(r#"  pour "HI" { polygon (0mm, 0mm) (4mm, 0mm) (0mm, 3mm) (3mm, 3mm) layers "F.Cu" }"#);
+    assert_eq!(
+        titles(&diagnostics),
+        ["pour polygon crosses itself"],
+        "{diagnostics:?}"
     );
 }
