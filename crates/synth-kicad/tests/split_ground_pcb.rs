@@ -821,9 +821,9 @@ fn the_design_minimum_reaches_the_project_rules() {
         ]
     };
     let usual = rules("");
-    assert_eq!(usual[..3], [0.127, 0.46, 0.2]);
+    assert_eq!(usual[..3], [0.09, 0.45, 0.2]);
     assert_eq!(
-        rules("minimum { trace_width 0.1mm via_drill 0.1mm }"),
+        rules("minimum { trace_width 0.05mm via_drill 0.1mm }"),
         usual
     );
     assert_eq!(

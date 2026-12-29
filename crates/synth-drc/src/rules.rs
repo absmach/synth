@@ -1284,6 +1284,13 @@ pub fn run_kicad_cli_drc(kicad_pcb_path: &std::path::Path) -> NativeDrcOutcome {
             format!("could not stage PCB for kicad-cli DRC: {e}"),
         );
     }
+    if let Err(e) = analysis_board.stage_custom_rules(kicad_pcb_path) {
+        return unknown(
+            UnknownReason::SpawnFailed,
+            Vec::new(),
+            format!("could not stage custom DRC rules beside the PCB: {e}"),
+        );
+    }
     let report = kicad_cli::ScratchFile::reserve("synth_drc_report", "json");
 
     let args = vec![

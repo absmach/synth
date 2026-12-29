@@ -664,7 +664,9 @@ impl FabricationPolicy {
             via_in_pad_land_extra_nm: profile.via_in_pad_land_extra_nm,
             via_in_pad_min_drill_nm: profile.via_in_pad_min_drill_nm,
             min_track_width_nm: profile.min_trace_width_nm,
-            min_clearance_nm: profile.min_copper_clearance_nm,
+            // What the router works to. The fabricator's own minimum is
+            // finer and is the checker's floor, not the router's target.
+            min_clearance_nm: profile.routing_clearance_nm(),
             min_drill_diameter_nm: profile.min_drill_diameter_nm,
             min_annular_ring_nm: profile.min_annular_ring_nm,
             min_copper_to_edge_nm: profile.min_copper_to_edge_nm,

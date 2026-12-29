@@ -1308,7 +1308,7 @@ fn sidecar_parts(
 /// beside it, and the copper-to-edge rule on the outer side.
 fn set_escape_band(board: &Board) {
     let profile = manufacturer_profile(board);
-    let clearance = synth_geometry::nm_to_mm(profile.min_copper_clearance_nm);
+    let clearance = synth_geometry::nm_to_mm(profile.routing_clearance_nm());
     let edge = synth_geometry::nm_to_mm(profile.min_copper_to_edge_nm);
     // Towards another part, room for one track of the board's own width
     // between the pads (Astra keeps 0.5 mm, pad to pad); towards the edge,
@@ -2387,6 +2387,10 @@ fn overlaid_alternative_rules(pairs: &[(String, String)]) -> String {
     rules
 }
 
+/// How far under the fabricator's figure the rule for the ring of a part's
+/// hole is written, to absorb KiCad's own rounding of a ring at the limit.
+const RING_MEASURING_SLACK_NM: i64 = 500;
+
 /// The custom design rules the export writes to the board's `.kicad_dru`.
 #[must_use]
 pub fn kicad_design_rules(board: &Board) -> String {
@@ -2403,6 +2407,21 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
          (rule \"manufacturer copper to NPTH hole\"\n  (constraint edge_clearance (min {hole}mm))\n  (condition \"A.Pad_Type == 'NPTH, mechanical'\"))\n\
          (rule \"manufacturer copper to hole\"\n  (constraint hole_clearance (min {hole}mm)))\n"
     );
+    // A fabricator asks more copper round the hole of a part's lead than
+    // round a via. Board Setup has one ring minimum, which is the via's, so
+    // the part hole's is a rule of its own.
+    if profile.pth_annular_ring_nm() > profile.min_annular_ring_nm {
+        // KiCad measures the ring of a pad that is turned or off the grid
+        // in floating point: a ring drawn at exactly 0.15 mm was found to be
+        // 0.149988 mm and refused. Half a micrometre is far under what a
+        // drill can hold and keeps a pad at the limit on the right side.
+        let ring =
+            synth_geometry::nm_to_mm(profile.pth_annular_ring_nm() - RING_MEASURING_SLACK_NM);
+        let _ = writeln!(
+            rules,
+            "(rule \"manufacturer ring around a part's plated hole\"\n  (constraint annular_width (min {ring}mm))\n  (condition \"A.Pad_Type == 'Through-hole'\"))"
+        );
+    }
     // The named pad areas are emitted with the PCB. Scoping the relaxation to
     // the area, rather than the component courtyard, prevents an unrelated
     // ordinary via below a footprint from inheriting the filled-via process.
@@ -2722,7 +2741,7 @@ fn build_net_settings<'a>(
         .trace_width
         .map_or(0.0, synth_ir::Length::to_mm);
     let default_clearance =
-        synth_geometry::nm_to_mm(manufacturer_profile(board).min_copper_clearance_nm);
+        synth_geometry::nm_to_mm(manufacturer_profile(board).routing_clearance_nm());
     // Declared width/clearance per class, where the author set them.
     let mut rules: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for nc in &board.netclasses {
@@ -4040,7 +4059,7 @@ mod tests {
         for rail in ["+3V3", "+5V"] {
             assert!(
                 rules.contains(&format!(
-                    "(rule \"net {rail} current\"\n  (constraint track_width (min 0.127mm) (opt {needed:.3}mm))\n  (condition \"A.NetName == '{rail}'\"))"
+                    "(rule \"net {rail} current\"\n  (constraint track_width (min 0.1mm) (opt {needed:.3}mm))\n  (condition \"A.NetName == '{rail}'\"))"
                 )),
                 "{rail}: {rules}"
             );
@@ -4345,14 +4364,17 @@ mod tests {
             &board_from(r#"board "b" { layers 6 }"#),
         );
         assert!(
-            !undeclared.contains("annular_width"),
+            !undeclared.contains("filled and capped via in pad"),
             "a board that declares no under-pad escape keeps the plain floor: {undeclared}"
         );
         let standard = design_rules(
             &synth_drc::ManufacturerProfile::jlc_standard(),
             &board_from(source),
         );
-        assert!(!standard.contains("annular_width"), "{standard}");
+        assert!(
+            !standard.contains("filled and capped via in pad"),
+            "{standard}"
+        );
         // An escape alone buys the process nothing: no one fills or caps a via the
         // board did not require via-in-pad for, so the ring floor stands.
         let no_requirement = design_rules(
@@ -4363,7 +4385,7 @@ mod tests {
             ),
         );
         assert!(
-            !no_requirement.contains("annular_width"),
+            !no_requirement.contains("filled and capped via in pad"),
             "a board that does not require via-in-pad keeps the plain floor: {no_requirement}"
         );
     }
@@ -4391,6 +4413,37 @@ mod tests {
                 class["name"]
             );
         }
+    }
+
+    /// The hole of a part's lead needs more copper round it than a via:
+    /// JLCPCB's 0.18 mm on two layers and 0.15 mm on four or more, against a
+    /// 0.125 mm via ring. Board Setup carries the via's, so the part hole's
+    /// is a rule of its own, and a fabricator with one figure gets none.
+    #[test]
+    fn the_ring_of_a_parts_plated_hole_is_its_own_rule() {
+        let rule = |source: &str| {
+            let board = board_from(source);
+            let rules = kicad_design_rules(&board);
+            rules
+                .split("(rule ")
+                .find(|rule| rule.contains("manufacturer ring around a part's plated hole"))
+                .map(str::to_string)
+        };
+        let two = rule(r#"board "b" { layers 2 }"#).expect("two-layer rule");
+        assert!(
+            two.contains("(constraint annular_width (min 0.1795mm))"),
+            "{two}"
+        );
+        assert!(two.contains("A.Pad_Type == 'Through-hole'"), "{two}");
+        let four = rule(r#"board "b" { layers 4 }"#).expect("four-layer rule");
+        assert!(
+            four.contains("(constraint annular_width (min 0.1495mm))"),
+            "{four}"
+        );
+        assert_eq!(
+            rule(r#"board "b" { manufacturer "pcbway" layers 2 }"#),
+            None
+        );
     }
 
     /// A class with no declared clearance gets the manufacturer minimum the

@@ -166,12 +166,11 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
     let _ = std::fs::remove_dir_all(&mcp_out);
 }
 
-/// BUG-023. A stock KiCad net class carries KiCad's default via, 0.889 mm
-/// over a 0.635 mm drill — a 0.127 mm annular ring, 3 µm under the
-/// `jlc-standard` floor an imported board is judged against. The import must
-/// write a rule its own validator accepts: the class is raised to the
-/// nearest pair the process plates, the report names the raise, and a class
-/// already at the floor is untouched.
+/// BUG-023. The import must write a rule its own validator accepts: a class
+/// whose via is under what the process plates is raised to the nearest pair
+/// it does plate, the report names the raise, and a class already buildable
+/// is untouched. That includes KiCad's stock via, 0.889 mm over a 0.635 mm
+/// drill: its 0.127 mm ring is over JLCPCB's 0.125 mm.
 #[test]
 fn a_stock_netclass_below_the_process_floor_validates_after_import() {
     let root = repo();
@@ -196,12 +195,16 @@ fn a_stock_netclass_below_the_process_floor_validates_after_import() {
 
     let source =
         std::fs::read_to_string(out.join("netclass_floor.synth")).expect("the import wrote source");
-    // 0.635 mm drill + 2 × 0.130 mm ring; 0.889 mm would leave 0.127 mm.
-    assert!(source.contains("via_diameter 0.895mm"), "{source}");
-    // A 0.100 mm drill is under the 0.200 mm floor, and 0.450 mm over the new
-    // drill leaves 0.125 mm, so both move: 0.200 + 2 × 0.130 mm.
-    assert!(source.contains("via_diameter 0.46mm"), "{source}");
-    assert!(source.contains("via_drill 0.2mm"), "{source}");
+    // KiCad's stock class: 0.889 mm over a 0.635 mm drill is a 0.127 mm ring,
+    // over the 0.125 mm of the smallest via JLCPCB builds without a
+    // surcharge. It is left as the designer had it.
+    assert!(source.contains("via_diameter 0.889mm"), "{source}");
+    // A 0.100 mm drill is under the 0.200 mm floor. 0.450 mm over the new
+    // drill is the 0.125 mm ring exactly, so only the drill moves.
+    assert!(
+        source.contains("via_diameter 0.45mm\n    via_drill 0.2mm"),
+        "{source}"
+    );
     // Already manufacturable: left alone.
     assert!(
         source.contains("via_diameter 0.6mm\n    via_drill 0.3mm"),
@@ -215,14 +218,11 @@ fn a_stock_netclass_below_the_process_floor_validates_after_import() {
         .iter()
         .filter(|item| {
             item["what"] == "netclass"
-                && item["detail"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .contains("0.895")
+                && item["detail"].as_str().unwrap_or_default().contains("0.2")
         })
         .map(|item| item["name"].as_str().unwrap_or_default())
         .collect();
-    assert_eq!(snapped, ["Default"], "{report}");
+    assert_eq!(snapped, ["PWR"], "{report}");
 
     let validated = registry_isolation::synth()
         .arg("validate")

@@ -29,6 +29,18 @@ pub struct ManufacturerProfile {
     /// Minimum copper-to-copper clearance between distinct
     /// nets, in nanometers.
     pub min_copper_clearance_nm: i64,
+    /// The narrowest track Synth draws of its own accord, in nanometers: the
+    /// companion of [`Self::default_clearance_nm`]. 0 where the profile
+    /// gives no figure; read it through [`Self::routing_trace_width_nm`].
+    #[serde(default)]
+    pub default_trace_width_nm: i64,
+    /// The clearance copper is routed at where the design states none, in
+    /// nanometers. A fabricator's minimum is what it can build, not what a
+    /// board should be drawn at everywhere: its page says of its own minimum
+    /// to "stay well above if possible". 0 where the profile gives no
+    /// figure; read it through [`Self::routing_clearance_nm`].
+    #[serde(default)]
+    pub default_clearance_nm: i64,
     /// Minimum distance from any copper to the Edge.Cuts
     /// board outline, in nanometers.
     pub min_copper_to_edge_nm: i64,
@@ -37,11 +49,16 @@ pub struct ManufacturerProfile {
     /// going below that incurs the "min hole size 0.2 mm"
     /// surcharge.
     pub min_drill_diameter_nm: i64,
-    /// Minimum annular ring width — copper pad radius minus
-    /// drill radius. JLC's standard tier is 0.13 mm for vias
-    /// and 0.25 mm for PTH; the profile carries the smaller
-    /// value (vias are the common case).
+    /// Minimum annular ring width of a via: copper pad radius minus drill
+    /// radius. The ring around the plated hole of a part's lead is a limit
+    /// of its own, [`Self::min_pth_annular_ring_nm`].
     pub min_annular_ring_nm: i64,
+    /// Minimum annular ring around the plated hole a part's lead is soldered
+    /// into, in nanometers. A fabricator asks more copper here than round a
+    /// via. 0 where the profile gives no figure of its own; read it through
+    /// [`Self::pth_annular_ring_nm`].
+    #[serde(default)]
+    pub min_pth_annular_ring_nm: i64,
     /// Smallest via the design allows, in nanometers. 0 where only the drill
     /// and its ring count. Read it through [`Self::min_via_diameter_nm`].
     #[serde(default)]
@@ -325,6 +342,55 @@ impl ManufacturerProfile {
         self.supported_layers.is_empty() || self.supported_layers.contains(&layers)
     }
 
+    /// The clearance a net class takes, and the router works to, where the
+    /// design declares none: the profile's everyday figure, never under its
+    /// minimum.
+    #[must_use]
+    pub fn routing_clearance_nm(&self) -> i64 {
+        self.default_clearance_nm.max(self.min_copper_clearance_nm)
+    }
+
+    /// The narrowest track Synth draws where the design asks for nothing
+    /// finer: the profile's everyday figure, never under its minimum.
+    #[must_use]
+    pub fn routing_trace_width_nm(&self) -> i64 {
+        self.default_trace_width_nm.max(self.min_trace_width_nm)
+    }
+
+    /// The ring a part's plated hole needs: the profile's own figure, and
+    /// never less than a via's.
+    #[must_use]
+    pub fn pth_annular_ring_nm(&self) -> i64 {
+        self.min_pth_annular_ring_nm.max(self.min_annular_ring_nm)
+    }
+
+    /// From how many copper layers JLCPCB's page calls a board "multilayer"
+    /// and quotes it other limits than a 1- or 2-layer board.
+    pub const JLC_MULTILAYER_FROM: u32 = 4;
+
+    /// This JLCPCB process on a multilayer board.
+    ///
+    /// JLCPCB's capabilities page
+    /// (<https://jlcpcb.com/capabilities/pcb-capabilities>, read 2026-12-27)
+    /// quotes two rows by layer count, for 1 oz copper:
+    ///
+    /// - "Min. track width and spacing": 1- and 2-layer 0.10 / 0.10 mm,
+    ///   multilayer 0.09 / 0.09 mm.
+    /// - "PTH annular ring": 2-layer absolute minimum 0.18 mm, multilayer
+    ///   absolute minimum 0.15 mm.
+    ///
+    /// A limit that is already stricter than the multilayer figure is kept:
+    /// this never loosens what a tier set on purpose.
+    #[must_use]
+    fn jlc_multilayer(mut self) -> Self {
+        self.min_trace_width_nm = self.min_trace_width_nm.min(mm_to_nm(0.09));
+        self.min_copper_clearance_nm = self.min_copper_clearance_nm.min(mm_to_nm(0.09));
+        if self.min_pth_annular_ring_nm > 0 {
+            self.min_pth_annular_ring_nm = self.min_pth_annular_ring_nm.min(mm_to_nm(0.15));
+        }
+        self
+    }
+
     /// The widest via, in nanometers, that is judged as a filled and capped
     /// via-in-pad rather than against the plain via ring floor: the minimum
     /// drill plus the process's land allowance. `None` where the process
@@ -449,12 +515,29 @@ const fn default_ir_drop_budget_mv() -> i64 {
 }
 
 impl ManufacturerProfile {
-    /// JLCPCB's standard hobbyist tier (no surcharge):
-    /// 0.127 mm trace, 0.127 mm clearance, 0.2 mm board edge,
-    /// 0.2 mm drill (JLCPCB's preferred minimum via hole on two layers; its
-    /// capabilities page allows 0.15 mm), 0.13 mm annular ring, 0.2 mm
-    /// drill-to-copper. V1's default; the `synth drc` CLI uses this
-    /// when no `--profile <path>` flag is supplied.
+    /// JLCPCB's standard process, at the sizes it builds without a surcharge.
+    ///
+    /// Every figure is from JLCPCB's capabilities page
+    /// (<https://jlcpcb.com/capabilities/pcb-capabilities>, read three times
+    /// on 2026-12-27; <https://jlcpcb.com/capabilities/Capabilities> serves
+    /// the same table), for 1 oz copper. The row is named beside each. These
+    /// are the 1- and 2-layer figures; [`Self::for_layers`] gives a board of
+    /// four layers or more the multilayer ones.
+    ///
+    /// The profile is what the fabricator builds, not what a design should
+    /// aim for: a net class keeps its own wider track and clearance, and
+    /// only a place that cannot be routed otherwise, such as the fan-out of
+    /// a fine-pitch package, goes down to these.
+    ///
+    /// Until 2026-12-27 this held 0.127 mm track and spacing and one 0.13 mm
+    /// ring for vias and part holes alike, with no source. That was stricter
+    /// than the page on tracks and spacing, which left a 0.8 mm-pitch BGA
+    /// with no room to escape between its vias, and looser than the page on
+    /// the ring of a part's hole, which passed pads JLCPCB lists as below
+    /// its minimum.
+    ///
+    /// V1's default; the `synth drc` CLI uses this when no
+    /// `--profile <path>` flag is supplied.
     #[must_use]
     pub fn jlc_standard() -> Self {
         Self {
@@ -462,16 +545,33 @@ impl ManufacturerProfile {
             // A stock tier is the fabricator's baseline and is offered on
             // every stackup.
             supported_layers: Vec::new(),
-            min_trace_width_nm: mm_to_nm(0.127),
-            min_copper_clearance_nm: mm_to_nm(0.127),
-            // JLCPCB's capabilities table: trace to outline 0.2 mm on a routed
-            // edge. It recommends 0.3 mm; the profile holds what it builds.
+            // "Min. track width and spacing (1 oz)": 1- and 2-layer
+            // 0.10 / 0.10 mm (4 / 4 mil).
+            min_trace_width_nm: mm_to_nm(0.10),
+            min_copper_clearance_nm: mm_to_nm(0.10),
+            // "Pad to track clearance (1 oz): Min. 0.1 mm (stay well above
+            // if possible)". 5 mil is the everyday figure Synth has always
+            // routed at; only a place with no other way goes under it.
+            default_clearance_nm: mm_to_nm(0.127),
+            default_trace_width_nm: mm_to_nm(0.127),
+            // "Copper clearance from routed board edges: >= 0.2 mm". It
+            // recommends 0.3 mm; the profile holds what it builds.
             min_copper_to_edge_nm: mm_to_nm(0.2),
+            // "Preferred Min. Via hole size: 0.2mm". The smallest it drills
+            // is 0.15 mm, and "0.1mm or 0.15mm hole size with any size via
+            // diameter ... will cost more": that is `jlc-advanced`.
             min_drill_diameter_nm: mm_to_nm(0.2),
-            min_annular_ring_nm: mm_to_nm(0.13),
+            // "0.2mm or 0.25mm hole size with via diameter less than 0.45mm,
+            // will cost more": the smallest via without a surcharge is a
+            // 0.2 mm hole in a 0.45 mm pad, a 0.125 mm ring.
+            min_annular_ring_nm: mm_to_nm(0.125),
+            // "PTH annular ring", 2-layer, 1 oz: "Recommended 0.25 mm or
+            // above; absolute minimum 0.18 mm".
+            min_pth_annular_ring_nm: mm_to_nm(0.18),
             design_via_diameter_nm: 0,
             microvia_drill_nm: 0,
             microvia_diameter_nm: 0,
+            // "Via hole to Track: 0.2mm" and "NPTH to Track: 0.2mm".
             min_drill_to_copper_nm: mm_to_nm(0.2),
             min_silk_to_pad_nm: default_min_silk_to_pad_nm(),
             min_silk_to_hole_nm: default_min_silk_to_hole_nm(),
@@ -514,9 +614,12 @@ impl ManufacturerProfile {
             supported_layers: Vec::new(),
             min_trace_width_nm: mm_to_nm(0.15),
             min_copper_clearance_nm: mm_to_nm(0.15),
+            default_clearance_nm: 0,
+            default_trace_width_nm: 0,
             min_copper_to_edge_nm: mm_to_nm(0.3),
             min_drill_diameter_nm: mm_to_nm(0.3),
             min_annular_ring_nm: mm_to_nm(0.15),
+            min_pth_annular_ring_nm: 0,
             design_via_diameter_nm: 0,
             microvia_drill_nm: 0,
             microvia_diameter_nm: 0,
@@ -558,9 +661,12 @@ impl ManufacturerProfile {
             supported_layers: Vec::new(),
             min_trace_width_nm: mm_to_nm(0.125),
             min_copper_clearance_nm: mm_to_nm(0.125),
+            default_clearance_nm: 0,
+            default_trace_width_nm: 0,
             min_copper_to_edge_nm: mm_to_nm(0.3),
             min_drill_diameter_nm: mm_to_nm(0.25),
             min_annular_ring_nm: mm_to_nm(0.125),
+            min_pth_annular_ring_nm: 0,
             design_via_diameter_nm: 0,
             microvia_drill_nm: 0,
             microvia_diameter_nm: 0,
@@ -661,18 +767,21 @@ impl ManufacturerProfile {
             microvia_drill_nm: mm_to_nm(0.1),
             microvia_diameter_nm: mm_to_nm(0.25),
             min_drill_diameter_nm: mm_to_nm(0.2),
-            // JLCPCB's capability page: 0.15 mm is the smallest via hole on a
-            // multilayer board, and the hole a filled and capped via-in-pad
-            // may have. See the field for the figures.
+            // "Min. Via hole size/diameter: 0.15/0.25mm", and "0.1mm or
+            // 0.15mm hole size with any size via diameter ... will cost
+            // more". Synth takes the finer hole for a filled and capped
+            // via-in-pad only; every ordinary via keeps the 0.2 mm one.
             via_in_pad_min_drill_nm: mm_to_nm(0.15),
-            // JLCPCB's capability table (https://jlcpcb.com/capabilities/Capabilities)
-            // quotes 3.5 mil (0.09 mm) trace and space on 4- and 6-layer
-            // boards, against 5 mil (0.127 mm) on 1- and 2-layer boards.
-            // The figure is for standard 1 oz outer copper; the profile has no
-            // notion of copper weight, so a stackup that declares heavier outer
-            // copper needs wider tracks than this floor allows. Clearance stays
-            // at the stock 0.127 mm.
+            // "Min. track width and spacing (1 oz)": multilayer
+            // 0.09 / 0.09 mm (3.5 / 3.5 mil). The figure is for 1 oz outer
+            // copper; the profile has no notion of copper weight, so a
+            // stackup that declares heavier outer copper needs wider tracks
+            // than this floor allows.
             min_trace_width_nm: mm_to_nm(0.09),
+            min_copper_clearance_nm: mm_to_nm(0.09),
+            // "PTH annular ring", multilayer, 1 oz: "absolute minimum
+            // 0.15 mm".
+            min_pth_annular_ring_nm: mm_to_nm(0.15),
             // Quoted on the 4- and 6-layer builds only, which is what the
             // capability descriptor has always advertised.
             supported_layers: vec![4, 6],
@@ -695,6 +804,9 @@ impl ManufacturerProfile {
             name: "jlc-hdi".to_string(),
             min_trace_width_nm: mm_to_nm(0.1),
             min_copper_clearance_nm: mm_to_nm(0.1),
+            // A board that buys this tier is drawn at its figures.
+            default_trace_width_nm: 0,
+            default_clearance_nm: 0,
             min_copper_to_edge_nm: mm_to_nm(0.2),
             min_drill_diameter_nm: mm_to_nm(0.1),
             min_annular_ring_nm: mm_to_nm(0.075),
@@ -782,10 +894,17 @@ impl ManufacturerProfile {
     #[must_use]
     pub fn for_layers(name: &str, layers: u32) -> Self {
         let named = Self::from_name(name);
-        if named.supports_layers(layers) {
+        let profile = if named.supports_layers(layers) {
             named
         } else {
             Self::jlc_standard()
+        };
+        // JLCPCB quotes a multilayer board finer tracks and a thinner ring
+        // round a part's hole than a 1- or 2-layer one.
+        if profile.name.starts_with("jlc-") && layers >= Self::JLC_MULTILAYER_FROM {
+            profile.jlc_multilayer()
+        } else {
+            profile
         }
     }
 
@@ -834,7 +953,8 @@ impl ManufacturerProfile {
 
     /// The narrowest trace and the smallest gap, in nm, that an impedance
     /// target's derived geometry may use on `board`: the stricter of
-    /// `jlc-standard`'s floors and the board's own profile's.
+    /// `jlc-standard`'s everyday figures and the board's own profile's
+    /// minimums.
     ///
     /// The board's profile is what keeps a derived width buildable: a
     /// PCBWay board (0.15 mm) must never be handed JLC's 0.127 mm. The
@@ -846,10 +966,12 @@ impl ManufacturerProfile {
     pub fn impedance_derivation_floors_nm(board: &synth_ir::Board) -> (i64, i64) {
         let (board, standard) = (Self::for_board(board), Self::jlc_standard());
         (
-            board.min_trace_width_nm.max(standard.min_trace_width_nm),
+            board
+                .min_trace_width_nm
+                .max(standard.routing_trace_width_nm()),
             board
                 .min_copper_clearance_nm
-                .max(standard.min_copper_clearance_nm),
+                .max(standard.routing_clearance_nm()),
         )
     }
 
@@ -874,9 +996,12 @@ impl ManufacturerProfile {
             supported_layers: raw.supported_layers,
             min_trace_width_nm: mm_to_nm(raw.min_trace_width_mm),
             min_copper_clearance_nm: mm_to_nm(raw.min_copper_clearance_mm),
+            default_clearance_nm: mm_to_nm(raw.default_clearance_mm),
+            default_trace_width_nm: mm_to_nm(raw.default_trace_width_mm),
             min_copper_to_edge_nm: mm_to_nm(raw.min_copper_to_edge_mm),
             min_drill_diameter_nm: mm_to_nm(raw.min_drill_diameter_mm),
             min_annular_ring_nm: mm_to_nm(raw.min_annular_ring_mm),
+            min_pth_annular_ring_nm: mm_to_nm(raw.min_pth_annular_ring_mm),
             design_via_diameter_nm: 0,
             min_drill_to_copper_nm: mm_to_nm(raw.min_drill_to_copper_mm),
             min_silk_to_pad_nm: mm_to_nm(raw.min_silk_to_pad_mm),
@@ -967,9 +1092,20 @@ struct TomlProfile {
     microvia_diameter_mm: f64,
     min_trace_width_mm: f64,
     min_copper_clearance_mm: f64,
+    /// The clearance routed at where the design states none. Left out, the
+    /// minimum.
+    #[serde(default)]
+    default_clearance_mm: f64,
+    /// The narrowest track drawn where the design asks for nothing finer.
+    /// Left out, the minimum.
+    #[serde(default)]
+    default_trace_width_mm: f64,
     min_copper_to_edge_mm: f64,
     min_drill_diameter_mm: f64,
     min_annular_ring_mm: f64,
+    /// The ring round the plated hole of a part's lead. Left out, a via's.
+    #[serde(default)]
+    min_pth_annular_ring_mm: f64,
     min_drill_to_copper_mm: f64,
     #[serde(default)]
     min_silk_to_pad_mm: f64,
@@ -1194,11 +1330,10 @@ mod tests {
         assert_eq!(advanced.min_trace_width_nm, mm_to_nm(0.09));
         assert!(advanced.min_trace_width_nm < standard.min_trace_width_nm);
 
-        // Everything else stays on the conservative floor.
-        assert_eq!(
-            advanced.min_copper_clearance_nm,
-            standard.min_copper_clearance_nm
-        );
+        // Spacing is quoted with the track: 0.09 mm on a multilayer board.
+        assert_eq!(advanced.min_copper_clearance_nm, mm_to_nm(0.09));
+
+        // Everything else stays where the standard tier has it.
         assert_eq!(
             advanced.min_copper_to_edge_nm,
             standard.min_copper_to_edge_nm
@@ -1259,13 +1394,58 @@ mod tests {
 
     #[test]
     fn jlc_standard_constants_match_jlc_docs() {
+        // JLCPCB's capabilities page, 1 oz copper, 1- and 2-layer rows.
         let p = ManufacturerProfile::jlc_standard();
-        assert_eq!(p.min_trace_width_nm, mm_to_nm(0.127));
-        assert_eq!(p.min_copper_clearance_nm, mm_to_nm(0.127));
+        assert_eq!(p.min_trace_width_nm, mm_to_nm(0.10));
+        assert_eq!(p.min_copper_clearance_nm, mm_to_nm(0.10));
         assert_eq!(p.min_copper_to_edge_nm, mm_to_nm(0.2));
         assert_eq!(p.min_drill_diameter_nm, mm_to_nm(0.2));
-        assert_eq!(p.min_annular_ring_nm, mm_to_nm(0.13));
+        // The smallest via without a surcharge: 0.2 mm hole, 0.45 mm pad.
+        assert_eq!(p.min_annular_ring_nm, mm_to_nm(0.125));
+        assert_eq!(p.min_via_diameter_nm(), mm_to_nm(0.45));
+        assert_eq!(p.pth_annular_ring_nm(), mm_to_nm(0.18));
         assert_eq!(p.min_drill_to_copper_nm, mm_to_nm(0.2));
+    }
+
+    /// A multilayer board is quoted finer tracks and spacing and a thinner
+    /// ring round a part's hole; a 2-layer board keeps the 2-layer rows.
+    #[test]
+    fn a_multilayer_jlc_board_takes_the_multilayer_rows() {
+        for name in ["", "jlcpcb", "jlc-standard"] {
+            let two = ManufacturerProfile::for_layers(name, 2);
+            assert_eq!(two.min_trace_width_nm, mm_to_nm(0.10), "{name}");
+            assert_eq!(two.min_copper_clearance_nm, mm_to_nm(0.10), "{name}");
+            assert_eq!(two.pth_annular_ring_nm(), mm_to_nm(0.18), "{name}");
+            for layers in [4, 6, 8] {
+                let many = ManufacturerProfile::for_layers(name, layers);
+                assert_eq!(many.min_trace_width_nm, mm_to_nm(0.09), "{name}");
+                assert_eq!(many.min_copper_clearance_nm, mm_to_nm(0.09), "{name}");
+                assert_eq!(many.pth_annular_ring_nm(), mm_to_nm(0.15), "{name}");
+                // The via and its hole do not change with the layer count.
+                assert_eq!(many.min_via_diameter_nm(), two.min_via_diameter_nm());
+            }
+        }
+        // Another fabricator's figures are its own on any stackup.
+        let pcbway = ManufacturerProfile::for_layers("pcbway", 4);
+        assert_eq!(pcbway.min_copper_clearance_nm, mm_to_nm(0.15));
+    }
+
+    /// The minimum is what the fabricator builds; what Synth routes at where
+    /// the design says nothing stays the everyday 5 mil, on any layer count.
+    #[test]
+    fn the_everyday_clearance_is_not_the_fabricators_minimum() {
+        for layers in [2, 4] {
+            let p = ManufacturerProfile::for_layers("", layers);
+            assert_eq!(p.routing_clearance_nm(), mm_to_nm(0.127));
+            assert_eq!(p.routing_trace_width_nm(), mm_to_nm(0.127));
+            assert!(p.min_copper_clearance_nm < p.routing_clearance_nm());
+        }
+        // A profile with no everyday figure routes at its minimum.
+        let pcbway = ManufacturerProfile::pcbway_standard();
+        assert_eq!(
+            pcbway.routing_clearance_nm(),
+            pcbway.min_copper_clearance_nm
+        );
     }
 
     #[test]

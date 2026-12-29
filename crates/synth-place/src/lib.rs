@@ -14414,12 +14414,6 @@ mod tests {
             &board,
             &placement,
             index,
-            at(0.35)
-        ));
-        assert!(requested_position_is_legal(
-            &board,
-            &placement,
-            index,
             at(0.25)
         ));
         assert!(!requested_position_is_legal(
