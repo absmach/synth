@@ -14,7 +14,7 @@ The single canonical candidate is the 14-layer board at
 
 ## Rebase state
 
-The branch was rebased onto `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`. The 204-commit replay completed with one import-test conflict; the rebase retained the new mainline plane-selection regression test. The rebased branch was pushed with force-with-lease as `f375225ad35597b9b8e8667497b1d416a69e02b3`.
+The branch merge base is current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`; no rebase is pending. Current pushed head: `2489959c1fd08248240e56e60a70d987d343c80f`.
 
 ## Review-item reconciliation
 
@@ -31,3 +31,16 @@ The electrical-design items remain open and are not implied to pass by those che
 ## Still open
 
 The latest top/bottom 3D and copper-layer images are checked in, and the PR description points to them. The remaining board work is electrical: substantiate controller/rail circuits and sequencing, review the 35 DRC warnings and impedance/current findings, and resolve unresolved reviewer threads only after fixes are verified. Keep the board labelled as a prototype and do not connect it to an ATX supply.
+
+The round-trip rule-parity review is confirmed open by a bounded Synth CLI
+import/export of the saved KiCad checkpoint. The source project specifies
+`min_track_width=0.10 mm`, `min_copper_edge_clearance=0.50 mm`, and
+`min_via_diameter=0.20 mm`; the exported project instead uses the implicit
+standard profile values `0.127 mm`, `0.30 mm`, and `0.46 mm` respectively.
+The export also adds derived project net classes where the source project has
+only its `Default` class. Its independent export quality report has 1,431 DRC
+errors and 81 warnings. This run did not replace or modify the saved routed
+checkpoint. The current round-trip gate overwrites those exported setup and
+class differences in its temporary DRC copy, so it does not prove exported
+rule parity. A separate, process-aware parity check or an explicit reviewed
+import policy is still required before resolving that thread.

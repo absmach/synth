@@ -1,6 +1,6 @@
 # MicroATX review rework plan
 
-## Current pass status (2026-12-28)
+## Current pass status (2026-12-29)
 
 The canonical candidate is the routed 14-layer board under
 `draft/ddr4-pinmap-candidate/`. Synth source, placement sidecar, saved KiCad
@@ -11,12 +11,13 @@ mistaken for the current design. Current evidence is in
 
 The saved route is topologically complete (476 nets, 1,608 assigned endpoints;
 Synth-to-PCB parity 1,608/1,608) and independent KiCad DRC reports 0 errors
-and 0 unconnected items. This is not electrical signoff: the `+12V` track has
-a 0.99 mm pad-entry neck below its 0.60 mm target, controller sequencing and
-CPU/PCH/DIMM pin maps remain unverified, and no schematic/ERC result or current
-fabrication bundle exists. The rebase is pushed at
-`f375225ad35597b9b8e8667497b1d416a69e02b3` on main
-`516255da7cd84e8223a3db9a9448b3ce3d3801a4`.
+and 0 unconnected items. Static source inspection confirms the SATA pin map,
+DIMM VDDQ sharing, SPD nets, and listed rear-I/O edge placements. This is not
+electrical signoff: the `+12V` track has a 0.99 mm pad-entry neck below its
+0.60 mm target, controller sequencing and CPU/PCH/DIMM pin maps remain
+unverified, and no schematic/ERC result or current fabrication bundle exists.
+The branch head `2489959c1fd08248240e56e60a70d987d343c80f` is pushed and based
+on current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`.
 The next pass must preserve the 14-layer saved board, add or correct only
 reviewed circuits, and route changed nets incrementally. Do not replace it
 with a fresh unrouted board or claim PSU-safe operation.
@@ -93,16 +94,26 @@ tables agree.
 
 ## Current implementation constraint
 
-A Synth import/export round trip was tested in an isolated release subdirectory
-on 2026-12-27. It lost connectivity (canonical: 430 routed nets connected;
-round-trip candidate: 373 connected, 57 open) and produced 47 blocking
-signal/power-integrity findings. Keep the canonical routed PCB as the baseline;
-do not replace it with that generated candidate. The importer writes a legacy
-copper sidecar which `build-board` does not accept as its layout-pack copper
-format. A safe update must preserve the existing canonical tracks and only
-reroute nets whose footprint endpoints are deliberately changed.
+A prior import/export experiment produced an unrouted candidate and lost
+connectivity; it is historical evidence only. The bounded 2026-12-29 export
+recorded in `review-rework-evidence.md` also failed quality and changed
+KiCad project rules. Neither temporary candidate replaced the saved 14-layer
+checkpoint. Keep that routed board as the baseline; do not run a fresh
+whole-board route or replace its copper. A safe board edit must change reviewed
+endpoints and route only affected nets.
 
 TE's 2287402-1 is an exact LGA1151 socket with an official customer-view STEP
 archive listed on the manufacturer page, but TE marks it obsolete. Add that
 model only after retrieving the exact archive and checking its dimensions and
 orientation against the existing CPU footprint.
+
+## Latest reviewer-tool changes
+
+The pushed head makes the filled-via process explicit, carries selected
+differential pairs as positive/negative tuples, and removes priority-stage
+flags that Synth never forwarded. Focused profile tests pass; the router tool
+suite passes 92 tests (one skipped). One review thread remains open for
+independent KiCad setup/netclass/project-rule parity. A bounded import/export
+confirmed that the current DRC gate's temporary normalization hides concrete
+rule differences; see `review-rework-evidence.md`. Do not mark this review item
+resolved or treat the temporary export as the routed checkpoint.
