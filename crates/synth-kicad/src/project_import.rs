@@ -111,6 +111,11 @@ pub struct ImportReport {
     pub parts_generated: usize,
     /// Rule areas imported as Synth keepouts.
     pub keepouts: usize,
+    /// Copper zones written into the source as `pour` statements with their
+    /// outline: the regions of a split layer and the local fills, which no
+    /// `plane` declaration covers.
+    #[serde(default)]
+    pub pours: usize,
     /// Net classes imported from the `.kicad_pro`, in file order.
     pub netclasses: Vec<String>,
     /// Whether the board's stackup was imported.
@@ -155,6 +160,7 @@ impl ImportReport {
             parts_matched: 0,
             parts_generated: 0,
             keepouts: 0,
+            pours: 0,
             netclasses: Vec::new(),
             stackup: false,
             drc_rules: 0,
@@ -296,8 +302,9 @@ pub fn import_kicad_project(
     net_classes.lower_minimums_to(&used, &mut report);
     net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
     rules::read(request.board).apply(&mut net_classes, &mut report);
-    for (net, layers) in planes(&board, &matched, outline.as_ref()) {
-        net_classes.add_plane(&net, layers, net_voltage(&net) == Some(0.0));
+    let planes = planes(&board, &matched, outline.as_ref());
+    for (net, layers) in &planes {
+        net_classes.add_plane(net, layers.clone(), net_voltage(net) == Some(0.0));
     }
     report.netclasses = net_classes
         .classes
@@ -313,6 +320,7 @@ pub fn import_kicad_project(
         outline.as_ref(),
         stackup.as_deref(),
         &net_classes,
+        &planes,
         &mut report,
     );
     report.nets = matched.nets.len();
@@ -1474,6 +1482,7 @@ fn render_source(
     outline: Option<&BoardOutline>,
     stackup: Option<&[StackupEntry]>,
     net_classes: &settings::NetClasses,
+    planes: &BTreeMap<String, Vec<String>>,
     report: &mut ImportReport,
 ) -> String {
     let mut out = String::new();
@@ -1662,6 +1671,8 @@ fn render_source(
     }
 
     let mut lone_pins: BTreeSet<String> = BTreeSet::new();
+    // The nets the source declares. A pour can only name one of these.
+    let mut written_nets: BTreeSet<&str> = BTreeSet::new();
     let part_no_connects = part_no_connect_pins(&matched.parts);
     for (net, endpoints) in &matched.nets {
         if endpoints.is_empty() {
@@ -1689,6 +1700,7 @@ fn render_source(
             continue;
         }
         let _ = writeln!(out);
+        written_nets.insert(net.as_str());
         let list = endpoints
             .iter()
             .map(|(refdes, pin)| format!("{refdes}.{pin}"))
@@ -1743,6 +1755,26 @@ fn render_source(
             &net,
             format!("net `{net}` has no pad on the board; it was not imported"),
         );
+    }
+
+    for pour in import_pours(board, &written_nets, planes, outline, report) {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "  pour \"{}\" {{", escape(&pour.net));
+        let vertices = pour
+            .polygon
+            .iter()
+            .map(|point| format!("({}mm, {}mm)", trim_nm(point.x_nm), trim_nm(point.y_nm)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = writeln!(out, "    polygon {vertices}");
+        let layers = pour
+            .layers
+            .iter()
+            .map(|layer| format!("\"{layer}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let _ = writeln!(out, "    layers {layers}");
+        let _ = writeln!(out, "  }}");
     }
 
     if !matched.no_connects.is_empty() {
@@ -1848,7 +1880,7 @@ type PolygonEdges = Vec<Vec<(CoveragePoint, CoveragePoint)>>;
 /// edges as an event. Between consecutive events, the union's horizontal
 /// width is linear, so the trapezoid area is exact. This avoids counting
 /// overlapping KiCad zone fills more than once.
-fn polygon_union_area(polygons: &[CoveragePolygon]) -> f64 {
+pub(crate) fn polygon_union_area(polygons: &[CoveragePolygon]) -> f64 {
     let edges: PolygonEdges = polygons
         .iter()
         .map(|polygon| {
@@ -2399,6 +2431,214 @@ fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedK
     }
     report.keepouts = out.len();
     out
+}
+
+/// A copper zone as a Synth `pour`: one outline on one or more layers.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct ImportedPour {
+    net: String,
+    layers: Vec<String>,
+    /// The outline in board coordinates, exactly as the board has it.
+    polygon: Vec<synth_drc::pcb_read::Point>,
+}
+
+/// Every copper zone that no `plane` declaration reproduces, as a `pour` with
+/// the zone's own outline: the regions of a layer split between supplies, and
+/// the local fills on signal layers.
+///
+/// `planes` is what [`planes`] gave each net. A zone on a layer its net holds
+/// as a plane is left out, because the exporter floods that layer with the
+/// net already; this is also the rule for ground, whose plane layers are
+/// declared the same way. Every other zone on a declared net is written,
+/// including the zones of a supply that has a plane on some other layer.
+///
+/// A `pour` is one closed polygon of straight edges. A zone that is more than
+/// that is imported as far as the statement reaches and reported with
+/// `W-SYNTH-KICAD-109`; so is a zone that cannot be imported at all. Nothing
+/// is left out without a line in the report.
+///
+/// The statements come out sorted by net, layers and outline, so two imports
+/// of one board write the same source whatever order the board lists its
+/// zones in.
+fn import_pours(
+    board: &PcbBoard,
+    written_nets: &BTreeSet<&str>,
+    planes: &BTreeMap<String, Vec<String>>,
+    outline: Option<&BoardOutline>,
+    report: &mut ImportReport,
+) -> Vec<ImportedPour> {
+    const CODE: &str = "W-SYNTH-KICAD-109";
+    let copper = board.copper_layers();
+    let to_mm = |points: &[synth_drc::pcb_read::Point]| -> CoveragePolygon {
+        points.iter().map(|p| (p.x_mm(), p.y_mm())).collect()
+    };
+    let area = |points: &[synth_drc::pcb_read::Point]| polygon_union_area(&[to_mm(points)]);
+    let board_area = outline.map_or(0.0, |outline| {
+        polygon_union_area(std::slice::from_ref(&outline.polygon))
+    });
+    let mut out: BTreeSet<ImportedPour> = BTreeSet::new();
+    for zone in board.zones.iter().filter(|zone| !zone.rule_area) {
+        let label = zone
+            .net_name
+            .as_deref()
+            .or(zone.name.as_deref())
+            .unwrap_or("zone")
+            .to_string();
+        let Some(net) = zone.net_name.as_deref().filter(|net| !net.is_empty()) else {
+            report.warn(
+                CODE,
+                "zone",
+                &label,
+                "the copper zone is on no net; a `pour` fills a net, so the zone was not imported",
+            );
+            continue;
+        };
+        if !written_nets.contains(net) {
+            report.warn(
+                CODE,
+                "zone",
+                &label,
+                format!(
+                    "the copper zone is on net `{net}`, which the imported source does not declare; the zone was not imported"
+                ),
+            );
+            continue;
+        }
+        let mut layers: Vec<String> = Vec::new();
+        for layer in &zone.layers {
+            if !copper.contains(layer) {
+                report.warn(
+                    CODE,
+                    "zone",
+                    &label,
+                    format!(
+                        "the zone names layer `{layer}`, which is not one of the board's copper layers; that layer was not imported"
+                    ),
+                );
+            } else if !layers.contains(layer)
+                && !planes
+                    .get(net)
+                    .is_some_and(|held| held.iter().any(|plane| plane == layer))
+            {
+                layers.push(layer.clone());
+            }
+        }
+        if layers.is_empty() {
+            // Every layer of the zone is a declared plane of its net.
+            continue;
+        }
+        // The reader repeats each outline once per layer; one copy is enough.
+        let first_layer = zone.outlines.first().map(|(layer, _)| layer.clone());
+        let mut loops: Vec<&Vec<synth_drc::pcb_read::Point>> = zone
+            .outlines
+            .iter()
+            .filter(|(layer, _)| Some(layer) == first_layer.as_ref())
+            .map(|(_, points)| points)
+            .collect();
+        if loops.is_empty() {
+            report.warn(
+                CODE,
+                "zone",
+                &label,
+                format!(
+                    "the zone on {} has no outline polygon; it was not imported",
+                    layers.join(", ")
+                ),
+            );
+            continue;
+        }
+        // KiCad writes a cutout as one more polygon of the zone. The largest
+        // loop is the outline; a loop inside it is a hole in it.
+        loops.sort_by(|a, b| area(b).total_cmp(&area(a)));
+        let outer = to_mm(loops[0]);
+        let (holes, islands): (Vec<_>, Vec<_>) = loops[1..].iter().partition(|inner| {
+            let both = polygon_union_area(&[outer.clone(), to_mm(inner)]);
+            both <= polygon_union_area(std::slice::from_ref(&outer)) + POUR_AREA_EPSILON_MM2
+        });
+        if !holes.is_empty() {
+            report.warn(
+                CODE,
+                "zone",
+                &label,
+                format!(
+                    "the zone on {} has {} cutout(s), which a `pour` cannot express; its outer outline was imported and the pour fills the cutouts",
+                    layers.join(", "),
+                    holes.len()
+                ),
+            );
+        }
+        // Outline text only: the stored fills follow it in the block.
+        let declared = zone
+            .source
+            .split("(filled_polygon")
+            .next()
+            .unwrap_or_default();
+        if declared.contains("(arc") {
+            report.warn(
+                CODE,
+                "zone",
+                &label,
+                format!(
+                    "the zone on {} has curved edges, which a `pour` cannot express; each was imported as a straight edge between its ends",
+                    layers.join(", ")
+                ),
+            );
+        }
+        for polygon in std::iter::once(&loops[0]).chain(islands) {
+            if area(polygon) <= POUR_AREA_EPSILON_MM2 {
+                report.warn(
+                    CODE,
+                    "zone",
+                    &label,
+                    format!(
+                        "an outline of the zone on {} encloses no area; it was not imported",
+                        layers.join(", ")
+                    ),
+                );
+                continue;
+            }
+            if let Some(outline) = outline {
+                let both = polygon_union_area(&[outline.polygon.clone(), to_mm(polygon)]);
+                if both >= board_area + area(polygon) - POUR_AREA_EPSILON_MM2 {
+                    report.warn(
+                        CODE,
+                        "zone",
+                        &label,
+                        format!(
+                            "the zone on {} lies wholly outside the board outline; it was not imported",
+                            layers.join(", ")
+                        ),
+                    );
+                    continue;
+                }
+            }
+            out.insert(ImportedPour {
+                net: net.to_string(),
+                layers: layers.clone(),
+                polygon: (*polygon).clone(),
+            });
+        }
+    }
+    report.pours = out.len();
+    out.into_iter().collect()
+}
+
+/// Below this an area is none: one square micrometre, and the slack the
+/// union-area sums above are compared with.
+const POUR_AREA_EPSILON_MM2: f64 = 1e-6;
+
+/// A nanometre coordinate in millimetres, exact, without trailing zeros. A
+/// zone outline is written to the nanometre so that the exported zone lands
+/// where the imported one was.
+fn trim_nm(value_nm: i64) -> String {
+    let sign = if value_nm < 0 { "-" } else { "" };
+    let magnitude = value_nm.unsigned_abs();
+    let text = format!(
+        "{sign}{}.{:06}",
+        magnitude / 1_000_000,
+        magnitude % 1_000_000
+    );
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// A millimetre value without a trailing run of zeros, which keeps the

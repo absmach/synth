@@ -790,22 +790,44 @@ pub struct GroundDomain {
     pub source_span: Span,
 }
 
-/// A copper fill on one net, bounded to the pads of the parts it names.
+/// A copper fill on one net.
 ///
-/// The region is the bounding box of the `around` parts' pads on `net`, grown
-/// by `margin`, on each of `layers` (empty means the top copper). It is
-/// poured after routing and connects solidly to every pad of the net inside
-/// it, so the copper between those pads keeps its width wherever the router
-/// necked a track down.
+/// The region is given one of two ways. With `around`, it is the bounding box
+/// of the named parts' pads on `net`, grown by `margin`, on each of `layers`
+/// (empty means the top copper); that fill connects solidly to every pad of
+/// the net inside it, so the copper between those pads keeps its width
+/// wherever the router necked a track down. With `polygon`, it is that
+/// polygon, in board coordinates, on each of `layers`: the way one copper
+/// layer is split between supplies.
+///
+/// Either way it is poured after routing. Exactly one of `around` and
+/// `polygon` is non-empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Pour {
     pub net: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub around: Vec<String>,
+    /// The region's vertices in order, in board coordinates: the frame part
+    /// placements and a keepout's `at` use, not shifted by anything. The
+    /// last vertex joins the first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub polygon: Vec<(Length, Length)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub margin: Option<Length>,
     pub source_span: Span,
+}
+
+impl Pour {
+    /// The polygon's vertices in millimetres. Empty for an `around` pour.
+    #[must_use]
+    pub fn polygon_mm(&self) -> Vec<(f64, f64)> {
+        self.polygon
+            .iter()
+            .map(|(x, y)| (x.to_mm(), y.to_mm()))
+            .collect()
+    }
 }
 
 /// A signal declared to cross a ground domain boundary, and how its return

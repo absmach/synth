@@ -507,48 +507,10 @@ impl Parser {
             }
             Some("polygon") => {
                 self.bump();
-                let mut points = Vec::new();
-                while matches!(self.peek_kind(), TokenKind::LParen) {
-                    self.bump();
-                    let x = self.expect_value()?;
-                    if !matches!(self.peek_kind(), TokenKind::Comma) {
-                        self.emit(
-                            self.peek().span,
-                            "E-SYNTH-PARSE-053",
-                            "expected `,` between a polygon vertex's coordinates",
-                            "`(<x>, <y>)`, e.g. `(40mm, 20mm)`",
-                            self.describe_current(),
-                            None,
-                        );
-                        return None;
-                    }
-                    self.bump();
-                    let y = self.expect_value()?;
-                    if !matches!(self.peek_kind(), TokenKind::RParen) {
-                        self.emit(
-                            self.peek().span,
-                            "E-SYNTH-PARSE-054",
-                            "expected `)` after a polygon vertex",
-                            "`(<x>, <y>)`, e.g. `(40mm, 20mm)`",
-                            self.describe_current(),
-                            None,
-                        );
-                        return None;
-                    }
-                    self.bump();
-                    points.push((x, y));
-                }
-                if points.len() < 3 {
-                    self.emit(
-                        self.peek().span,
-                        "E-SYNTH-PARSE-055",
-                        "a polygon outline needs at least three vertices",
-                        "`outline polygon (0mm, 0mm) (40mm, 0mm) (40mm, 20mm)`",
-                        format!("{} vertex(es)", points.len()),
-                        None,
-                    );
-                    return None;
-                }
+                let points = self.parse_polygon_vertices(
+                    "a polygon outline",
+                    "`outline polygon (0mm, 0mm) (40mm, 0mm) (40mm, 20mm)`",
+                )?;
                 OutlineKindAst::Polygon { points }
             }
             _ => {
@@ -3005,7 +2967,61 @@ impl Parser {
         }
     }
 
-    /// `pour "NET" { around REF, REF  layers "F.Cu", …  margin 0.4mm }`.
+    /// The `(x, y) (x, y) …` vertex list after a `polygon` keyword, already
+    /// consumed. `what` names the polygon in the too-few-vertices message
+    /// ("a polygon outline") and `example` shows a whole statement.
+    fn parse_polygon_vertices(
+        &mut self,
+        what: &str,
+        example: &str,
+    ) -> Option<Vec<(ValueWithUnit, ValueWithUnit)>> {
+        let mut points = Vec::new();
+        while matches!(self.peek_kind(), TokenKind::LParen) {
+            self.bump();
+            let x = self.expect_value()?;
+            if !matches!(self.peek_kind(), TokenKind::Comma) {
+                self.emit(
+                    self.peek().span,
+                    "E-SYNTH-PARSE-053",
+                    "expected `,` between a polygon vertex's coordinates",
+                    "`(<x>, <y>)`, e.g. `(40mm, 20mm)`",
+                    self.describe_current(),
+                    None,
+                );
+                return None;
+            }
+            self.bump();
+            let y = self.expect_value()?;
+            if !matches!(self.peek_kind(), TokenKind::RParen) {
+                self.emit(
+                    self.peek().span,
+                    "E-SYNTH-PARSE-054",
+                    "expected `)` after a polygon vertex",
+                    "`(<x>, <y>)`, e.g. `(40mm, 20mm)`",
+                    self.describe_current(),
+                    None,
+                );
+                return None;
+            }
+            self.bump();
+            points.push((x, y));
+        }
+        if points.len() < 3 {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-055",
+                &format!("{what} needs at least three vertices"),
+                example,
+                format!("{} vertex(es)", points.len()),
+                None,
+            );
+            return None;
+        }
+        Some(points)
+    }
+
+    /// `pour "NET" { around REF, REF  layers "F.Cu", …  margin 0.4mm }`, or
+    /// `pour "NET" { polygon (x, y) (x, y) (x, y) …  layers "In2.Cu", … }`.
     fn parse_pour(&mut self) -> Option<PourStmt> {
         let start = self.peek().span.byte_start;
         self.bump(); // consume `pour`
@@ -3023,6 +3039,7 @@ impl Parser {
         }
         self.bump();
         let mut around = Vec::new();
+        let mut polygon = Vec::new();
         let mut layers = Vec::new();
         let mut margin = None;
         loop {
@@ -3041,6 +3058,24 @@ impl Parser {
                             break;
                         }
                     }
+                }
+                TokenKind::Ident(word) if word == "polygon" => {
+                    self.bump();
+                    let Some(points) = self.parse_polygon_vertices(
+                        "a pour polygon",
+                        "`polygon (0mm, 0mm) (40mm, 0mm) (40mm, 20mm)`",
+                    ) else {
+                        // Leave the block, so its other attributes are not
+                        // read as board statements and reported again.
+                        while !matches!(self.peek_kind(), TokenKind::RBrace | TokenKind::Eof) {
+                            self.bump();
+                        }
+                        if matches!(self.peek_kind(), TokenKind::RBrace) {
+                            self.bump();
+                        }
+                        return None;
+                    };
+                    polygon = points;
                 }
                 TokenKind::KwLayers => {
                     self.bump();
@@ -3062,7 +3097,7 @@ impl Parser {
                         self.peek().span,
                         "E-SYNTH-PARSE-056",
                         "unexpected attribute inside pour",
-                        "`around REF, …`, `layers \"F.Cu\", …` or `margin <length>`",
+                        "`around REF, …` or `polygon (x, y) …`, `layers \"F.Cu\", …` or `margin <length>`",
                         self.describe_current(),
                         None,
                     );
@@ -3074,13 +3109,38 @@ impl Parser {
             self.bump();
         }
         let end = self.last_offset();
-        if around.is_empty() {
+        // The region is given exactly one way; each other shape of the block
+        // is refused here, so nothing later has to guess what was meant.
+        let refusal = match (around.is_empty(), polygon.is_empty()) {
+            (true, true) => Some((
+                "pour names no region to fill",
+                "`around REF, …` with at least one part on the net, or `polygon (x, y) …`",
+                "neither an `around` list nor a `polygon`",
+            )),
+            (false, false) => Some((
+                "pour gives its region twice",
+                "either `around REF, …` or `polygon (x, y) …`, not both",
+                "both an `around` list and a `polygon`",
+            )),
+            (true, false) if margin.is_some() => Some((
+                "pour gives a margin to a polygon",
+                "`margin` only with `around`; a polygon is filled exactly as drawn",
+                "`margin` beside `polygon`",
+            )),
+            (true, false) if layers.is_empty() => Some((
+                "pour gives a polygon and no layer",
+                "`layers \"<copper layer>\", …` naming the layers the polygon is on",
+                "a `polygon` with no `layers`",
+            )),
+            _ => None,
+        };
+        if let Some((title, expected, found)) = refusal {
             self.emit(
                 Span::new(start, end),
                 "E-SYNTH-PARSE-056",
-                "pour names no part to pour around",
-                "`around REF, …` with at least one part on the net",
-                "no `around` list".to_string(),
+                title,
+                expected,
+                found.to_string(),
                 None,
             );
             return None;
@@ -3088,6 +3148,7 @@ impl Parser {
         Some(PourStmt {
             net,
             around,
+            polygon,
             layers,
             margin,
             span: Span::new(start, end),

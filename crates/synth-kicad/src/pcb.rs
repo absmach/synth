@@ -35,7 +35,7 @@
 //! )
 //! ```
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm, nm_to_mm};
@@ -189,6 +189,19 @@ pub fn build_pcb_with(
         power: power_layers,
         per_rail: rail_plane_layers,
     } = plane_layers(board, &rails);
+
+    // Pours and the fence vias that tie them share one edge, the delivered
+    // outline's: a sidecar outline can reach past the placer's rectangle or
+    // stop short of it, and a via outside its pour ties nothing.
+    let board_edge = delivered_edge(outline, placement);
+    // A layer is a plane when a supply was given it, a net class declares it,
+    // or polygon pours cover enough of it.
+    let mut plane_typed_layers = declared_planes(board, &power_layers);
+    for layer in poured_plane_layers(board, outline, board_edge) {
+        if !plane_typed_layers.contains(&layer) {
+            plane_typed_layers.push(layer);
+        }
+    }
 
     let mut children = vec![
         pair("version", Sexp::atom("20260206")),
@@ -367,11 +380,6 @@ pub fn build_pcb_with(
             )
         })
         .collect();
-
-    // Pours and the fence vias that tie them share one edge, the delivered
-    // outline's: a sidecar outline can reach past the placer's rectangle or
-    // stop short of it, and a via outside its pour ties nothing.
-    let board_edge = delivered_edge(outline, placement);
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
         if imported.is_some() {
@@ -671,15 +679,17 @@ pub fn build_pcb_with(
         ));
     }
 
-    // Declared copper fills (`pour "NET" { around … }`): one zone per layer
-    // round the named parts' pads on the net, above the ground pours so the
-    // fill wins where the two overlap.
+    // Declared copper fills (`pour "NET" { around … }` or `{ polygon … }`):
+    // one zone per layer, round the named parts' pads on the net or over the
+    // polygon, above the ground pours so the fill wins where the two overlap.
     children.extend(pour_zones(
         board,
         placement,
         board_edge,
         &net_id_lookup,
         project,
+        plane_nets.len(),
+        imported,
     ));
 
     // Declared planes (`netclass "PWR" { plane }`): flood a zone for each
@@ -3577,16 +3587,132 @@ fn clip_half_plane(
     out
 }
 
-/// Priority of a declared `pour`: above every ground pour, which number from
-/// one up to the count of ground nets.
+/// Priority of a `pour` round parts: above every ground pour, which number
+/// from one up to the count of ground nets, and above every polygon pour, so
+/// the fill a high-current path was given is not swallowed by a region.
 const POUR_ZONE_PRIORITY: u8 = 100;
 
 /// Margin round a `pour`'s pads when the declaration gives none, in mm.
 const POUR_DEFAULT_MARGIN_MM: f64 = 0.4;
 
-/// The zones every declared `pour` draws: the bounding box of the `around`
-/// parts' pads on the net, grown by the margin and kept inside the board
-/// edge, on each listed layer (the top copper when none is listed).
+/// How much of the board polygon pours must cover on an inner layer for the
+/// layer to be typed as a plane. A layer split between supplies is a plane
+/// although no net owns all of it: routers must keep signals off it, and the
+/// reference-plane checks must measure it. A local fill under one part covers
+/// far less than half and leaves its layer a signal layer. The same share
+/// makes a zone a plane on import (`PLANE_SHARE` in `project_import.rs`).
+const POURED_PLANE_SHARE: f64 = 0.5;
+
+/// The inner layers that polygon pours make planes: those on which the pours
+/// together cover at least [`POURED_PLANE_SHARE`] of the board.
+///
+/// Every polygon pour counts, whatever its net: a region poured by hand is a
+/// supply or a reference, and an imported supply is often named in a way
+/// (`VCCINT`) that nothing identifies as a rail. Copper drawn past the board
+/// edge does not count.
+fn poured_plane_layers(
+    board: &Board,
+    outline: &[synth_layout::sidecar::SidecarPoint],
+    board_edge: Rect,
+) -> Vec<&'static str> {
+    if board.pours.iter().all(|pour| pour.polygon.is_empty()) {
+        return Vec::new();
+    }
+    let edge: Vec<(f64, f64)> = if outline.len() >= 3 {
+        outline.iter().map(|point| (point.x, point.y)).collect()
+    } else {
+        let (min, max) = (board_edge.min, board_edge.max);
+        vec![
+            (nm_to_mm(min.x_nm), nm_to_mm(min.y_nm)),
+            (nm_to_mm(max.x_nm), nm_to_mm(min.y_nm)),
+            (nm_to_mm(max.x_nm), nm_to_mm(max.y_nm)),
+            (nm_to_mm(min.x_nm), nm_to_mm(max.y_nm)),
+        ]
+    };
+    let union_area = crate::project_import::polygon_union_area;
+    let whole = union_area(std::slice::from_ref(&edge));
+    if whole <= 0.0 {
+        return Vec::new();
+    }
+    inner_plane_layers(board.layers)
+        .into_iter()
+        .filter(|layer| {
+            let mut regions: Vec<Vec<(f64, f64)>> = board
+                .pours
+                .iter()
+                .filter(|pour| pour.layers.iter().any(|name| name == layer))
+                .map(synth_ir::Pour::polygon_mm)
+                .filter(|polygon| polygon.len() >= 3)
+                .collect();
+            if regions.is_empty() {
+                return false;
+            }
+            // The part of the pours inside the board: what they cover, plus
+            // the board, less what the two cover together.
+            let poured = union_area(&regions);
+            regions.push(edge.clone());
+            let inside = poured + whole - union_area(&regions);
+            inside >= POURED_PLANE_SHARE * whole
+        })
+        .collect()
+}
+
+/// The priority of each polygon pour's zone, by pour index and layer.
+///
+/// Every one is above the ground pours (`1..=ground_count`) and so above the
+/// planes, and below a pour round parts. Among the polygon pours on one layer
+/// a smaller area gets a higher priority, so a region drawn inside another is
+/// cut out of it and not swallowed. Pours of equal area keep source order.
+///
+/// A zone priority is one byte. Past the room between the grounds and
+/// [`POUR_ZONE_PRIORITY`], the smallest regions on a layer share the top
+/// value; that takes about a hundred regions on one layer.
+fn polygon_pour_priorities(board: &Board, ground_count: usize) -> HashMap<(usize, &str), u8> {
+    let area = |pour: &synth_ir::Pour| {
+        let points = pour.polygon_mm();
+        let twice: f64 = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+            .sum();
+        twice.abs() / 2.0
+    };
+    let mut by_layer: BTreeMap<&str, Vec<(usize, f64)>> = BTreeMap::new();
+    for (index, pour) in board.pours.iter().enumerate() {
+        if pour.polygon.is_empty() {
+            continue;
+        }
+        for layer in &pour.layers {
+            by_layer
+                .entry(layer.as_str())
+                .or_default()
+                .push((index, area(pour)));
+        }
+    }
+    let top = usize::from(POUR_ZONE_PRIORITY - 1);
+    let mut out = HashMap::new();
+    for (layer, mut pours) in by_layer {
+        // Largest first; the sort is stable, so equal areas keep their order.
+        pours.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (rank, (index, _)) in pours.into_iter().enumerate() {
+            let priority = (ground_count + 1 + rank).min(top);
+            out.insert((index, layer), u8::try_from(priority).unwrap_or(u8::MAX));
+        }
+    }
+    out
+}
+
+/// The zones every declared `pour` draws, on each listed layer.
+///
+/// A pour round parts covers the bounding box of the `around` parts' pads on
+/// the net, grown by the margin and kept inside the board edge (on the top
+/// copper when no layer is listed). A polygon pour covers its polygon exactly
+/// as written, in board coordinates; KiCad fills only the part inside the
+/// board edge.
+///
+/// A polygon pour is skipped on a layer where the imported copper already
+/// brings a zone of its net: that zone is the board's own, with its fill, and
+/// a second one on top would replace it with an unfilled copy.
 ///
 /// A pour that does not resolve (an unknown net, no placed pad on it) draws
 /// nothing; `E-SYNTH-POUR-001` has already refused the design at validate.
@@ -3596,7 +3722,10 @@ fn pour_zones(
     board_edge: Rect,
     net_id_lookup: &HashMap<synth_ir::NetId, u32>,
     project: &Uuid,
+    ground_count: usize,
+    imported: Option<&BTreeSet<(String, String)>>,
 ) -> Vec<Sexp> {
+    let priorities = polygon_pour_priorities(board, ground_count);
     let mut out = Vec::new();
     for (index, pour) in board.pours.iter().enumerate() {
         let Some(net) = board.nets.iter().find(|net| net.name == pour.net) else {
@@ -3605,6 +3734,40 @@ fn pour_zones(
         let Some(&pcb_net) = net_id_lookup.get(&net.id) else {
             continue;
         };
+        if !pour.polygon.is_empty() {
+            let region: Vec<synth_geometry::Point> = pour
+                .polygon
+                .iter()
+                .map(|(x, y)| synth_geometry::Point::new(x.0, y.0))
+                .collect();
+            if region.len() < 3 {
+                continue;
+            }
+            for layer in &pour.layers {
+                if imported.is_some_and(|zones| zones.contains(&(net.name.clone(), layer.clone())))
+                {
+                    continue;
+                }
+                out.push(build_zone(
+                    board_edge,
+                    layer,
+                    pcb_net,
+                    &net.name,
+                    project,
+                    &format!("pour/{index}/{}/{layer}", net.name),
+                    priorities
+                        .get(&(index, layer.as_str()))
+                        .copied()
+                        .unwrap_or(POUR_ZONE_PRIORITY - 1),
+                    Some(&region),
+                    // A region of a supply meets its pads as a plane does:
+                    // solid on surface pads, spokes on plated holes, which
+                    // could not be soldered into solid copper.
+                    plane_joins(board, net.id),
+                ));
+            }
+            continue;
+        }
         let Some(region) = pour_region(board, placement, net, pour) else {
             continue;
         };

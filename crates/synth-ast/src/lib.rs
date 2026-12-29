@@ -915,7 +915,9 @@ pub struct GroundDomainStmt {
     pub span: Span,
 }
 
-/// A copper fill on one net, bounded to the parts it joins:
+/// A copper fill on one net. Its region is given one of two ways.
+///
+/// Round the parts it joins:
 ///
 /// ```synth
 /// pour "SHUNT_V" {
@@ -929,10 +931,28 @@ pub struct GroundDomainStmt {
 /// grown by `margin`, on each listed copper layer. It gives a high-current
 /// path a width the router cannot neck down: the router draws tracks, and the
 /// fill is poured after it, solid-connected to every pad of the net inside it.
+///
+/// Or as an explicit polygon in board coordinates:
+///
+/// ```synth
+/// pour "P1V2" {
+///   polygon (12.5mm, 30mm) (80mm, 30mm) (80mm, 64mm) (12.5mm, 64mm)
+///   layers "In5.Cu"
+/// }
+/// ```
+///
+/// This is how a copper layer is split between supplies. Exactly one of
+/// `around` and `polygon` is given; the parser refuses a pour with neither
+/// or with both.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PourStmt {
     pub net: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub around: Vec<String>,
+    /// The region's vertices in order, as `(x, y)` board coordinates. Empty
+    /// for an `around` pour.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub polygon: Vec<(ValueWithUnit, ValueWithUnit)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
