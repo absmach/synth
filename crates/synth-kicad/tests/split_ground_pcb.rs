@@ -794,6 +794,34 @@ fn a_declared_ground_plane_layer_is_typed_as_a_plane() {
     }
 }
 
+/// A declared four-layer ground plane leaves any other inner layer usable for signals.
+#[test]
+fn a_four_layer_ground_plane_does_not_claim_undeclared_inner_layers() {
+    let source = r#"board "four_layer_planes" {
+  layers 4
+  netclass "GND plane" { plane "In1.Cu" }
+  component C1: capacitor "c_generic_0603" value "100nF"
+  component C2: capacitor "c_generic_0603" value "100nF"
+  power "GND" 0v class "GND plane" { C1.p2, C2.p2 }
+  power "VCC" 3.3v { C1.p1, C2.p1 }
+}
+"#;
+    let pcb = export_pcb(source, "four-layer-typed-planes");
+    let kind = |layer: &str| {
+        let line = pcb
+            .lines()
+            .find(|line| line.contains(&format!("\"{layer}\" ")) && !line.contains("(layer "))
+            .unwrap_or_else(|| panic!("{layer} is not in the layer table"));
+        line.split_whitespace()
+            .nth(2)
+            .unwrap()
+            .trim_end_matches(')')
+            .to_string()
+    };
+    assert_eq!(kind("In1.Cu"), "power");
+    assert_eq!(kind("In2.Cu"), "signal");
+}
+
 /// The project file states the design's own minimums, so that KiCad and the
 /// router hold them. A weaker one leaves the manufacturer's limit.
 #[test]

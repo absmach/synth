@@ -4038,8 +4038,7 @@ fn build_layers(layer_count: u32, power_layers: &[&str], declared: bool) -> Sexp
     let mut layers = vec![layer(0, "F.Cu", "signal", None)];
     // KiCad 10 uses even copper IDs.
     for (id, name) in (4..).step_by(2).zip(inner_plane_layers(layer_count)) {
-        let kind = if layer_count == 4
-            || (!declared && matches!(name, "In1.Cu" | "In4.Cu"))
+        let kind = if (!declared && (layer_count == 4 || matches!(name, "In1.Cu" | "In4.Cu")))
             || power_layers.contains(&name)
         {
             "power"
