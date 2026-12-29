@@ -1,46 +1,25 @@
-# MicroATX reviewer rework evidence
+# Desktop motherboard review evidence
 
-The single canonical candidate is the 14-layer board at
-[`draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb`](draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb), with its Synth source and placement sidecar beside it. The old 12-layer board is superseded. The large imported `.copper.toml` snapshot is removed because it was not rebuilt from the current 204-component source.
+## Canonical checkpoint
 
-## Current checkpoint
+The canonical 14-layer candidate is [`draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb`](draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb). It is paired with `i5_9400_b360_microatx_ddr4_pinmap_candidate.synth` and its placement sidecar in the same directory. The saved board now has 230 footprints, matching the 230 Synth components.
 
-- Synth validation, using the platform's `user-registry`: 0 error-level diagnostics and 188 warnings. Warnings still include prototype parts that have not been reviewed, differential-impedance estimates, and current/power concerns.
-- Synth-IR-to-KiCad parity on the saved board: 476 nets and 1,608 connected endpoints, with no missing or extra pads (`draft/ddr4-pinmap-candidate/netlist-parity-14layer.json`, hashes recorded).
-- Independent KiCad 10.0.9 DRC with zones refilled: 0 errors, 0 unconnected items, 35 warnings. The exact report is `draft/ddr4-pinmap-candidate/final-14layer-drc.json`; no ERC is claimed because there is no schematic.
-- Incremental KRT updates connected all 23 `+12V` multipoint pads, widened 593.74 of 594.73 mm to 0.60 mm, and connected `U3.ENABLE` to `PCH_SLP_S3_N` (3/3 pads, five vias, no escalation). A 0.99 mm `+12V` pad-entry section remains 0.30 mm wide. Rail ampacity and the pad neck still need power review; DRC does not prove them safe.
-- Source topology includes SATA TX coupling on J5–J8 and the standard SATA 7-pin ground/data assignment. CPU and DIMM VDDQ share the 1.2 V net. The prototype VRM's U3 VDDQ contact is typed as a sense input (not a second rail output) to avoid paralleling it with the separate DDR buck. Both DIMM SPD buses are connected and their straps select distinct 0x50/0x51 addresses. The CPU/PCH maps and DDR electrical timing are still not independently signed off.
-- The board includes modeled +5VSB/+3V3SB, PS_ON#, PWR_OK, PCH control, DDR enable/PGOOD, RTC, clock and front-panel nets. Their connection is not evidence of valid startup sequencing.
+- Independent Synth IR to KiCad pad/net parity passes: 488 nets, 1,711 connected endpoints, 230 components on each side, no missing or extra pads. Exact source and board SHA-256 values are in `draft/ddr4-pinmap-candidate/netlist-parity-14layer.json`.
+- KiCadRoutingTools whole-board connectivity passes with zero unconnected nets after zone refill.
+- KiCad 10.0.9 DRC was rerun with `--severity-all --refill-zones` on that exact saved board. It reports 198 violations and zero unconnected items. The report and exact source/board hashes are in `draft/ddr4-pinmap-candidate/final-14layer-drc.json`. This is not a clean DRC or fabrication signoff.
+- The DRC count improved from 263 violations and 36 unconnected items on the earlier 230-footprint checkpoint to 198 violations and zero unconnected items on the saved candidate. The remaining errors include shorts, copper clearances, solder-mask bridges, hole clearances, courtyard overlaps, track widths, and a starved thermal. Review and fix them before claiming a DRC pass.
+- `verify_netlist_parity.py` now checks component counts and records exact source/board hashes. It takes the Synth source, dumped IR JSON, and KiCad board as arguments.
 
-## Rebase state
+## Routing history
 
-The branch merge base is current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`; no rebase is pending.
+Routing was incremental from the existing 14-layer copper. Each accepted output was checked for its selected nets before promotion to the tracked board. The saved checkpoint includes the 230 source components, closed `ATX_PWR_OK`, +12 V and +5 V regulator inputs, the six audio support nets, the four PCH/protection nets, +3V3SB and VCCRTC PCH escapes, the +3V3 rail connections, and the PCIe slot GND island. HDI F.Cu-to-In1.Cu microvias were used for the tight PCH escapes and final GND connection. This routing result proves pad connectivity only; it does not establish current capacity, signal integrity, or manufacturability.
 
-## Review-item reconciliation
+## Electrical limitations
 
-The current canonical source/board closes the wiring items that can be checked from the prototype data:
+The source and PCB remain a conceptual prototype. CPU and PCH pin assignments, the real i5-9400/B360 power design, VRM capacity and compensation, DDR4 rail requirements and training, startup sequencing, decoupling adequacy, HDMI level/interface support, and high-speed timing have not received electrical signoff. A connected netlist and a 3D render do not prove those circuits work. Do not connect the board to an ATX supply or describe it as a working motherboard.
 
-- SATA J5–J8 use ground on pins 1, 4, and 7; TX pairs are on 2–3 with source-side coupling capacitors; RX pairs are on 5–6.
-- The rear I/O sidecar puts J13, J15, J16, and J17–J19 on the edge with outward-facing rotations.
-- CPU and both DIMMs share `DIMM_1V2`. U3 pad 8 is a `VDDQ_SENSE` input, so the prototype VRM cannot be interpreted as a second regulator output in parallel with the DDR buck.
-- Both DIMM SPD SMBus lines reach the PCH and both sockets. J1 address straps are low; J2 SA0 is high while SA1/SA2 are low, selecting distinct addresses. The Micron reference contact map is recorded in `draft/ddr4-pinmap-candidate/pinmap-audit.json`.
-- The routed board remains parity-clean at 476 nets and 1,608 endpoints, with independent DRC at 0 errors and 0 unconnected items.
+No ERC result is claimed yet because a schematic has not been exported and checked. Top and bottom 3D renders were regenerated from the exact 230-footprint board. Rear audio jacks J17 (line-out), J18 (line-in), and J19 (mic-in) are retained and rotated outward toward the left board edge; their six audio channels were rerouted. The top render shows the corrected openings. Copper-layer preview PNGs remain review imagery. They are current visual evidence, not fabrication signoff. Fabrication plots are still pending while the DRC errors remain open.
 
-The electrical-design items remain open and are not implied to pass by those checks: exact i5-9400/B360 contact maps, proper GT/SA/IO and PCH power stages, rail capacity and decoupling, verified ATX sequencing and supervision, HDMI signal support, complete chipset clocks/startup, DDR training, and high-speed SI. Do not claim a functioning motherboard.
+## CI and delivery
 
-## Still open
-
-The latest top/bottom 3D and copper-layer images are checked in, and the PR description points to them. The remaining board work is electrical: substantiate controller/rail circuits and sequencing, review the 35 DRC warnings and impedance/current findings, and resolve unresolved reviewer threads only after fixes are verified. Keep the board labelled as a prototype and do not connect it to an ATX supply.
-
-The round-trip rule-parity review remains open. A bounded Synth import/export
-of the saved checkpoint found that the source project specifies
-`min_track_width=0.10 mm`, `min_copper_edge_clearance=0.50 mm`, and
-`min_via_diameter=0.20 mm`; the export used the profile's `0.127 mm`,
-`0.30 mm`, and `0.46 mm` floors, and added derived project net classes where
-the source has only `Default`. The export quality report had 1,431 DRC errors
-and 81 warnings; it did not replace the routed checkpoint. This pass adds
-`minimum.edge_clearance` to the Synth model and preserves the KiCad project
-edge-clearance minimum on import/export. Focused tests for the import and
-export behavior pass. Setup parity and net-class parity are still unverified,
-and the gate still normalizes those before its DRC comparison; do not resolve
-the reviewer thread yet.
+Commit `9a94d8e4b` contains the fixes for the two previously observed focused CI regressions (Synth import class expectation and JLCPCB via-in-pad fill capability). Those focused tests passed locally before the current board-only commits. The current branch has not been pushed: this machine's first push attempt failed on the system SSH config ownership check, and a clean-key retry failed because DNS could not resolve `github.com`. Therefore GitHub CI and the PR description have not been refreshed against the latest board checkpoint.

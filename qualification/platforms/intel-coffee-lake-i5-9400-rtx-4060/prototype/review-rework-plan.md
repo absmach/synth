@@ -1,119 +1,24 @@
-# MicroATX review rework plan
+# Desktop motherboard review rework plan and status
 
-## Current pass status (2026-12-29)
+Keep one canonical 14-layer MicroATX candidate and preserve its existing routing. The current tracked checkpoint is at 230 footprints and has a passing whole-board connectivity check. The result remains an unverified prototype.
 
-The canonical candidate is the routed 14-layer board under
-`draft/ddr4-pinmap-candidate/`. Synth source, placement sidecar, saved KiCad
-board, and 3D/copper images are kept together there. Superseded root-level
-source, placement, and old board renders have been removed so they cannot be
-mistaken for the current design. Current evidence is in
-`review-rework-evidence.md` and `draft/README.md`.
+## Completed
 
-The saved route is topologically complete (476 nets, 1,608 assigned endpoints;
-Synth-to-PCB parity 1,608/1,608) and independent KiCad DRC reports 0 errors
-and 0 unconnected items. Static source inspection confirms the SATA pin map,
-DIMM VDDQ sharing, SPD nets, and listed rear-I/O edge placements. This is not
-electrical signoff: the `+12V` track has a 0.99 mm pad-entry neck below its
-0.60 mm target, controller sequencing and CPU/PCH/DIMM pin maps remain
-unverified, and no schematic/ERC result or current fabrication bundle exists.
-The branch head `2489959c1fd08248240e56e60a70d987d343c80f` is pushed and based
-on current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`.
-The next pass must preserve the 14-layer saved board, add or correct only
-reviewed circuits, and route changed nets incrementally. Do not replace it
-with a fresh unrouted board or claim PSU-safe operation.
+1. Promote the source-complete 230-footprint checkpoint into the tracked 14-layer KiCad board and commit it.
+2. Route the changed regulator, standby, USB VBUS, DIMM SMBus/power, audio, PCH/protection, +3V3, and PCIe ground connections in incremental KRT passes. Verify each selected-net result before promoting it. Whole-board connectivity now reports zero opens.
+3. Re-export Synth IR from the current source and compare it against the saved board. Parity passes for 230 components, 488 nets, and 1,711 connected endpoints; exact hashes are recorded.
+4. Fix the two observed focused CI regressions. The local fix commit is `9a94d8e4b`; focused tests passed before the later board-only commits.
+5. Keep the rear line-out, line-in, and mic jacks and rotate all three outward. Route their six audio channels incrementally; whole-board connectivity passes.
+6. Run independent KiCad DRC on the saved board. It reports 198 violations and zero unconnected items, so the electrical-cleanliness acceptance criteria are not met.
 
-This rework is driven by the two supplied review captures. The listed defects
-are audit leads; each one must be verified against the checked-in source,
-KiCad pin assignments, footprints, and a cited standard or component document
-before it is treated as resolved. Do not route until the power and connector
-tables agree.
+## Remaining
 
-## Order of work
+1. Triage and repair the 198 KiCad DRC violations, starting with the 57 shorting items, 38 copper-clearance violations, 28 solder-mask bridges, 24 hole-clearance violations, and two track-width violations. Re-run DRC against the exact saved board after each bounded repair.
+2. Export a schematic from the same Synth source and run KiCad ERC. Record exact hashes and results; do not claim ERC passed before this is done.
+3. Re-render top, bottom, and angled 3D views and regenerate Gerber/drill/stackup outputs from the final saved board. Keep them labelled as prototype review outputs until DRC and electrical design review pass.
+4. Update the PR description with concise, current evidence and images only after those artifacts are regenerated.
+5. Push the committed branch and let GitHub CI rerun. The push is currently blocked by local network DNS failure for `github.com`; retry when connectivity is available. Do not claim the remote PR or CI is updated until the remote head confirms it.
 
-1. **Audit connector pin maps and power safety.** Build explicit pin tables for
-   the ATX 24-pin, EPS12V 8-pin, USB, RJ45, audio and HDMI parts. Correct any
-   supply-to-ground collision; expose +5VSB, PS_ON#, PWR_OK and reset
-   sequencing; provide named, separately regulated CPU, PCH, DDR4 and I/O
-   rails. Check DIMM VDD/VPP/VTT/VREF and slot power against standards and
-   component documentation. Record sources beside the tables.
-2. **Replace power stand-ins with real circuits.** Use orderable regulator or
-   PWM controller parts with declared footprints, power stages/inductors,
-   feedback, enable and power-good nets. Add the required input/output
-   capacitors and local IC decoupling. Add CPU/PCIe/HDMI coupling and level
-   translation where the selected interface requires them. Add firmware,
-   RTC, clock, Super-I/O or equivalent startup/control, front-panel power
-   switch, reset and standby path.
-3. **Correct package geometry and rear I/O.** Use the actual mating-face and
-   insertion directions for J13/J15 and the correct through-hole footprints
-   for USB and SJ1-3525N audio jacks. Keep the complete rear I/O inside the
-   MicroATX/ATX shield aperture. Verify four mounting locations and screw/drill
-   clearances against the form-factor drawing.
-4. **Re-floorplan for a desktop case.** Place DIMMs parallel to and close to
-   the CPU, EPS and VRM next to the CPU power edge, and the PCIe x16 bracket at
-   the rear expansion-slot edge. Reserve the CPU cooler, full-length GPU, M.2,
-   SATA cables, DIMM latches and mounting screw keepouts. Use both PCB sides
-   for suitable passives only when assembly and service clearances remain
-   credible.
-5. **Improve 3D coverage.** Prefer matching official KiCad or manufacturer
-   models. For custom parts, add a dimensioned package model only when a
-   datasheet/mechanical drawing supports its body and connector shape. Attach
-   models to the correct footprint orientation and render top, bottom and
-   angled views for inspection.
-6. **Route and qualify the revised board.** Preserve existing copper only
-   where endpoint/net identity is unchanged. Route in bounded, observable
-   passes with a memory ceiling; save each accepted checkpoint in this
-   release directory. After this board pass, verify all nets, pad/net parity,
-   independent ERC/DRC and fabrication plots, then return to CI and update the
-   PR description with the reviewed 3D images.
+## Electrical signoff limit
 
-## Review findings to close
-
-- ATX and EPS pin assignments must match their PSU-side pin tables; specifically
-  verify J10's alternating power pins and J9 pin 12 before any route is reused.
-- The DIMM `DIMM_1V2` net must reach a real regulated source and the required
-  DDR4 auxiliary/termination rails.
-- A 5 V standby source, power-switch path, PWR_OK/reset sequencing and control
-  circuitry must be represented as connected nets and fitted components.
-- CPU/PCH/graphics/DDR rails must not be outputs of a generic multi-output
-  placeholder without controller, power stage, inductor and feedback path.
-- Populate realistic decoupling and high-speed support parts, not just a small
-  handful of generic capacitors/resistors.
-- Fix rear connector directions, audio/USB through-hole land patterns, I/O
-  shield width, expansion-slot alignment and MicroATX mounting geometry.
-- Keep prototype status explicit anywhere CPU/PCH contact mapping or electrical
-  data cannot be substantiated. DRC pass alone is not proof of functional power
-  or signal integrity.
-
-## Stop conditions
-
-- Never connect the board to a PSU while the connector tables are unresolved.
-- Do not report full motherboard functionality while CPU/PCH pin maps or power
-  sequencing remain synthetic or unsupported by evidence.
-- Do not start another whole-board route if a focused pass can repair changed
-  nets; retain the current release board and prior successful route checkpoints.
-
-## Current implementation constraint
-
-A prior import/export experiment produced an unrouted candidate and lost
-connectivity; it is historical evidence only. The bounded 2026-12-29 export
-recorded in `review-rework-evidence.md` also failed quality and changed
-KiCad project rules. Neither temporary candidate replaced the saved 14-layer
-checkpoint. Keep that routed board as the baseline; do not run a fresh
-whole-board route or replace its copper. A safe board edit must change reviewed
-endpoints and route only affected nets.
-
-TE's 2287402-1 is an exact LGA1151 socket with an official customer-view STEP
-archive listed on the manufacturer page, but TE marks it obsolete. Add that
-model only after retrieving the exact archive and checking its dimensions and
-orientation against the existing CPU footprint.
-
-## Latest reviewer-tool changes
-
-The pushed head makes the filled-via process explicit, carries selected
-differential pairs as positive/negative tuples, and removes priority-stage
-flags that Synth never forwarded. Focused profile tests pass; the router tool
-suite passes 92 tests (one skipped). One review thread remains open for
-independent KiCad setup/netclass/project-rule parity. A bounded import/export
-confirmed that the current DRC gate's temporary normalization hides concrete
-rule differences; see `review-rework-evidence.md`. Do not mark this review item
-resolved or treat the temporary export as the routed checkpoint.
+The board is not yet a validated, functional motherboard. CPU/PCH contact maps, CPU/PCH/GT/SA/I/O power stages and rail capacity, DDR4 sequencing/training, startup supervision, decoupling, HDMI/interface support, and high-speed signal integrity need evidence-based review. DRC and netlist parity do not establish those properties. Do not connect this prototype to an ATX supply.
