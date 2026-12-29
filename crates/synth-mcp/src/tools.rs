@@ -1742,7 +1742,7 @@ fn execute_language_reference(_args: &Value) -> Value {
                 },
                 {
                     "form": "requires <process>",
-                    "description": "Declares a fabrication process the board cannot be built without. `via_in_pad` is the only one today: the process must fill and cap a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves. A requirement is not a permission — it is matched against the `manufacturer` profile's capability, and a tier that does not offer the process is an error rather than a silent downgrade. `jlcpcb` offers filled/capped via-in-pad by default on 6-layer and higher boards; on 4-layer boards, choose `jlc-filled-via`, `jlc-advanced`, or `jlc-hdi`. `pcbway` and `oshpark` do not offer it. Repeat the statement for several processes; declaring one twice is one requirement.",
+                    "description": "Declares a fabrication process the board cannot be built without. `via_in_pad` is the only one today: the process must fill and cap a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves. A requirement is not a permission — it is matched against the `manufacturer` profile's capability, and a tier that does not offer the process is an error rather than a silent downgrade. Layer count does not select an optional process: choose `jlc-filled-via`, `jlc-advanced`, or `jlc-hdi` explicitly when filled/capped via-in-pad is required. `jlcpcb` alone does not imply it. `pcbway` and `oshpark` do not offer it. Repeat the statement for several processes; declaring one twice is one requirement.",
                     "example": "requires via_in_pad"
                 },
                 {

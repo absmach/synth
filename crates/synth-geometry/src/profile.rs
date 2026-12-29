@@ -1027,20 +1027,10 @@ impl ManufacturerProfile {
     /// `jlc-standard` where the board said otherwise.
     #[must_use]
     pub fn for_layers(name: &str, layers: u32) -> Self {
-        // JLCPCB's ordinary 2/4-layer profile does not offer filled/capped
-        // via-in-pad. Its multilayer process does: the capability table lists
-        // that process as the default for 6-layer and higher builds. Keep the
-        // board's familiar `jlcpcb`/`jlc` manufacturer name and resolve the
-        // process from the layer count instead of requiring users to rename
-        // the manufacturer to an internal tier name.
-        let lower = name.to_ascii_lowercase();
-        if matches!(lower.as_str(), "jlcpcb" | "jlc") && layers >= 6 {
-            let mut profile = Self::jlc_filled_via();
-            if profile.supports_layers(layers) {
-                profile.name = lower;
-                return profile;
-            }
-        }
+        // Layer count cannot select a fabrication process: filled/capped
+        // via-in-pad is optional even on multilayer builds. Require an
+        // explicit process tier (`jlc-filled-via`, `jlc-advanced`, or
+        // `jlc-hdi`) before granting that capability.
         let named = Self::from_name(name);
         let profile = if named.supports_layers(layers) {
             named
@@ -1578,21 +1568,6 @@ mod tests {
             "unrecognised",
         ] {
             for layers in [2_u32, 4, 6] {
-                // `jlcpcb` is intentionally a layer-aware alias: six-layer
-                // builds resolve to the explicitly modelled filled-via
-                // process, while its 2/4-layer baseline remains standard.
-                // The multilayer behavior and its ordinary geometry floors
-                // are asserted separately below.
-                if matches!(name, "jlcpcb" | "jlc") && layers >= 6 {
-                    let resolved = ManufacturerProfile::for_layers(name, layers);
-                    let standard = ManufacturerProfile::from_name(name);
-                    assert!(resolved.via_in_pad);
-                    assert_eq!(
-                        resolved.min_drill_diameter_nm,
-                        standard.min_drill_diameter_nm
-                    );
-                    continue;
-                }
                 assert_eq!(
                     ManufacturerProfile::for_layers(name, layers).name,
                     ManufacturerProfile::from_name(name).name,
@@ -1603,19 +1578,13 @@ mod tests {
     }
 
     #[test]
-    fn jlcpcb_multilayer_profile_includes_its_default_filled_via_process() {
-        let two_layer = ManufacturerProfile::for_layers("jlcpcb", 2);
-        let four_layer = ManufacturerProfile::for_layers("jlcpcb", 4);
-        assert!(!two_layer.via_in_pad);
-        assert!(!four_layer.via_in_pad, "4-layer VIP is an optional tier");
-
-        for layers in [6, 8, 10, 32] {
+    fn jlcpcb_multilayer_requires_an_explicit_filled_via_process() {
+        for layers in [2_u32, 4, 6, 8, 10, 32] {
             let profile = ManufacturerProfile::for_layers("jlcpcb", layers);
-            assert_eq!(profile.name, "jlcpcb");
-            assert!(profile.supports_layers(layers));
-            assert!(profile.via_in_pad, "{layers}-layer JLCPCB boards use POFV");
-            assert_eq!(profile.via_in_pad_drill_nm(), mm_to_nm(0.15));
-            assert_eq!(profile.via_in_pad_min_land_nm(), Some(mm_to_nm(0.30)));
+            assert!(!profile.via_in_pad, "layer count {layers} must not imply VIP");
+        }
+        for tier in ["jlc-filled-via", "jlc-advanced", "jlc-hdi"] {
+            assert!(ManufacturerProfile::from_name(tier).via_in_pad);
         }
     }
 
