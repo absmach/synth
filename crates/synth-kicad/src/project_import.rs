@@ -2623,7 +2623,8 @@ fn parts_with_vias_in_pads(board: &PcbBoard) -> BTreeSet<String> {
                     // Require the via's whole copper land to fit inside the
                     // pad copper, using its rotated shape rather than only
                     // checking the via centre against the pad's bounding box.
-                    pad.signed_distance_nm(via.at) <= -(via.size_nm as f64 / 2.0)
+                    pad.signed_distance_nm(via.at) / 1_000_000.0
+                        <= -(synth_geometry::nm_to_mm(via.size_nm) / 2.0)
                 })
             })
     };
