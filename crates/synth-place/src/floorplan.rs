@@ -1555,6 +1555,7 @@ mod tests {
                 dimensions.width_mm = 40.0;
                 dimensions.height_mm = 3.0;
             }
+            dimensions.edge_mount = true;
         }
         let lookup: HashMap<ComponentId, (f64, f64)> = board
             .components
@@ -1587,8 +1588,16 @@ mod tests {
             &targets[&component.id]
         };
         let mm = synth_geometry::nm_to_mm;
-        assert!((mm(target("J1").point.y_nm) - 2.5).abs() < 0.01);
-        assert!((mm(target("J2").point.y_nm) - 57.5).abs() < 0.01);
+        assert!(
+            (mm(target("J1").point.y_nm) - 2.5).abs() < 0.01,
+            "J1 target: {:?}",
+            target("J1")
+        );
+        assert!(
+            (mm(target("J2").point.y_nm) - 57.5).abs() < 0.01,
+            "J2 target: {:?}",
+            target("J2")
+        );
         assert_eq!(target("J1").rotation, Rotation::Zero);
         assert_eq!(target("J2").rotation, Rotation::Zero);
         assert!(
