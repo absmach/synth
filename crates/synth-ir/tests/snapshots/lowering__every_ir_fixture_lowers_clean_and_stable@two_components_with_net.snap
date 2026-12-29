@@ -106,7 +106,8 @@ expression: board
             "capabilities": [
               "gpio",
               "spi_sck",
-              "uart_tx"
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -119,7 +120,8 @@ expression: board
             "capabilities": [
               "gpio",
               "spi_mosi",
-              "uart_rx"
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -130,7 +132,10 @@ expression: board
             "number": "7",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_miso",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -141,7 +146,10 @@ expression: board
             "number": "8",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_cs",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -152,7 +160,10 @@ expression: board
             "number": "9",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_sck",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -163,7 +174,10 @@ expression: board
             "number": "10",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_mosi",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -174,7 +188,10 @@ expression: board
             "number": "12",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_miso",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -185,7 +202,10 @@ expression: board
             "number": "13",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_cs",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -196,7 +216,10 @@ expression: board
             "number": "14",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_sck",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -207,7 +230,10 @@ expression: board
             "number": "15",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_mosi",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -218,7 +244,10 @@ expression: board
             "number": "16",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_miso",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -229,7 +258,10 @@ expression: board
             "number": "17",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_cs",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -240,7 +272,10 @@ expression: board
             "number": "18",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_sck",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -251,7 +286,10 @@ expression: board
             "number": "19",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_mosi",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -262,7 +300,10 @@ expression: board
             "number": "27",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_miso",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -273,7 +314,10 @@ expression: board
             "number": "28",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_cs",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -284,7 +328,10 @@ expression: board
             "number": "29",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_sck",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -295,7 +342,10 @@ expression: board
             "number": "31",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_mosi",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -306,7 +356,10 @@ expression: board
             "number": "32",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_miso",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -317,7 +370,10 @@ expression: board
             "number": "33",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_cs",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -328,7 +384,10 @@ expression: board
             "number": "34",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_sck",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -339,7 +398,10 @@ expression: board
             "number": "35",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_mosi",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -350,7 +412,10 @@ expression: board
             "number": "36",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_miso",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -361,7 +426,10 @@ expression: board
             "number": "37",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_cs",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -372,7 +440,10 @@ expression: board
             "number": "40",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_sck",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -383,7 +454,10 @@ expression: board
             "number": "41",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_mosi",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
@@ -394,7 +468,10 @@ expression: board
             "number": "42",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_miso",
+              "uart_tx",
+              "i2c_sda"
             ],
             "required": false,
             "unit": null,
@@ -405,7 +482,10 @@ expression: board
             "number": "43",
             "electrical_type": "bidirectional",
             "capabilities": [
-              "gpio"
+              "gpio",
+              "spi_cs",
+              "uart_rx",
+              "i2c_scl"
             ],
             "required": false,
             "unit": null,
