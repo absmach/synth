@@ -11,6 +11,234 @@ width_mm = 32.85
 height_mm = 31.55
 courtyard_margin_mm = 0.5
 
+[[pins]]
+name = "VCCPRIM_1P05_AA23"
+number = "AA23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB20"
+number = "AB20"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB22"
+number = "AB22"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB23"
+number = "AB23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB27"
+number = "AB27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB28"
+number = "AB28"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB30"
+number = "AB30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD20"
+number = "AD20"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD23"
+number = "AD23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD27"
+number = "AD27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD28"
+number = "AD28"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD30"
+number = "AD30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD31"
+number = "AD31"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AE17"
+number = "AE17"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AF23"
+number = "AF23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AF27"
+number = "AF27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AF30"
+number = "AF30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AG31"
+number = "AG31"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_U26"
+number = "U26"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_U29"
+number = "U29"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V25"
+number = "V25"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V27"
+number = "V27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V28"
+number = "V28"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V30"
+number = "V30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V31"
+number = "V31"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AG19"
+number = "AG19"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AG20"
+number = "AG20"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AN15"
+number = "AN15"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AR15"
+number = "AR15"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_BB11"
+number = "BB11"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_AT44"
+number = "AT44"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_AW9"
+number = "AW9"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_AY8"
+number = "AY8"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_BB7"
+number = "BB7"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_V23"
+number = "V23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCDSW_3P3_BE49"
+number = "BE49"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCRTC_BD49"
+number = "BD49"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCSPI_AN44"
+number = "AN44"
+electrical_type = "power_input"
+required = false
+
 [provenance]
 source = "authored"
 generator = "generate_desktop_board.py"
@@ -49,7 +277,7 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
-name = "VCC"
+name = "VCCPRIM_1P05_AA22"
 number = "AA22"
 electrical_type = "power_input"
 required = false
@@ -64,6 +292,7 @@ required = false
 name = "SPI0_MOSI"
 number = "AU41"
 electrical_type = "bidirectional"
+voltage_max_v = 3.3
 capabilities = ["spi_mosi"]
 required = false
 
@@ -71,6 +300,7 @@ required = false
 name = "SPI0_CLK"
 number = "AW47"
 electrical_type = "bidirectional"
+voltage_max_v = 3.3
 capabilities = ["spi_sck"]
 required = false
 
@@ -78,6 +308,7 @@ required = false
 name = "SPI0_CS0N"
 number = "AY47"
 electrical_type = "bidirectional"
+voltage_max_v = 3.3
 capabilities = ["spi_cs"]
 required = false
 
@@ -85,6 +316,7 @@ required = false
 name = "SPI0_IO2"
 number = "AY48"
 electrical_type = "bidirectional"
+voltage_max_v = 3.3
 capabilities = ["spi_mosi", "spi_miso"]
 required = false
 
@@ -176,6 +408,7 @@ required = false
 name = "SPI0_MISO"
 number = "BA45"
 electrical_type = "bidirectional"
+voltage_max_v = 3.3
 capabilities = ["spi_miso"]
 required = false
 
@@ -183,11 +416,12 @@ required = false
 name = "SPI0_IO3"
 number = "BA46"
 electrical_type = "bidirectional"
+voltage_max_v = 3.3
 capabilities = ["spi_mosi", "spi_miso"]
 required = false
 
 [[pins]]
-name = "VCCRTC"
+name = "VCCRTC_BC49"
 number = "BC49"
 electrical_type = "power_input"
 required = false
@@ -229,7 +463,7 @@ electrical_type = "bidirectional"
 required = false
 
 [[pins]]
-name = "VCCIO"
+name = "VCCDSW_3P3_BE48"
 number = "BE48"
 electrical_type = "power_input"
 required = false

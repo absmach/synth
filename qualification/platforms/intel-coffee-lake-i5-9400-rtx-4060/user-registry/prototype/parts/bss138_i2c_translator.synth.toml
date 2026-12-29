@@ -1,0 +1,36 @@
+id = "bss138_i2c_translator"
+kind = "transistor"
+version = 1
+lifecycle = "active"
+description = "BSS138 N-channel MOSFET used as the low-voltage side element in a bidirectional open-drain I2C level translator."
+mpn = "BSS138"
+kicad_symbol = "Transistor_FET:BSS138"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-23"
+
+[footprint_dimensions]
+width_mm = 3.0
+height_mm = 2.9
+courtyard_margin_mm = 0.25
+
+[[pins]]
+name = "g"
+number = "1"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "s"
+number = "2"
+electrical_type = "passive"
+required = true
+
+[[pins]]
+name = "d"
+number = "3"
+electrical_type = "passive"
+required = true
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.onsemi.com/pdf/datasheet/bss138lt1-d.pdf"
+reviewed_by = ""

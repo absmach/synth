@@ -179,6 +179,26 @@ source = "imported"
 x = 51.5
 y = 227.5
 
+[components.R35]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "agent"
+x = 55.5
+y = 224.5
+
+[components.R36]
+dx = 0.0
+dy = 0.0
+layer = "top"
+priority = "hard"
+rotation = 0
+source = "agent"
+x = 55.5
+y = 230.5
+
 [components.J12]
 dx = 0.0
 dy = 0.0
@@ -196,7 +216,7 @@ layer = "top"
 priority = "hard"
 rotation = 0
 source = "imported"
-x = 13.26
+x = 13.51
 y = 56.5
 
 [components.J14]
@@ -206,7 +226,7 @@ layer = "top"
 priority = "hard"
 rotation = 270
 source = "imported"
-x = 4.75
+x = 5.0
 y = 30
 
 [components.J15]
@@ -216,7 +236,7 @@ layer = "top"
 priority = "hard"
 rotation = 270
 source = "imported"
-x = 20.03
+x = 20.28
 y = 75.5
 
 [components.U6]
@@ -794,9 +814,9 @@ dx = 0.0
 dy = 0.0
 layer = "top"
 priority = "hard"
-rotation = 270
+rotation = 90
 source = "imported"
-x = 3.5
+x = 7.95
 y = 108
 
 [components.J18]
@@ -804,9 +824,9 @@ dx = 0.0
 dy = 0.0
 layer = "top"
 priority = "hard"
-rotation = 270
+rotation = 90
 source = "imported"
-x = 3.5
+x = 7.95
 y = 127
 
 [components.J19]
@@ -814,9 +834,9 @@ dx = 0.0
 dy = 0.0
 layer = "top"
 priority = "hard"
-rotation = 270
+rotation = 90
 source = "imported"
-x = 3.5
+x = 7.95
 y = 146
 
 [components.J16]
@@ -827,7 +847,7 @@ priority = "hard"
 rotation = 270
 source = "imported"
 x = 11.2
-y = 168
+y = 175
 
 [components.U11]
 dx = 0.0
@@ -1345,7 +1365,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 145
 y = 64
 
@@ -1355,7 +1375,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 150
 y = 64
 
@@ -1365,7 +1385,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 138
 y = 58
 
@@ -1375,7 +1395,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 144
 y = 58
 
@@ -1385,7 +1405,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 150
 y = 58
 
@@ -1395,7 +1415,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 138
 y = 64
 
@@ -1405,7 +1425,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 139
 y = 68
 
@@ -1415,7 +1435,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 143
 y = 68
 
@@ -1425,7 +1445,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 148
 y = 68
 
@@ -1435,7 +1455,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 132
 y = 82
 
@@ -1445,7 +1465,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 145
 y = 82
 
@@ -1455,7 +1475,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 160
 y = 82
 
@@ -1465,7 +1485,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 174
 y = 82
 
@@ -1475,7 +1495,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 126
 y = 78
 
@@ -1485,7 +1505,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 126
 y = 82
 
@@ -1495,7 +1515,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 132
 y = 76
 
@@ -1505,7 +1525,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 138
 y = 76
 
@@ -1515,7 +1535,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 144
 y = 76
 
@@ -1525,7 +1545,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 151
 y = 76
 
@@ -1535,7 +1555,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 157
 y = 76
 
@@ -1545,7 +1565,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 144
 y = 88
 
@@ -1555,7 +1575,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 150
 y = 88
 
@@ -1565,7 +1585,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 132
 y = 88
 
@@ -1575,7 +1595,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 160
 y = 70
 
@@ -1585,7 +1605,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 170
 y = 88
 
@@ -1595,7 +1615,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 176
 y = 88
 
@@ -1605,7 +1625,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 166
 y = 76
 
@@ -1615,7 +1635,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 181
 y = 64
 
@@ -1625,7 +1645,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 186
 y = 64
 
@@ -1635,7 +1655,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 191
 y = 64
 
@@ -1645,7 +1665,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 196
 y = 64
 
@@ -1655,7 +1675,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 148
 y = 92
 
@@ -1665,7 +1685,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 152
 y = 92
 
@@ -1675,7 +1695,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 160
 y = 94
 
@@ -1685,7 +1705,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 164
 y = 94
 
@@ -1695,7 +1715,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 145
 y = 86
 
@@ -1705,7 +1725,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "authored"
+source = "agent"
 x = 170
 y = 94
 
@@ -1795,7 +1815,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 193
 y = 150
 
@@ -1805,7 +1825,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 220
 y = 168
 
@@ -1815,7 +1835,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 165
 y = 238
 
@@ -1825,7 +1845,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 205
 y = 203
 
@@ -1835,7 +1855,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 146
 y = 190
 
@@ -1845,7 +1865,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 212
 y = 163
 
@@ -1855,7 +1875,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 221
 y = 158
 
@@ -1865,7 +1885,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 202
 y = 135
 
@@ -1875,7 +1895,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 141
 y = 190
 
@@ -1885,7 +1905,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 141
 y = 194
 
@@ -1895,7 +1915,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 0
-source = "review-32"
+source = "agent"
 x = 209
 y = 135
 
@@ -1905,7 +1925,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 77.54
 
@@ -1915,7 +1935,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 76.27
 
@@ -1925,7 +1945,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 92.54
 
@@ -1935,7 +1955,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 91.27
 
@@ -1945,7 +1965,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 107.54
 
@@ -1955,7 +1975,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 106.27
 
@@ -1965,7 +1985,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 122.54
 
@@ -1975,7 +1995,7 @@ dy = 0.0
 layer = "top"
 priority = "hard"
 rotation = 0
-source = "review-33"
+source = "agent"
 x = 220.0
 y = 121.27
 
@@ -1985,7 +2005,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 204
 y = 141
 
@@ -1995,7 +2015,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 207
 y = 141
 
@@ -2005,7 +2025,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 204
 y = 145
 
@@ -2015,7 +2035,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 207
 y = 145
 
@@ -2025,7 +2045,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 204
 y = 149
 
@@ -2035,7 +2055,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 207
 y = 149
 
@@ -2045,7 +2065,7 @@ dy = 0.0
 layer = "top"
 priority = "soft"
 rotation = 90
-source = "review-32"
+source = "agent"
 x = 151
 y = 190
 
@@ -2054,7 +2074,247 @@ dx = 0.0
 dy = 0.0
 layer = "top"
 priority = "soft"
-rotation = 90
-source = "review-32"
+rotation = 0
+source = "agent"
 x = 161
 y = 192
+
+[components.U24]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 142
+y = 180
+
+[components.U25]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 158
+y = 180
+
+[components.L10]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 147
+y = 185
+
+[components.L11]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 163
+y = 185
+
+[components.C84]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 136
+y = 190
+
+[components.C85]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 140
+y = 190
+
+[components.C86]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 144
+y = 190
+
+[components.C87]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 148
+y = 190
+
+[components.C88]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 152
+y = 190
+
+[components.C89]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 156
+y = 190
+
+[components.C90]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 160
+y = 190
+
+[components.C91]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 164
+y = 190
+
+[components.C92]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 168
+y = 190
+
+[components.C93]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 172
+y = 190
+
+[components.C94]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 176
+y = 190
+
+[components.C95]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 180
+y = 190
+
+[components.R29]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 146
+y = 195
+
+[components.R30]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 150
+y = 195
+
+[components.R31]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 160
+y = 195
+
+[components.R32]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 164
+y = 195
+
+[components.Q1]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 134
+y = 202
+
+[components.Q2]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 139
+y = 202
+
+[components.R33]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 145
+y = 202
+
+[components.R34]
+dx = 0.0
+dy = 0.0
+layer = "bottom"
+priority = "soft"
+rotation = 0
+source = "agent"
+x = 150
+y = 202

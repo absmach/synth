@@ -11,6 +11,8 @@ width_mm = 17.0
 height_mm = 23.0
 edge_mount = true
 mating_face = "bottom"
+mating_plane_offset_mm = 11.2
+mating_overhang_mm = [-1.0, 0.5]
 courtyard_margin_mm = 0.5
 
 [provenance]

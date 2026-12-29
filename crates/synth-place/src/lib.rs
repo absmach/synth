@@ -2397,12 +2397,22 @@ fn effective_outline(
             .iter()
             .map(|(x, y)| (Length(x.0 - min_x), Length(y.0 - min_y)))
             .collect();
+        let rectangle = sidecar_points_are_rectangle(&converted, min_x, min_y, max_x, max_y);
         return Some((
             BoardOutline {
                 width: Length(max_x - min_x),
                 height: Length(max_y - min_y),
                 reason: None,
-                shape: BoardOutlineShape::Polygon { points: shifted },
+                // A rectangular placement sidecar is the same Edge.Cuts
+                // contract as a rectangular DSL outline. Retaining it as a
+                // generic polygon disabled the external-connector overhang
+                // rule and rejected real edge-mounted footprints even when
+                // their mating plane and pads cleared the board edge.
+                shape: if rectangle {
+                    BoardOutlineShape::Rect
+                } else {
+                    BoardOutlineShape::Polygon { points: shifted }
+                },
                 source_span: board.source_span,
             },
             min_x,
@@ -2412,6 +2422,29 @@ fn effective_outline(
     // A declared outline's frame is the board frame itself (its bounding
     // box sits at the origin), so no translation is needed.
     board.outline.clone().map(|outline| (outline, 0, 0))
+}
+
+/// Whether sidecar outline vertices describe the four corners of an
+/// axis-aligned rectangle. A repeated closing point is accepted; every
+/// other polygon keeps its exact shape for containment checks.
+fn sidecar_points_are_rectangle(
+    points: &[(Length, Length)],
+    min_x: i64,
+    min_y: i64,
+    max_x: i64,
+    max_y: i64,
+) -> bool {
+    let unique: std::collections::HashSet<(i64, i64)> =
+        points.iter().map(|(x, y)| (x.0, y.0)).collect();
+    unique.len() == 4
+        && [
+            (min_x, min_y),
+            (min_x, max_y),
+            (max_x, min_y),
+            (max_x, max_y),
+        ]
+        .into_iter()
+        .all(|corner| unique.contains(&corner))
 }
 
 /// A declared outline is a contract: a sidecar coordinate whose part does not
@@ -14828,7 +14861,13 @@ mod tests {
             let path = dir.join("j.toml");
             std::fs::write(
                 &path,
-                format!("[components.J1]\nx = {x}\ny = {y}\nrotation = {rotation}\n"),
+                format!(
+                    "[[outline]]\nx = 0\ny = 0\n\
+                     [[outline]]\nx = 20\ny = 0\n\
+                     [[outline]]\nx = 20\ny = 20\n\
+                     [[outline]]\nx = 0\ny = 20\n\
+                     [components.J1]\nx = {x}\ny = {y}\nrotation = {rotation}\n"
+                ),
             )
             .expect("write sidecar");
             synth_layout::sidecar::SidecarLayout::load_from_file(&path)
