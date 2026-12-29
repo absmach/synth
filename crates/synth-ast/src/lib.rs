@@ -203,6 +203,9 @@ pub struct MinimumStmt {
     pub trace_width: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clearance: Option<ValueWithUnit>,
+    /// Minimum copper-to-board-edge spacing, distinct from copper-to-copper clearance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_clearance: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_diameter: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

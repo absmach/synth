@@ -2683,8 +2683,8 @@ impl Parser {
         })
     }
 
-    /// `minimum { trace_width 0.2mm clearance 0.2mm via_diameter 0.8mm
-    /// via_drill 0.4mm }`, in the words a net class uses.
+    /// `minimum { trace_width 0.2mm clearance 0.2mm edge_clearance 0.5mm
+    /// via_diameter 0.8mm via_drill 0.4mm }`.
     fn parse_minimum(&mut self) -> Option<MinimumStmt> {
         let start = self.peek().span.byte_start;
         self.bump(); // consume `minimum`
@@ -2703,6 +2703,7 @@ impl Parser {
         let mut minimum = MinimumStmt {
             trace_width: None,
             clearance: None,
+            edge_clearance: None,
             via_diameter: None,
             via_drill: None,
             span: Span::new(start, start),
@@ -2713,6 +2714,9 @@ impl Parser {
                 TokenKind::RBrace | TokenKind::Eof => break,
                 TokenKind::KwTraceWidth => ("trace_width", &mut minimum.trace_width),
                 TokenKind::KwClearance => ("clearance", &mut minimum.clearance),
+                TokenKind::Ident(name) if name == "edge_clearance" => {
+                    ("edge_clearance", &mut minimum.edge_clearance)
+                }
                 TokenKind::Ident(name) if name == "via_diameter" => {
                     ("via_diameter", &mut minimum.via_diameter)
                 }
@@ -2724,7 +2728,7 @@ impl Parser {
                         self.peek().span,
                         "E-SYNTH-PARSE-012",
                         "unknown minimum",
-                        "one of: trace_width, clearance, via_diameter, via_drill",
+                        "one of: trace_width, clearance, edge_clearance, via_diameter, via_drill",
                         self.describe_current(),
                         None,
                     );

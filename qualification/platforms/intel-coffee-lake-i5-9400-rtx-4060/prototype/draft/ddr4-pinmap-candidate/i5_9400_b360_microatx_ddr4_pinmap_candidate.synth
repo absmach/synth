@@ -37,7 +37,7 @@ board "i5_9400_b360_microatx_prototype" {
     insulator 0.10mm er 4.1 material "prepreg"
     copper 0.035mm
   }
-  minimum { trace_width 0.10mm clearance 0.09mm via_diameter 0.20mm via_drill 0.10mm }
+  minimum { trace_width 0.10mm clearance 0.09mm edge_clearance 0.50mm via_diameter 0.20mm via_drill 0.10mm }
   netclass "PROTO_SIG" { trace_width 0.10mm clearance 0.09mm via_diameter 0.46mm via_drill 0.20mm edge_rate medium }
   netclass "PROTO_PWR" { trace_width 0.60mm clearance 0.09mm via_diameter 0.46mm via_drill 0.20mm edge_rate slow }
   netclass "PROTO_GND" { trace_width 0.60mm clearance 0.09mm via_diameter 0.46mm via_drill 0.20mm edge_rate slow plane }

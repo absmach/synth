@@ -14,7 +14,7 @@ The single canonical candidate is the 14-layer board at
 
 ## Rebase state
 
-The branch merge base is current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`; no rebase is pending. Current pushed head at this evidence update: `cc59563058f346798dc238ddc731b69e4d34eda3`.
+The branch merge base is current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`; no rebase is pending.
 
 ## Review-item reconciliation
 
@@ -32,15 +32,15 @@ The electrical-design items remain open and are not implied to pass by those che
 
 The latest top/bottom 3D and copper-layer images are checked in, and the PR description points to them. The remaining board work is electrical: substantiate controller/rail circuits and sequencing, review the 35 DRC warnings and impedance/current findings, and resolve unresolved reviewer threads only after fixes are verified. Keep the board labelled as a prototype and do not connect it to an ATX supply.
 
-The round-trip rule-parity review is confirmed open by a bounded Synth CLI
-import/export of the saved KiCad checkpoint. The source project specifies
+The round-trip rule-parity review remains open. A bounded Synth import/export
+of the saved checkpoint found that the source project specifies
 `min_track_width=0.10 mm`, `min_copper_edge_clearance=0.50 mm`, and
-`min_via_diameter=0.20 mm`; the exported project instead uses the implicit
-standard profile values `0.127 mm`, `0.30 mm`, and `0.46 mm` respectively.
-The export also adds derived project net classes where the source project has
-only its `Default` class. Its independent export quality report has 1,431 DRC
-errors and 81 warnings. This run did not replace or modify the saved routed
-checkpoint. The current round-trip gate overwrites those exported setup and
-class differences in its temporary DRC copy, so it does not prove exported
-rule parity. A separate, process-aware parity check or an explicit reviewed
-import policy is still required before resolving that thread.
+`min_via_diameter=0.20 mm`; the export used the profile's `0.127 mm`,
+`0.30 mm`, and `0.46 mm` floors, and added derived project net classes where
+the source has only `Default`. The export quality report had 1,431 DRC errors
+and 81 warnings; it did not replace the routed checkpoint. This pass adds
+`minimum.edge_clearance` to the Synth model and preserves the KiCad project
+edge-clearance minimum on import/export. Focused tests for the import and
+export behavior pass. Setup parity and net-class parity are still unverified,
+and the gate still normalizes those before its DRC comparison; do not resolve
+the reviewer thread yet.

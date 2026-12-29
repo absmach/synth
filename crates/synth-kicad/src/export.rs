@@ -2790,7 +2790,8 @@ fn design_settings(board: &Board) -> serde_json::Value {
         "min_through_hole_diameter": mm(profile.min_drill_diameter_nm),
         "min_via_annular_width": mm(profile.min_annular_ring_nm),
         "min_via_diameter": min_via_diameter,
-        "min_copper_edge_clearance": mm(profile.min_copper_to_edge_nm),
+        "min_copper_edge_clearance": mm(profile.min_copper_to_edge_nm)
+            .max(board.minimum.edge_clearance.map_or(0.0, synth_ir::Length::to_mm)),
         "min_hole_clearance": mm(profile.min_drill_to_copper_nm),
     });
     // `defaults` seeds Board Setup for a human opening the project;
@@ -3054,6 +3055,18 @@ fn library_layout(sheets: &[synth_layout::sheets::SheetLayout]) -> synth_layout:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn declared_edge_clearance_is_not_replaced_by_a_looser_profile_floor() {
+        let board = board_from(
+            r#"board "b" { layers 14 manufacturer "jlc-hdi" minimum { edge_clearance 0.50mm } }"#,
+        );
+        let settings = design_settings(&board);
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_copper_edge_clearance"],
+            0.50
+        );
+    }
 
     /// One rule a pair, naming both orders: KiCad may hand the two footprints
     /// to the rule either way round.
