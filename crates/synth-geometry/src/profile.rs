@@ -450,7 +450,7 @@ const fn default_ir_drop_budget_mv() -> i64 {
 
 impl ManufacturerProfile {
     /// JLCPCB's standard hobbyist tier (no surcharge):
-    /// 0.127 mm trace, 0.127 mm clearance, 0.3 mm board edge,
+    /// 0.127 mm trace, 0.127 mm clearance, 0.2 mm board edge,
     /// 0.2 mm drill (JLCPCB's preferred minimum via hole on two layers; its
     /// capabilities page allows 0.15 mm), 0.13 mm annular ring, 0.2 mm
     /// drill-to-copper. V1's default; the `synth drc` CLI uses this
@@ -464,7 +464,9 @@ impl ManufacturerProfile {
             supported_layers: Vec::new(),
             min_trace_width_nm: mm_to_nm(0.127),
             min_copper_clearance_nm: mm_to_nm(0.127),
-            min_copper_to_edge_nm: mm_to_nm(0.3),
+            // JLCPCB's capabilities table: trace to outline 0.2 mm on a routed
+            // edge. It recommends 0.3 mm; the profile holds what it builds.
+            min_copper_to_edge_nm: mm_to_nm(0.2),
             min_drill_diameter_nm: mm_to_nm(0.2),
             min_annular_ring_nm: mm_to_nm(0.13),
             design_via_diameter_nm: 0,
@@ -1260,7 +1262,7 @@ mod tests {
         let p = ManufacturerProfile::jlc_standard();
         assert_eq!(p.min_trace_width_nm, mm_to_nm(0.127));
         assert_eq!(p.min_copper_clearance_nm, mm_to_nm(0.127));
-        assert_eq!(p.min_copper_to_edge_nm, mm_to_nm(0.3));
+        assert_eq!(p.min_copper_to_edge_nm, mm_to_nm(0.2));
         assert_eq!(p.min_drill_diameter_nm, mm_to_nm(0.2));
         assert_eq!(p.min_annular_ring_nm, mm_to_nm(0.13));
         assert_eq!(p.min_drill_to_copper_nm, mm_to_nm(0.2));

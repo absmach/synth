@@ -1890,26 +1890,26 @@ mod tests {
         assert_eq!(vs[0].code, "E-SYNTH-DRC-003");
         assert_eq!(vs[0].nets, vec![NetId(7)]);
         assert!(vs[0].message.contains("-0.250"), "{}", vs[0].message);
-        assert!(vs[0].message.contains("0.300"), "{}", vs[0].message);
+        assert!(vs[0].message.contains("0.200"), "{}", vs[0].message);
     }
 
-    /// The copper is the pad, not the barrel: at 0.5 mm from the edge the
-    /// 0.3 mm drill alone would clear (0.35 mm), but the 0.6 mm pad leaves
-    /// 0.2 mm against a 0.3 mm minimum.
+    /// The copper is the pad, not the barrel: at 0.4 mm from the edge the
+    /// 0.3 mm drill alone would clear (0.25 mm), but the 0.6 mm pad leaves
+    /// 0.1 mm against a 0.2 mm minimum.
     #[test]
     fn copper_to_edge_measures_the_annular_ring_not_only_the_drill() {
         let placement = square_board(30.0);
         let mut r = empty_routing();
         r.vias.push(Via {
             net: NetId(7),
-            at: Point::new(mm_to_nm(0.5), mm_to_nm(15.0)),
+            at: Point::new(mm_to_nm(0.4), mm_to_nm(15.0)),
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.6),
         });
         let vs = check_copper_to_edge(&r, &placement, &jlc());
         assert_eq!(vs.len(), 1, "{vs:?}");
         assert_eq!(vs[0].code, "E-SYNTH-DRC-003");
-        assert!(vs[0].message.contains("0.200"), "{}", vs[0].message);
+        assert!(vs[0].message.contains("0.100"), "{}", vs[0].message);
     }
 
     #[test]
@@ -1918,11 +1918,11 @@ mod tests {
         let mut r = empty_routing();
         r.vias.push(Via {
             net: NetId(7),
-            at: Point::new(mm_to_nm(0.6), mm_to_nm(15.0)),
+            at: Point::new(mm_to_nm(0.5), mm_to_nm(15.0)),
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.6),
         });
-        // Pad edge exactly 0.3 mm from the outline: the minimum is legal.
+        // Pad edge exactly 0.2 mm from the outline: the minimum is legal.
         assert!(check_copper_to_edge(&r, &placement, &jlc()).is_empty());
         r.vias[0].at = Point::new(mm_to_nm(15.0), mm_to_nm(29.0));
         assert!(check_copper_to_edge(&r, &placement, &jlc()).is_empty());
