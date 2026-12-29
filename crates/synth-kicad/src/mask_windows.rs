@@ -108,12 +108,22 @@ fn nets_under(board: &PcbBoard, footprint: &Footprint, window: [i64; 4], layer: 
         .iter()
         .filter(|pad| pad.layers.iter().any(|l| l == layer || l == "*.Cu"))
         .filter(|pad| {
+            let ((offset_x, offset_y), (width, height)) = pad.bbox.unwrap_or(((0, 0), pad.size_nm));
+            let (sin, cos) = pad.angle_deg.to_radians().sin_cos();
             let (x, y) = to_local(footprint, pad.at.x_nm, pad.at.y_nm);
-            let reach = (pad.size_nm.0.min(pad.size_nm.1) / 2) as f64;
-            x >= window[0] as f64 - reach
-                && x <= window[2] as f64 + reach
-                && y >= window[1] as f64 - reach
-                && y <= window[3] as f64 + reach
+            // The pad bbox and angle are in the footprint's local frame.
+            // Rotate its centre and half-extents so elongated pads and custom
+            // pad geometry are not missed at the window edge.
+            let x = x + (offset_x as f64 * cos + offset_y as f64 * sin);
+            let y = y + (-offset_x as f64 * sin + offset_y as f64 * cos);
+            let half_width = width as f64 / 2.0;
+            let half_height = height as f64 / 2.0;
+            let reach_x = cos.abs() * half_width + sin.abs() * half_height;
+            let reach_y = sin.abs() * half_width + cos.abs() * half_height;
+            x >= window[0] as f64 - reach_x
+                && x <= window[2] as f64 + reach_x
+                && y >= window[1] as f64 - reach_y
+                && y <= window[3] as f64 + reach_y
         })
         .filter_map(|pad| {
             pad.net
