@@ -2853,7 +2853,6 @@ mod tests {
         assert_eq!(board(""), 0);
     }
 
-
     #[test]
     fn a_designator_outranks_a_footprint_that_does_not_tell() {
         // A capacitor on a resistor's land, and lands from a board's own
