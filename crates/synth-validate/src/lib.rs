@@ -6630,18 +6630,16 @@ mod tests {
     }
 
     #[test]
-    fn jlcpcb_six_and_eight_layer_boards_satisfy_the_default_fill_requirement() {
+    fn jlcpcb_six_and_eight_layer_default_tier_requires_filled_via_option() {
         for layers in [6, 8] {
             let mut board = board_requiring_via_in_pad(Some("jlcpcb"));
             board.layers = layers;
-            assert!(
-                RequiredProcessOfferedRule {
-                    via_in_pad_override: false
-                }
-                .check(&board, "test.synth")
-                .is_empty(),
-                "JLCPCB's default multilayer process fills and caps VIP vias on {layers} layers"
-            );
+            let findings = RequiredProcessOfferedRule {
+                via_in_pad_override: false,
+            }
+            .check(&board, "test.synth");
+            assert_eq!(findings.len(), 1, "{findings:?}");
+            assert_eq!(findings[0].code, "E-SYNTH-PROCESS-002");
             assert!(
                 ProcessLayerApplicabilityRule
                     .check(&board, "test.synth")

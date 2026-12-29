@@ -987,10 +987,10 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
         String::from_utf8_lossy(&output.stderr)
     );
     let source = std::fs::read_to_string(out.join("planes.synth")).unwrap();
-    // The supply gets a class of its own, with the widths of the class that
-    // the pattern `+*` gave it.
+    // The pattern-assigned Power class is retained because +3V3 is its only
+    // matching net; the supply's plane belongs to that class.
     let class = source
-        .split("netclass \"+3V3 plane\" {")
+        .split("netclass \"Power\" {")
         .nth(1)
         .and_then(|rest| rest.split('}').next())
         .unwrap_or_else(|| panic!("no plane class in {source}"));
@@ -1003,7 +1003,7 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
     // The board's own power symbol, from a library not called `power`, makes
     // the net a supply.
     assert!(
-        source.contains("power \"+3V3\" 3.3v class \"+3V3 plane\""),
+        source.contains("power \"+3V3\" 3.3v class \"Power\""),
         "{source}"
     );
     // Ground fills one inner layer and neither face, which the export would
