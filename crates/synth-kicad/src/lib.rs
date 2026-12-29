@@ -54,6 +54,7 @@ mod fan_out;
 mod field_clear;
 pub mod import;
 pub mod manufacturing;
+mod mask_windows;
 pub mod model_layout;
 pub mod multisheet;
 mod pcb;

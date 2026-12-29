@@ -2410,6 +2410,8 @@ fn add_fan_outs(
     board: &Board,
     project: &uuid::Uuid,
 ) -> Result<String, ExportError> {
+    // Poured copper stays out of a jumper's window in the solder mask.
+    let pcb_text = crate::mask_windows::apply(&pcb_text, project).unwrap_or(pcb_text);
     let Some(fan) = crate::fan_out::apply(&pcb_text, &manufacturer_profile(board), project) else {
         return Ok(pcb_text);
     };
