@@ -816,7 +816,7 @@ fn follow_limit(args: &[String], fallback: std::time::Duration) -> f64 {
         .position(|arg| arg == "--timeout-s")
         .and_then(|at| args.get(at + 1)?.parse::<f64>().ok())
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
-        .unwrap_or_else(|| fallback.as_secs_f64())
+        .unwrap_or(fallback.as_secs_f64())
 }
 
 /// Run Tau, following it when it can be followed.
@@ -827,9 +827,11 @@ fn follow(
     work: &Path,
     timeout: std::time::Duration,
 ) -> Result<(crate::process::Invocation, Follow), RouterFailure> {
-    let mut follow = Follow::default();
     // Use Tau's own search limit when present, otherwise the process budget.
-    follow.limit = follow_limit(&args, timeout);
+    let mut follow = Follow {
+        limit: follow_limit(&args, timeout),
+        ..Follow::default()
+    };
     if !reports_progress(bin) {
         return Ok((spawn(request, bin, &args, timeout, &mut |_| {})?, follow));
     }
@@ -1553,7 +1555,7 @@ mod tests {
     #[test]
     fn route_project_stale_cutoff_uses_its_process_budget() {
         let project_args = vec!["route-project".to_string()];
-        let process_budget = std::time::Duration::from_secs(2_400);
+        let process_budget = std::time::Duration::from_mins(40);
         let mut project = Follow {
             limit: follow_limit(&project_args, process_budget),
             ..Follow::default()
