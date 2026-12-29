@@ -263,6 +263,18 @@ impl ScratchFile {
     pub fn arg(&self) -> String {
         self.path.to_string_lossy().into_owned()
     }
+
+    /// Copy a board's custom design rules beside this staged board, where
+    /// KiCad discovers the `.kicad_dru` sidecar by matching the board name.
+    /// Returns `false` when the source board has no custom rules file.
+    pub fn stage_custom_rules(&self, source_board: &Path) -> std::io::Result<bool> {
+        let source = source_board.with_extension("kicad_dru");
+        if !source.is_file() {
+            return Ok(false);
+        }
+        std::fs::copy(source, self.path.with_extension("kicad_dru"))?;
+        Ok(true)
+    }
 }
 
 impl Drop for ScratchFile {
@@ -271,6 +283,7 @@ impl Drop for ScratchFile {
         // kicad-cli writes a `.kicad_prl` project-local file beside any board.
         if self.path.extension().is_some_and(|ext| ext == "kicad_pcb") {
             let _ = std::fs::remove_file(self.path.with_extension("kicad_prl"));
+            let _ = std::fs::remove_file(self.path.with_extension("kicad_dru"));
         }
     }
 }
@@ -293,6 +306,49 @@ mod tests {
         let (reason, detail) = version_rejection(Some("7.0.11")).expect("7.x is unsupported");
         assert_eq!(reason, UnknownReason::UnsupportedVersion);
         assert!(detail.contains("7.0.11"), "{detail}");
+    }
+
+    #[test]
+    fn staged_board_copies_and_cleans_up_its_custom_rules() {
+        let dir = std::env::temp_dir().join(format!("synth-kicad-rules-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let source_board = dir.join("source.kicad_pcb");
+        std::fs::write(&source_board, "board").expect("source board");
+        std::fs::write(
+            source_board.with_extension("kicad_dru"),
+            "(version 1)\n(rule \"minimum PTH ring\")",
+        )
+        .expect("source custom rules");
+
+        let staged = ScratchFile::reserve("synth_test_rules", "kicad_pcb");
+        assert!(
+            staged
+                .stage_custom_rules(&source_board)
+                .expect("stage rules")
+        );
+        let staged_rules = staged.path().with_extension("kicad_dru");
+        assert_eq!(
+            std::fs::read_to_string(&staged_rules).expect("staged rules"),
+            "(version 1)\n(rule \"minimum PTH ring\")"
+        );
+        drop(staged);
+        assert!(!staged_rules.exists(), "scratch rules are cleaned up");
+        std::fs::remove_dir_all(dir).expect("remove temp dir");
+    }
+
+    #[test]
+    fn staged_board_without_custom_rules_stays_without_them() {
+        let dir = std::env::temp_dir().join(format!("synth-no-kicad-rules-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let source_board = dir.join("source.kicad_pcb");
+        std::fs::write(&source_board, "board").expect("source board");
+        let staged = ScratchFile::reserve("synth_test_no_rules", "kicad_pcb");
+        assert!(!staged.stage_custom_rules(&source_board).expect("no rules"));
+        assert!(!staged.path().with_extension("kicad_dru").exists());
+        drop(staged);
+        std::fs::remove_dir_all(dir).expect("remove temp dir");
     }
 
     #[test]
