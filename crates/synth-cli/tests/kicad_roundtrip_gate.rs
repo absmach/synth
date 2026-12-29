@@ -53,19 +53,20 @@ fn assignment_or_plane_class_is_preserved(
     exported_classes: &BTreeMap<String, Value>,
     exported_assignments: &Value,
 ) -> bool {
-    if exported_assignments.get(net) == Some(source_class) {
+    let Some(before_name) = assignment_class_name(source_class) else {
+        return false;
+    };
+    if assignment_for_net(exported_assignments, net).and_then(assignment_class_name)
+        == Some(before_name)
+    {
         return true;
     }
-    let Some(before) = source_class
-        .as_str()
-        .and_then(|name| source_classes.get(name))
-    else {
+    let Some(before) = source_classes.get(before_name) else {
         return false;
     };
     let prefix = format!("{net} plane");
-    let Some(after) = exported_assignments
-        .get(net)
-        .and_then(Value::as_str)
+    let Some(after) = assignment_for_net(exported_assignments, net)
+        .and_then(assignment_class_name)
         .filter(|name| name.starts_with(&prefix))
         .and_then(|name| exported_classes.get(name))
     else {
@@ -87,6 +88,25 @@ fn assignment_or_plane_class_is_preserved(
         after[key]
             .as_f64()
             .is_some_and(|actual| actual + 1e-9 >= required)
+    })
+}
+
+fn assignment_class_name(value: &Value) -> Option<&str> {
+    value.as_str().or_else(|| {
+        value
+            .as_array()
+            .and_then(|classes| (classes.len() == 1).then(|| classes[0].as_str()).flatten())
+    })
+}
+
+fn assignment_for_net<'a>(assignments: &'a Value, net: &str) -> Option<&'a Value> {
+    assignments.get(net).or_else(|| {
+        // KiCad writes root-sheet netclass keys with one leading slash
+        // (`/BOOT0`); Synth's net IR uses the canonical root name (`BOOT0`).
+        // Do not strip slashes from hierarchical paths such as `/Sheet/NET`.
+        net.strip_prefix('/')
+            .filter(|name| !name.is_empty() && !name.contains('/'))
+            .and_then(|name| assignments.get(name))
     })
 }
 
@@ -1200,6 +1220,32 @@ fn project_rule_parity_accepts_a_plane_class_with_preserved_electrical_rules() {
     };
     write(&source, project(false));
     write(&exported, project(true));
+    assert!(verify_project_rule_export(&source, &exported).is_ok());
+}
+
+#[test]
+fn project_rule_parity_treats_root_net_assignment_as_one_class() {
+    let dir = scratch("project-singleton-assignment-parity");
+    let source = dir.join("source.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    let project = |net: &str, assignment: Value| {
+        json!({
+            "board": { "design_settings": { "rules": {} }},
+            "net_settings": {
+                "classes": [{"name": "Power", "track_width": 0.5, "clearance": 0.2}],
+                "netclass_assignments": {(net): assignment}
+            }
+        })
+    };
+    let write = |board: &Path, value: Value| {
+        std::fs::write(
+            board.with_extension("kicad_pro"),
+            serde_json::to_vec(&value).expect("serialize project"),
+        )
+        .expect("write project");
+    };
+    write(&source, project("/BOOT0", json!(["Power"])));
+    write(&exported, project("BOOT0", json!("Power")));
     assert!(verify_project_rule_export(&source, &exported).is_ok());
 }
 

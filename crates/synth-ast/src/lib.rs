@@ -213,6 +213,9 @@ pub struct MinimumStmt {
     pub via_diameter: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_drill: Option<ValueWithUnit>,
+    /// Minimum copper ring around a drilled via.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annular_ring: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub microvia_diameter: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

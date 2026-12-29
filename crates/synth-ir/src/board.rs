@@ -47,6 +47,9 @@ pub struct DesignMinimum {
     pub via_diameter: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_drill: Option<Length>,
+    /// Minimum copper ring around a drilled via.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annular_ring: Option<Length>,
     /// Minimum finished microvia diameter and drill, if the process uses them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub microvia_diameter: Option<Length>,

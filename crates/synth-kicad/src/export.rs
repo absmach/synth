@@ -2791,7 +2791,8 @@ fn design_settings(board: &Board) -> serde_json::Value {
             .max(board.minimum.via_drill.map_or(0.0, synth_ir::Length::to_mm)),
         "min_via_drill": mm(profile.min_drill_diameter_nm)
             .max(board.minimum.via_drill.map_or(0.0, synth_ir::Length::to_mm)),
-        "min_via_annular_width": mm(profile.min_annular_ring_nm),
+        "min_via_annular_width": mm(profile.min_annular_ring_nm)
+            .max(board.minimum.annular_ring.map_or(0.0, synth_ir::Length::to_mm)),
         "min_via_diameter": min_via_diameter,
         "min_copper_edge_clearance": mm(profile.min_copper_to_edge_nm)
             .max(board.minimum.edge_clearance.map_or(0.0, synth_ir::Length::to_mm)),

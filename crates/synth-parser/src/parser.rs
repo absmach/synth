@@ -2708,6 +2708,7 @@ impl Parser {
             edge_clearance: None,
             via_diameter: None,
             via_drill: None,
+            annular_ring: None,
             microvia_diameter: None,
             microvia_drill: None,
             span: Span::new(start, start),
@@ -2730,6 +2731,9 @@ impl Parser {
                 TokenKind::Ident(name) if name == "via_drill" => {
                     ("via_drill", &mut minimum.via_drill)
                 }
+                TokenKind::Ident(name) if name == "annular_ring" => {
+                    ("annular_ring", &mut minimum.annular_ring)
+                }
                 TokenKind::Ident(name) if name == "microvia_diameter" => {
                     ("microvia_diameter", &mut minimum.microvia_diameter)
                 }
@@ -2741,7 +2745,7 @@ impl Parser {
                         self.peek().span,
                         "E-SYNTH-PARSE-012",
                         "unknown minimum",
-                        "one of: trace_width, clearance, hole_clearance, edge_clearance, via_diameter, via_drill, microvia_diameter, microvia_drill",
+                        "one of: trace_width, clearance, hole_clearance, edge_clearance, via_diameter, via_drill, annular_ring, microvia_diameter, microvia_drill",
                         self.describe_current(),
                         None,
                     );

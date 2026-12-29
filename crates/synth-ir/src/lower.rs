@@ -2253,6 +2253,7 @@ impl<'a> LowerCtx<'a> {
             edge_clearance: length(&m.edge_clearance, "minimum edge_clearance"),
             via_diameter: length(&m.via_diameter, "minimum via_diameter"),
             via_drill: length(&m.via_drill, "minimum via_drill"),
+            annular_ring: length(&m.annular_ring, "minimum annular_ring"),
             microvia_diameter: length(&m.microvia_diameter, "minimum microvia_diameter"),
             microvia_drill: length(&m.microvia_drill, "minimum microvia_drill"),
         }
