@@ -1490,6 +1490,20 @@ fn render_source(
     );
     let _ = writeln!(out, "board \"{board_name}\" {{");
     let _ = writeln!(out, "  layers {}", report.layers);
+    // The designer put vias in pads, so the board is built by a process that
+    // fills them. Said only where the default process offers it on this many
+    // layers: elsewhere it would name a process nobody chose to pay for.
+    // Each such part says so itself, where it is declared: the fill is for
+    // the pads the designer drilled, not for every pad of the board.
+    let filled =
+        if synth_drc::ManufacturerProfile::for_layers("jlc-standard", report.layers).via_in_pad {
+            parts_with_vias_in_pads(board)
+        } else {
+            BTreeSet::new()
+        };
+    if !filled.is_empty() {
+        let _ = writeln!(out, "  requires via_in_pad");
+    }
     if let Some(outline) = outline {
         match outline.rectangle {
             Some((width, height)) if layout_fits(width, height, matched) => {
@@ -1636,14 +1650,14 @@ fn render_source(
                 .iter()
                 .filter(|part| part.sheet.as_deref() == Some(group.as_str()))
             {
-                render_component(&mut out, part, "    ");
+                render_component(&mut out, part, &filled, "    ");
             }
             let _ = writeln!(out, "  }}");
         }
     } else {
         for part in &matched.parts {
             out.push('\n');
-            render_component(&mut out, part, "  ");
+            render_component(&mut out, part, &filled, "  ");
         }
     }
 
@@ -1754,7 +1768,12 @@ fn render_source(
 /// One `component` line at `indent`, with the per-instance sourcing the
 /// source can carry. A property the registry part already declares is left
 /// out: the registry is the authority for it.
-fn render_component(out: &mut String, part: &MatchedPart<'_>, indent: &str) {
+fn render_component(
+    out: &mut String,
+    part: &MatchedPart<'_>,
+    filled: &BTreeSet<String>,
+    indent: &str,
+) {
     let mut attributes = String::new();
     if !part.footprint.value.trim().is_empty() {
         let _ = write!(attributes, " value \"{}\"", escape(&part.footprint.value));
@@ -1771,10 +1790,16 @@ fn render_component(out: &mut String, part: &MatchedPart<'_>, indent: &str) {
     }
     let _ = writeln!(
         out,
-        "{indent}component {}: {} \"{}\"{attributes}",
+        "{indent}component {}: {} \"{}\"{attributes}{}",
         part.footprint.reference.trim(),
         part.kind,
-        part.part_id
+        part.part_id,
+        // The designer's way out of this part's pads is a via in them.
+        if filled.contains(part.footprint.reference.trim()) {
+            format!(" {{\n{indent}  escape {{ method underpad }}\n{indent}}}")
+        } else {
+            String::new()
+        }
     );
 }
 
@@ -2582,6 +2607,35 @@ fn quarter_turn(degrees: f64) -> (synth_layout::Rotation, bool) {
     )
 }
 
+/// The parts whose surface pads fully contain the copper land of a via on
+/// the pad's own net.
+fn parts_with_vias_in_pads(board: &PcbBoard) -> BTreeSet<String> {
+    let mut vias: BTreeMap<u32, Vec<&synth_drc::pcb_read::Via>> = BTreeMap::new();
+    for via in &board.vias {
+        if let Some(net) = via.net {
+            vias.entry(net).or_default().push(via);
+        }
+    }
+    let holds = |pad: &synth_drc::pcb_read::Pad| {
+        pad.kind == "smd"
+            && pad.net.and_then(|net| vias.get(&net)).is_some_and(|own| {
+                own.iter().any(|via| {
+                    // Require the via's whole copper land to fit inside the
+                    // pad copper, using its rotated shape rather than only
+                    // checking the via centre against the pad's bounding box.
+                    pad.signed_distance_nm(via.at) / 1_000_000.0
+                        <= -(synth_geometry::nm_to_mm(via.size_nm) / 2.0)
+                })
+            })
+    };
+    board
+        .footprints
+        .iter()
+        .filter(|footprint| footprint.pads.iter().any(holds))
+        .map(|footprint| footprint.reference.trim().to_string())
+        .collect()
+}
+
 /// True when `name` is a Synth identifier (the parser's ident rule).
 fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
@@ -2767,6 +2821,35 @@ mod tests {
             .map(|(layer, held)| (layer.as_str(), held.1.as_str()))
             .collect();
         assert_eq!(held, [("In2.Cu", "+3V3"), ("In4.Cu", "+5V")]);
+    }
+
+    /// A via of the pad's own net inside the pad is the designer's via in
+    /// pad. One beside it, or one of another net, is not.
+    #[test]
+    fn a_via_inside_a_pad_of_its_net_is_counted() {
+        let board = |via: &str| {
+            let text = format!(
+                r#"(kicad_pcb (version 20240108) (generator "t")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "") (net 1 "A") (net 2 "B")
+  (footprint "x:R" (layer "F.Cu") (at 10 10)
+    (property "Reference" "R1")
+    (pad "1" smd rect (at -1 0) (size 0.8 0.5) (layers "F.Cu") (net 1 "A"))
+    (pad "2" smd rect (at 1 0) (size 0.8 0.5) (layers "F.Cu") (net 2 "B")))
+  {via})"#
+            );
+            super::parts_with_vias_in_pads(&super::PcbBoard::parse(&text).expect("board")).len()
+        };
+        let via = |x: f64, net: u32| {
+            format!(
+                "(via (at {x} 10) (size 0.45) (drill 0.2) (layers \"F.Cu\" \"B.Cu\") (net {net}))"
+            )
+        };
+        assert_eq!(board(&via(9.0, 1)), 1);
+        assert_eq!(board(&via(9.1, 1)), 1);
+        assert_eq!(board(&via(9.0, 2)), 0);
+        assert_eq!(board(&via(8.0, 1)), 0);
+        assert_eq!(board(""), 0);
     }
 
     #[test]

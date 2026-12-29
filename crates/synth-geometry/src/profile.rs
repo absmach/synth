@@ -391,6 +391,31 @@ impl ManufacturerProfile {
         self
     }
 
+    /// From how many copper layers JLCPCB fills and caps a via in a pad as
+    /// part of the ordinary build.
+    ///
+    /// Its capabilities page
+    /// (<https://jlcpcb.com/capabilities/pcb-capabilities>, read 2026-12-28),
+    /// "JLCPCB Via-in-Pad Process": "This process is the default for 6-layer
+    /// and above multilayer boards." Its via-covering article
+    /// (<https://jlcpcb.com/help/article/pcb-via-covering>): "For our 6-layer
+    /// and above multi-layer boards, resin filling is now available for
+    /// free."
+    pub const JLC_FILLS_VIAS_FROM: u32 = 6;
+
+    /// This JLCPCB process on a board of six layers or more: a via in a pad
+    /// is filled and capped whatever tier was named, so the capability is
+    /// there. No hole or track gets finer by it. The land allowance is the
+    /// one [`Self::jlc_filled_via`] states for the same process.
+    #[must_use]
+    fn jlc_fills_vias(mut self) -> Self {
+        self.via_in_pad = true;
+        if self.via_in_pad_land_extra_nm == 0 {
+            self.via_in_pad_land_extra_nm = mm_to_nm(0.15);
+        }
+        self
+    }
+
     /// The widest via, in nanometers, that is judged as a filled and capped
     /// via-in-pad rather than against the plain via ring floor: the minimum
     /// drill plus the process's land allowance. `None` where the process
@@ -901,8 +926,14 @@ impl ManufacturerProfile {
         };
         // JLCPCB quotes a multilayer board finer tracks and a thinner ring
         // round a part's hole than a 1- or 2-layer one.
-        if profile.name.starts_with("jlc-") && layers >= Self::JLC_MULTILAYER_FROM {
+        let jlc = profile.name.starts_with("jlc-");
+        let profile = if jlc && layers >= Self::JLC_MULTILAYER_FROM {
             profile.jlc_multilayer()
+        } else {
+            profile
+        };
+        if jlc && layers >= Self::JLC_FILLS_VIAS_FROM {
+            profile.jlc_fills_vias()
         } else {
             profile
         }
@@ -1169,6 +1200,24 @@ mod tests {
 
     /// The tier is quoted against a stackup, so the profile has to say which
     /// ones and every stock tier has to stay unconstrained.
+    /// JLCPCB fills and caps a via in a pad by default from six layers, on
+    /// every tier, and changes no other limit by it.
+    #[test]
+    fn jlcpcb_offers_via_in_pad_from_six_layers_on_its_ordinary_build() {
+        for layers in [2, 4] {
+            assert!(!ManufacturerProfile::for_layers("jlcpcb", layers).via_in_pad);
+        }
+        for layers in [6, 8, 10, 16] {
+            let filled = ManufacturerProfile::for_layers("jlcpcb", layers);
+            assert!(filled.via_in_pad, "{layers} layers");
+            assert!(filled.via_in_pad_land_nm().is_some());
+            let four = ManufacturerProfile::for_layers("jlcpcb", 4);
+            assert_eq!(filled.min_drill_diameter_nm, four.min_drill_diameter_nm);
+            assert_eq!(filled.min_trace_width_nm, four.min_trace_width_nm);
+        }
+        assert!(!ManufacturerProfile::for_layers("pcbway", 8).via_in_pad);
+    }
+
     #[test]
     fn only_the_advanced_tier_offers_a_microvia() {
         let advanced = ManufacturerProfile::jlc_advanced();
@@ -1242,8 +1291,8 @@ mod tests {
         assert_eq!(hdi.min_drill_diameter_nm, mm_to_nm(0.1));
     }
 
-    /// `jlc-filled-via` is only offered on 2- and 4-layer builds, so a 6-layer
-    /// board must not receive its via-in-pad capability.
+    /// `jlc-filled-via` is the paid option of 2- and 4-layer builds. A 6-layer
+    /// board resolves to the ordinary build, which fills its vias anyway.
     #[test]
     fn jlc_filled_via_is_offered_on_two_and_four_layers_only() {
         let filled = ManufacturerProfile::jlc_filled_via();
@@ -1255,7 +1304,7 @@ mod tests {
         let standard = ManufacturerProfile::jlc_standard();
         let resolved = ManufacturerProfile::for_layers("jlc-filled-via", 6);
         assert_eq!(resolved.name, standard.name);
-        assert!(!resolved.via_in_pad);
+        assert!(resolved.via_in_pad);
     }
 
     /// The direct DRC path must not grant a process the board cannot buy.

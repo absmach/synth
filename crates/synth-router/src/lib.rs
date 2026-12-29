@@ -1179,6 +1179,14 @@ pub fn finalize_candidate(
         Ok(grown) => info!("enlarged {grown} via(s) outside a pad to the board's via floor"),
         Err(detail) => warn!("undersized vias were not enlarged: {detail}"),
     }
+    // A part's own thermal holes, drawn finer than this board can be drilled.
+    match island_vias::open_fine_thermal_holes(&candidate.candidate_path) {
+        Ok(0) => {}
+        Ok(opened) => {
+            info!("opened {opened} thermal hole(s) of parts to the board's smallest hole");
+        }
+        Err(detail) => warn!("fine thermal holes were not opened: {detail}"),
+    }
     match island_vias::drop_edge_tracks(&candidate.candidate_path, &request.ground_nets) {
         Ok(0) => {}
         Ok(dropped) => info!(
