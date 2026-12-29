@@ -2787,14 +2787,16 @@ fn design_settings(board: &Board) -> serde_json::Value {
     let rules = json!({
         "min_clearance": mm(profile.min_copper_clearance_nm),
         "min_track_width": mm(profile.min_trace_width_nm),
-        "min_through_hole_diameter": mm(profile.min_drill_diameter_nm),
+        "min_through_hole_diameter": mm(profile.min_drill_diameter_nm)
+            .max(board.minimum.via_drill.map_or(0.0, synth_ir::Length::to_mm)),
         "min_via_drill": mm(profile.min_drill_diameter_nm)
             .max(board.minimum.via_drill.map_or(0.0, synth_ir::Length::to_mm)),
         "min_via_annular_width": mm(profile.min_annular_ring_nm),
         "min_via_diameter": min_via_diameter,
         "min_copper_edge_clearance": mm(profile.min_copper_to_edge_nm)
             .max(board.minimum.edge_clearance.map_or(0.0, synth_ir::Length::to_mm)),
-        "min_hole_clearance": mm(profile.min_drill_to_copper_nm),
+        "min_hole_clearance": mm(profile.min_drill_to_copper_nm)
+            .max(board.minimum.hole_clearance.map_or(0.0, synth_ir::Length::to_mm)),
     });
     // `defaults` seeds Board Setup for a human opening the project;
     // `rules` is the set DRC and the router read. KiCad 10 may discard

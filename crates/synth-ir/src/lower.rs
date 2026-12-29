@@ -2249,6 +2249,7 @@ impl<'a> LowerCtx<'a> {
         DesignMinimum {
             trace_width: length(&m.trace_width, "minimum trace_width"),
             clearance: length(&m.clearance, "minimum clearance"),
+            hole_clearance: length(&m.hole_clearance, "minimum hole_clearance"),
             edge_clearance: length(&m.edge_clearance, "minimum edge_clearance"),
             via_diameter: length(&m.via_diameter, "minimum via_diameter"),
             via_drill: length(&m.via_drill, "minimum via_drill"),

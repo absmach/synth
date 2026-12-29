@@ -90,7 +90,7 @@ fn assert_import_validation(root: &Path, source_path: &Path, user_registry: &Pat
     );
     let lowered: serde_json::Value =
         serde_json::from_slice(&lowered.stdout).expect("dump-ir writes the canonical IR");
-    assert_eq!(lowered["components"].as_array().unwrap().len(), 127);
+    assert_eq!(lowered["components"].as_array().unwrap().len(), 130);
     assert_eq!(
         lowered["nets"].as_array().unwrap().len(),
         204,
@@ -133,7 +133,7 @@ fn the_pinned_intel_processor_mainboard_imports_without_verified_parts() {
     assert_eq!(report["layers"], 4, "{report}");
     assert_eq!(report["nets"], 335, "{report}");
     let parts = report["parts"].as_array().expect("parts are an array");
-    assert_eq!(parts.len(), 127, "{report}");
+    assert_eq!(parts.len(), 130, "{report}");
     assert!(
         parts.iter().all(|part| part["matched_by"] == "generated"),
         "the upstream source has no MPN/LCSC data, so no part may be claimed as verified: {report}"

@@ -13299,19 +13299,14 @@ mod import_project_tests {
             )
             .expect("the import should succeed");
             assert_eq!(imported["stackup"], true, "{imported}");
-            if name == "stackup2" {
-                assert!(
-                    imported["skipped"].as_array().unwrap().iter().any(|item| {
-                        item["what"] == "stackup"
-                            && item["detail"]
-                                .as_str()
-                                .is_some_and(|detail| detail.contains("loss tangent"))
-                    }),
-                    "the loss tangent Synth cannot express is named: {imported}"
-                );
-            }
             let source = std::fs::read_to_string(out.join(format!("{name}.synth"))).unwrap();
             assert!(source.contains("stackup {"), "{source}");
+            if name == "stackup2" {
+                assert!(
+                    source.contains("loss_tangent 0.02"),
+                    "the dielectric loss tangent is preserved in the imported stackup: {source}"
+                );
+            }
 
             let exported_dir = scratch(&format!("{name}_stackup_export"));
             let exported = call_tool(

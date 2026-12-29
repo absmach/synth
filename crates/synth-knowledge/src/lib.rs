@@ -208,10 +208,7 @@ pub fn check_board(board: &Board, kg: &KnowledgeGraph) -> Vec<Violation> {
         // `applies_to_kinds` list can never be complete. That
         // condition therefore sees every component and filters
         // internally; the rest pre-filter by declared kind.
-        let pin_identified = matches!(
-            template.condition,
-            Condition::PolarizedCapGroundOnPlus
-        );
+        let pin_identified = matches!(template.condition, Condition::PolarizedCapGroundOnPlus);
         let targets: Vec<&Component> = if pin_identified {
             board.components.iter().collect()
         } else {
@@ -1621,7 +1618,10 @@ mod tests {
         // false warning on RTC battery holders.
         let b = board(
             vec![comp(0, "J1", "connector", mcu_part())],
-            vec![net(1, "rtc_battery", vec![(0, 0)]), net(2, "gnd", vec![(0, 1)])],
+            vec![
+                net(1, "rtc_battery", vec![(0, 0)]),
+                net(2, "gnd", vec![(0, 1)]),
+            ],
         );
         let v = check_board(&b, &kg());
         assert!(

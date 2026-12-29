@@ -37,6 +37,9 @@ pub struct DesignMinimum {
     pub trace_width: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clearance: Option<Length>,
+    /// Minimum copper-to-drilled-hole spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole_clearance: Option<Length>,
     /// Minimum copper-to-board-edge spacing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_clearance: Option<Length>,

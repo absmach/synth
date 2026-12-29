@@ -49,7 +49,7 @@ fn parse_board(path: &Path) -> PcbBoard {
 /// Check the exported project before the DRC comparison replaces its settings
 /// with the source project's ruler. Stronger process floors are acceptable;
 /// a missing or weaker global/class rule is not. Explicit netclass assignments
-/// must retain their class names exactly.
+/// retain their names unless a per-net plane needs a cloned electrical class.
 fn verify_project_rule_export(source_board: &Path, exported_board: &Path) -> Result<(), String> {
     let read = |board: &Path| -> Result<Value, String> {
         let path = board.with_extension("kicad_pro");
@@ -131,7 +131,38 @@ fn verify_project_rule_export(source_board: &Path, exported_board: &Path) -> Res
     let exported_assignments = &exported["net_settings"]["netclass_assignments"];
     if let Some(assignments) = source_assignments.as_object() {
         for (net, class) in assignments {
-            if exported_assignments.get(net) != Some(class) {
+            if exported_assignments.get(net) == Some(class) {
+                continue;
+            }
+            let source_class = class.as_str().and_then(|name| before_classes.get(name));
+            let plane_class = exported_assignments
+                .get(net)
+                .and_then(Value::as_str)
+                .filter(|name| name.starts_with(&format!("{net} plane")))
+                .and_then(|name| after_classes.get(name));
+            let plane_keeps_rules = source_class
+                .zip(plane_class)
+                .is_some_and(|(before, after)| {
+                    [
+                        "track_width",
+                        "clearance",
+                        "via_diameter",
+                        "via_drill",
+                        "microvia_diameter",
+                        "microvia_drill",
+                    ]
+                    .into_iter()
+                    .all(|key| {
+                        let Some(required) = before[key].as_f64().filter(|value| *value > 0.0)
+                        else {
+                            return true;
+                        };
+                        after[key]
+                            .as_f64()
+                            .is_some_and(|actual| actual + 1e-9 >= required)
+                    })
+                });
+            if !plane_keeps_rules {
                 differences.push(format!("net `{net}` class assignment changed"));
             }
         }
@@ -797,7 +828,9 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
     let original = parse_board(board_path);
     let round_trip = parse_board(&exported_pcb);
     verify_project_rule_export(board_path, &exported_pcb)?;
-    if original.pad_to_mask_clearance_nm != round_trip.pad_to_mask_clearance_nm {
+    // The process may strengthen KiCad's unset zero to its minimum solder
+    // mask clearance. A stronger exported floor is safe; a weaker one is not.
+    if round_trip.pad_to_mask_clearance_nm < original.pad_to_mask_clearance_nm {
         return Err(format!(
             "board setup pad-to-mask clearance changed: {} nm -> {} nm",
             original.pad_to_mask_clearance_nm, round_trip.pad_to_mask_clearance_nm
@@ -1104,6 +1137,51 @@ fn project_rule_parity_rejects_a_weaker_export_and_accepts_profile_floors() {
         error.contains("min_copper_edge_clearance weakened"),
         "{error}"
     );
+}
+
+#[test]
+fn project_rule_parity_accepts_a_plane_class_with_preserved_electrical_rules() {
+    let dir = scratch("project-plane-class-parity");
+    let source = dir.join("source.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    let project = |has_plane_class: bool| {
+        let mut classes = vec![json!({
+            "name": "GNDC",
+            "clearance": 0.2,
+            "track_width": 0.2,
+            "via_diameter": 0.8,
+            "via_drill": 0.4
+        })];
+        if has_plane_class {
+            classes.push(json!({
+                "name": "GND plane",
+                "clearance": 0.2,
+                "track_width": 0.2,
+                "via_diameter": 0.8,
+                "via_drill": 0.4
+            }));
+        }
+        json!({
+            "board": { "design_settings": { "rules": {} }},
+            "net_settings": {
+                "classes": classes,
+                "netclass_assignments": {
+                    "GND": if has_plane_class { "GND plane" } else { "GNDC" },
+                    "SDA": "GNDC"
+                }
+            }
+        })
+    };
+    let write = |board: &Path, value: Value| {
+        std::fs::write(
+            board.with_extension("kicad_pro"),
+            serde_json::to_vec(&value).expect("serialize project"),
+        )
+        .expect("write project");
+    };
+    write(&source, project(false));
+    write(&exported, project(true));
+    assert!(verify_project_rule_export(&source, &exported).is_ok());
 }
 
 #[test]

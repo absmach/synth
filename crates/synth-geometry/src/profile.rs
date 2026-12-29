@@ -1581,7 +1581,10 @@ mod tests {
     fn jlcpcb_multilayer_requires_an_explicit_filled_via_process() {
         for layers in [2_u32, 4, 6, 8, 10, 32] {
             let profile = ManufacturerProfile::for_layers("jlcpcb", layers);
-            assert!(!profile.via_in_pad, "layer count {layers} must not imply VIP");
+            assert!(
+                !profile.via_in_pad,
+                "layer count {layers} must not imply VIP"
+            );
         }
         for tier in ["jlc-filled-via", "jlc-advanced", "jlc-hdi"] {
             assert!(ManufacturerProfile::from_name(tier).via_in_pad);

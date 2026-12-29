@@ -2683,7 +2683,7 @@ impl Parser {
         })
     }
 
-    /// `minimum { trace_width 0.2mm clearance 0.2mm edge_clearance 0.5mm
+    /// `minimum { trace_width 0.2mm clearance 0.2mm hole_clearance 0.3mm edge_clearance 0.5mm
     /// via_diameter 0.8mm via_drill 0.4mm microvia_diameter 0.2mm
     /// microvia_drill 0.1mm }`.
     fn parse_minimum(&mut self) -> Option<MinimumStmt> {
@@ -2704,6 +2704,7 @@ impl Parser {
         let mut minimum = MinimumStmt {
             trace_width: None,
             clearance: None,
+            hole_clearance: None,
             edge_clearance: None,
             via_diameter: None,
             via_drill: None,
@@ -2717,6 +2718,9 @@ impl Parser {
                 TokenKind::RBrace | TokenKind::Eof => break,
                 TokenKind::KwTraceWidth => ("trace_width", &mut minimum.trace_width),
                 TokenKind::KwClearance => ("clearance", &mut minimum.clearance),
+                TokenKind::Ident(name) if name == "hole_clearance" => {
+                    ("hole_clearance", &mut minimum.hole_clearance)
+                }
                 TokenKind::Ident(name) if name == "edge_clearance" => {
                     ("edge_clearance", &mut minimum.edge_clearance)
                 }
@@ -2737,7 +2741,7 @@ impl Parser {
                         self.peek().span,
                         "E-SYNTH-PARSE-012",
                         "unknown minimum",
-                        "one of: trace_width, clearance, edge_clearance, via_diameter, via_drill, microvia_diameter, microvia_drill",
+                        "one of: trace_width, clearance, hole_clearance, edge_clearance, via_diameter, via_drill, microvia_diameter, microvia_drill",
                         self.describe_current(),
                         None,
                     );
