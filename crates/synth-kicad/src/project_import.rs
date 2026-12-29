@@ -1648,6 +1648,7 @@ fn render_source(
     }
 
     let mut lone_pins: BTreeSet<String> = BTreeSet::new();
+    let part_no_connects = part_no_connect_pins(&matched.parts);
     for (net, endpoints) in &matched.nets {
         if endpoints.is_empty() {
             continue;
@@ -1657,6 +1658,13 @@ fn render_source(
         // a no-connect: Synth rejects a pin that is also wired.
         if let [(refdes, pin)] = endpoints.as_slice()
             && matched.no_connects.contains(&format!("{refdes}.{pin}"))
+        {
+            continue;
+        }
+        // A registry-declared no-connect must stay unwired even when KiCad
+        // assigned its pad a net of its own.
+        if let [(refdes, pin)] = endpoints.as_slice()
+            && part_no_connects.contains(&format!("{refdes}.{pin}"))
         {
             continue;
         }
@@ -2596,6 +2604,21 @@ fn lone_pin_again(endpoints: &[(String, String)], seen: &mut BTreeSet<String>) -
     }
 }
 
+/// `REFDES.PIN` of every pin its registry part declares no-connect.
+fn part_no_connect_pins(parts: &[MatchedPart<'_>]) -> BTreeSet<String> {
+    parts
+        .iter()
+        .filter_map(|matched| Some((matched, matched.part?)))
+        .flat_map(|(matched, part)| {
+            let refdes = matched.footprint.reference.trim();
+            part.pins
+                .iter()
+                .filter(|pin| pin.electrical_type.is_no_connect())
+                .map(move |pin| format!("{refdes}.{}", pin.name))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{PcbBoard, footprint_names, infer_kind, outline_loops};
@@ -2818,5 +2841,37 @@ mod tests {
             &[pin("J502", "MP"), pin("R1", "1")],
             &mut seen
         ));
+    }
+
+    #[test]
+    fn a_pin_its_part_declares_no_connect_is_not_wired() {
+        // KiCad puts the unused pad of a regulator on a net of its own
+        // (`unconnected-(U3-NC-Pad4)`). Written as a net, it wired the pin
+        // the registry part declares no-connect, and the board was stopped.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = synth_registry::load_dir(&root.join("registry").join("parts")).unwrap();
+        let part = registry.lookup("ap2112k_1v8").expect("the regulator");
+        let board = synth_drc::pcb_read::PcbBoard::parse(
+            r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "")
+  (footprint "Package_TO_SOT_SMD:SOT-23-5" (layer "F.Cu") (at 10 20)
+    (property "Reference" "U3" (at 0 0) (layer "F.SilkS"))
+    (pad "4" smd rect (at 1.1 0.95) (size 1.06 0.65) (layers "F.Cu"))))"#,
+        )
+        .expect("the board parses");
+        let matched = super::MatchedPart {
+            footprint: &board.footprints[0],
+            part: Some(part),
+            part_id: "ap2112k_1v8".to_string(),
+            kind: "regulator".to_string(),
+            pin_names: std::collections::BTreeMap::new(),
+            lcsc_pn: None,
+            mpn: None,
+            sheet: None,
+        };
+        let pins = super::part_no_connect_pins(&[matched]);
+        assert!(pins.contains("U3.nc"), "{pins:?}");
+        assert_eq!(pins.len(), 1, "{pins:?}");
     }
 }
