@@ -368,52 +368,95 @@ fn normalize_board_net_classes(target: &Path, source: &Path) -> Result<(), Strin
         .map_err(|error| format!("the normalized board could not be written: {error}"))
 }
 
-/// Apply the exported board's rule areas to the original before comparing
-/// DRC. Synth derives mechanical copper keepouts around mounting-hole screw
-/// heads during export; both copper layouts must be judged with those same
-/// keepouts, while their copper geometry remains compared separately.
+/// Preserve the source board's rule areas and add only areas Synth derives
+/// during export (for example, mounting-hole screw-head keepouts) before
+/// comparing DRC. A missing or changed source rule area is a round-trip error.
 fn normalize_board_keepouts(target: &Path, source: &Path) -> Result<(), String> {
     let source_text = std::fs::read_to_string(source)
-        .map_err(|error| format!("the exported board keepouts could not be read: {error}"))?;
+        .map_err(|error| format!("the round-trip board keepouts could not be read: {error}"))?;
     let target_text = std::fs::read_to_string(target)
         .map_err(|error| format!("the original board keepouts could not be read: {error}"))?;
-    let keepout_spans = |text: &str| -> Result<Vec<(usize, usize)>, String> {
-        Ok(top_level_form_spans(text, "zone")?
+    let keepouts = |text: &str| -> Result<Vec<(String, String)>, String> {
+        let board = PcbBoard::parse(text)
+            .map_err(|error| format!("the board's rule areas could not be read: {error}"))?;
+        let signatures = board
+            .zones
+            .iter()
+            .filter(|zone| zone.rule_area)
+            .map(|zone| {
+                let outlines = zone
+                    .outlines
+                    .iter()
+                    .map(|(layer, points)| {
+                        let points = points
+                            .iter()
+                            .map(|point| format!("{},{}", point.x_nm, point.y_nm))
+                            .collect::<Vec<_>>()
+                            .join(";");
+                        format!("{layer}:{points}")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|");
+                format!(
+                    "layers={:?}; restrictions={:?}; outlines={outlines}",
+                    zone.layers, zone.keepout
+                )
+            })
+            .collect::<Vec<_>>();
+        let spans = top_level_form_spans(text, "zone")?
             .into_iter()
             .filter(|&(start, end)| text[start..end].contains("(keepout"))
-            .collect())
-    };
-    let source_spans = keepout_spans(&source_text)?;
-    let target_spans = keepout_spans(&target_text)?;
-    let source_forms = source_spans
-        .iter()
-        .map(|&(start, end)| &source_text[start..end])
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut normalized = String::with_capacity(target_text.len() + source_forms.len());
-    let mut cursor = 0;
-    for (index, (start, end)) in target_spans.into_iter().enumerate() {
-        normalized.push_str(&target_text[cursor..start]);
-        if index == 0 {
-            normalized.push_str(&source_forms);
-            normalized.push('\n');
+            .map(|(start, end)| text[start..end].to_string())
+            .collect::<Vec<_>>();
+        if signatures.len() != spans.len() {
+            return Err(format!(
+                "rule-area parser count changed: {} parsed, {} serialized",
+                signatures.len(),
+                spans.len()
+            ));
         }
-        cursor = end;
+        Ok(signatures.into_iter().zip(spans).collect())
+    };
+    let mut target_keepouts = keepouts(&target_text)?;
+    let source_keepouts = keepouts(&source_text)?;
+    let mut extras = Vec::new();
+    for (signature, form) in source_keepouts {
+        if let Some(index) = target_keepouts
+            .iter()
+            .position(|(target_signature, _)| target_signature == &signature)
+        {
+            target_keepouts.remove(index);
+        } else {
+            extras.push(form);
+        }
     }
-    if cursor == 0 {
-        let insert_at = target_text
-            .rfind(')')
-            .ok_or_else(|| "the original board has no root form".to_string())?;
-        normalized.push_str(&target_text[..insert_at]);
-        normalized.push('\n');
-        normalized.push_str(&source_forms);
-        normalized.push('\n');
-        normalized.push_str(&target_text[insert_at..]);
-    } else {
-        normalized.push_str(&target_text[cursor..]);
+    if !target_keepouts.is_empty() {
+        return Err(format!(
+            "round trip dropped or changed {} source rule area(s): {}",
+            target_keepouts.len(),
+            target_keepouts
+                .iter()
+                .map(|(signature, _)| signature.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ")
+        ));
     }
-    std::fs::write(target, normalized)
-        .map_err(|error| format!("the original board keepouts could not be normalized: {error}"))
+    if extras.is_empty() {
+        return Ok(());
+    }
+    let insert_at = target_text
+        .rfind(')')
+        .ok_or_else(|| "the original board has no root form".to_string())?;
+    let mut normalized =
+        String::with_capacity(target_text.len() + extras.iter().map(String::len).sum::<usize>());
+    normalized.push_str(&target_text[..insert_at]);
+    normalized.push('\n');
+    normalized.push_str(&extras.join("\n"));
+    normalized.push('\n');
+    normalized.push_str(&target_text[insert_at..]);
+    std::fs::write(target, normalized).map_err(|error| {
+        format!("the derived keepouts could not be added to the original: {error}")
+    })
 }
 
 /// The copper a board carries that the sidecar is expected to carry over.
@@ -864,6 +907,45 @@ fn run_gate(boards: &[PathBuf]) {
         boards.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn round_trip_keepout_check_rejects_losses_and_merges_only_derived_areas() {
+    let fixture = include_str!("../../../fixtures/kicad-import/keepout-kicad10.kicad_pcb");
+    let spans = top_level_form_spans(fixture, "zone").expect("zone spans");
+    let keepout_spans = spans
+        .into_iter()
+        .filter(|&(start, end)| fixture[start..end].contains("(keepout"))
+        .collect::<Vec<_>>();
+    assert_eq!(keepout_spans.len(), 2);
+
+    let dir = scratch("keepout-merge");
+    let original = dir.join("original.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    std::fs::write(&original, fixture).expect("write original");
+
+    let (lost_start, lost_end) = keepout_spans[1];
+    let without_second = format!("{}{}", &fixture[..lost_start], &fixture[lost_end..]);
+    std::fs::write(&exported, without_second).expect("write incomplete export");
+    let error = normalize_board_keepouts(&original, &exported).expect_err("loss must fail");
+    assert!(
+        error.contains("dropped or changed 1 source rule area"),
+        "{error}"
+    );
+
+    let (extra_start, extra_end) = keepout_spans[0];
+    let extra = &fixture[extra_start..extra_end];
+    let insert_at = fixture.rfind(')').expect("board root");
+    let with_extra = format!(
+        "{}\n{extra}\n{}",
+        &fixture[..insert_at],
+        &fixture[insert_at..]
+    );
+    std::fs::write(&exported, with_extra).expect("write export with derived keepout");
+    normalize_board_keepouts(&original, &exported).expect("merge derived keepout");
+    let merged = PcbBoard::parse(&std::fs::read_to_string(&original).expect("read merged board"))
+        .expect("merged board parses");
+    assert_eq!(merged.zones.iter().filter(|zone| zone.rule_area).count(), 3);
 }
 
 #[test]
