@@ -810,6 +810,15 @@ fn reports_progress(bin: &Path) -> bool {
     })
 }
 
+/// Pick the limit used by the stale-search cutoff.
+fn follow_limit(args: &[String], fallback: std::time::Duration) -> f64 {
+    args.iter()
+        .position(|arg| arg == "--timeout-s")
+        .and_then(|at| args.get(at + 1)?.parse::<f64>().ok())
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+        .unwrap_or_else(|| fallback.as_secs_f64())
+}
+
 /// Run Tau, following it when it can be followed.
 fn follow(
     request: &RouteRequest,
@@ -819,11 +828,8 @@ fn follow(
     timeout: std::time::Duration,
 ) -> Result<(crate::process::Invocation, Follow), RouterFailure> {
     let mut follow = Follow::default();
-    // The limit Tau runs under says how long a wait without a gain is long.
-    let limit = args.iter().position(|a| a == "--timeout-s");
-    follow.limit = limit
-        .and_then(|at| args.get(at + 1)?.parse().ok())
-        .unwrap_or(0.0);
+    // Use Tau's own search limit when present, otherwise the process budget.
+    follow.limit = follow_limit(&args, timeout);
     if !reports_progress(bin) {
         return Ok((spawn(request, bin, &args, timeout, &mut |_| {})?, follow));
     }
@@ -1542,6 +1548,42 @@ mod tests {
         for i in 0..12_u64 {
             assert!(!gains.hear(&line(i + 1, 40_000 - i * 3_000, (i + 1) * 400)));
         }
+    }
+
+    #[test]
+    fn route_project_stale_cutoff_uses_its_process_budget() {
+        let project_args = vec!["route-project".to_string()];
+        let process_budget = std::time::Duration::from_secs(2_400);
+        let mut project = Follow {
+            limit: follow_limit(&project_args, process_budget),
+            ..Follow::default()
+        };
+        let line = |round: u64, shared: u64, seconds: u64| {
+            format!(
+                r#"progress {{"stage":"search","round":{round},"shared":{shared},"seconds":{seconds}}}"#
+            )
+        };
+        let progress = [
+            (1, 47_000, 200),
+            (2, 10_000, 400),
+            (3, 7_000, 600),
+            (4, 7_100, 800),
+            (5, 7_200, 1_000),
+            (6, 7_300, 1_200),
+            (7, 7_400, 1_400),
+        ];
+        let ended: Vec<bool> = progress
+            .into_iter()
+            .map(|(round, shared, seconds)| project.hear(&line(round, shared, seconds)))
+            .collect();
+        assert_eq!(ended, [false, false, false, false, false, false, true]);
+
+        let autoroute_args = vec![
+            "autoroute".to_string(),
+            "--timeout-s".to_string(),
+            "1600".to_string(),
+        ];
+        assert_eq!(follow_limit(&autoroute_args, process_budget), 1_600.0);
     }
 
     #[test]
