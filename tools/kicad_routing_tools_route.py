@@ -779,8 +779,8 @@ def _copper_layers(board: Path) -> list[str]:
 
 
 def _differential_pair_selectors(board: Path, patterns: list[str],
-                                 excluded: set[str]) -> list[str]:
-    """Select one positive net name per conventional pair on the board.
+                                 excluded: set[str]) -> list[tuple[str, str]]:
+    """Select complete conventional pairs using the route filter.
 
     route_diff.py accepts one member as a selector and resolves its mate. The
     adapter splits the work into small groups so a difficult pair cannot erase
@@ -838,7 +838,7 @@ def _differential_pair_selectors(board: Path, patterns: list[str],
             mate = f"{match.group(1)}_C{match.group(2)}"
             if mate in name_set:
                 add_pair(name, mate)
-    return [positive for positive, _ in pairs]
+    return pairs
 
 
 def _differential_pair_members(board: Path, selectors: list[str]) -> list[tuple[str, str]]:
@@ -884,7 +884,7 @@ def _differential_pair_members(board: Path, selectors: list[str]) -> list[tuple[
     return result
 
 
-def _install_pair_clearance_rules(board: Path, selectors: list[str],
+def _install_pair_clearance_rules(board: Path, pairs: list[tuple[str, str]],
                                   clearance: float) -> Path | None:
     """Declare a pair-specific lead-in clearance while preserving pair gap.
 
@@ -892,7 +892,6 @@ def _install_pair_clearance_rules(board: Path, selectors: list[str],
     coupled trunk. Keep the class differential gap unchanged and scope the
     tighter fabrication clearance to each declared pair only.
     """
-    pairs = _differential_pair_members(board, selectors)
     if not pairs:
         return None
     rules_path = board.with_suffix(".kicad_dru")
@@ -918,7 +917,7 @@ def _install_pair_clearance_rules(board: Path, selectors: list[str],
 
 def _route_differential_pairs(
     python: str, repo: Path, board: Path, output: Path, stats: Path,
-    selectors: list[str], layers: list[str], ordering: str,
+    pairs: list[tuple[str, str]], layers: list[str], ordering: str,
     grid_step: float | None, via_cost: int | None,
     same_net_pad_clearance: float, budget_seconds: int,
     track_width: float | None = None, clearance: float | None = None,
@@ -938,7 +937,7 @@ def _route_differential_pairs(
         print(f"warning: {route_diff} is absent; differential pairs use the "
               "single-ended pass", file=sys.stderr, flush=True)
         return board
-    if not selectors:
+    if not pairs:
         return board
     if len(layers) < 2:
         print("warning: the board layer table has fewer than two copper layers; "
@@ -950,7 +949,7 @@ def _route_differential_pairs(
         return board
 
     if clearance is not None:
-        _install_pair_clearance_rules(board, selectors, clearance)
+        _install_pair_clearance_rules(board, pairs, clearance)
 
     output.unlink(missing_ok=True)
     stats.unlink(missing_ok=True)
@@ -959,8 +958,8 @@ def _route_differential_pairs(
     # search from discarding the first pair's valid copper. It also preserves
     # a checkpoint after each long KRT startup/finalization on motherboard files.
     batch_size = 1
-    batches = [selectors[i:i + batch_size]
-               for i in range(0, len(selectors), batch_size)]
+    batches = [pairs[i:i + batch_size]
+               for i in range(0, len(pairs), batch_size)]
     records: list[dict] = []
     deadline = time.monotonic() + budget_seconds
     for index, batch in enumerate(batches, start=1):
@@ -969,7 +968,7 @@ def _route_differential_pairs(
         if time_left <= 0:
             records.extend({
                 "batch": later,
-                "selectors": batches[later - 1],
+                "pairs": batches[later - 1],
                 "result": "no_budget",
             } for later in range(index, len(batches) + 1))
             break
@@ -982,7 +981,7 @@ def _route_differential_pairs(
         stage_stats.unlink(missing_ok=True)
         command = [
             python, str(route_diff), str(current), str(stage),
-            "--nets", *batch,
+            "--nets", *(positive for positive, _ in batch),
             "--layers", *layers,
             "--ordering", ordering,
             "--same-net-pad-clearance",
@@ -992,9 +991,7 @@ def _route_differential_pairs(
         ]
         if clearance is not None:
             pair_clearances = {
-                net: clearance
-                for pair in _differential_pair_members(current, batch)
-                for net in pair
+                net: clearance for pair in batch for net in pair
             }
             if pair_clearances:
                 net_clearances = stats.with_name(
@@ -1019,7 +1016,7 @@ def _route_differential_pairs(
               flush=True)
         completed = _run_bounded(command, batch_budget)
         record = {
-            "batch": index, "selectors": batch,
+            "batch": index, "pairs": batch,
             "budget_seconds": batch_budget,
             "return_code": None if completed is None else completed.returncode,
             "board_written": stage.is_file(),
@@ -1081,13 +1078,13 @@ def _route_differential_pairs(
             net_clearances.unlink(missing_ok=True)
     stats.write_text(json.dumps({
         "checkpointed": True,
-        "selected_pairs": selectors,
+        "selected_pairs": pairs,
         "batches": records,
         "completed_batches": sum(r.get("result") == "complete" for r in records),
         "saved_batches": sum(bool(r.get("checkpoint")) for r in records),
         "remaining_pairs": [
             selector for record in records if record.get("result") != "complete"
-            for selector in record["selectors"]
+            for selector in record["pairs"]
         ] + [selector for batch in batches[len(records):] for selector in batch],
     }, indent=2))
     return current
@@ -1838,8 +1835,7 @@ def main() -> int:
         all_names = _board_net_names(board_to_route)
         all_pair_members = {
             name
-            for selector in _differential_pair_selectors(board_to_route, ["*"], set())
-            for pair in _differential_pair_members(board_to_route, [selector])
+            for pair in _differential_pair_selectors(board_to_route, ["*"], set())
             for name in pair
         }
         for index, (track_width, clearance, via_size, via_drill, patterns) in enumerate(

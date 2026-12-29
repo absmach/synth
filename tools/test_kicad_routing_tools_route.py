@@ -407,9 +407,9 @@ class DifferentialPairStageTest(unittest.TestCase):
 (net 1 "USB2B_DP") (net 2 "USB2B_DN")
 (net 3 "USB2A_DP") (net 4 "USB2A_DN")
 )""")
-            pairs = adapter._differential_pair_members(board, ["USB2B_DP"])
+            pairs = adapter._differential_pair_selectors(board, ["USB2B_DP"], set())
             self.assertEqual(pairs, [("USB2B_DP", "USB2B_DN")])
-            rules = adapter._install_pair_clearance_rules(board, ["USB2B_DP"], 0.09)
+            rules = adapter._install_pair_clearance_rules(board, pairs, 0.09)
             self.assertIn("USB2B_DP", rules.read_text())
             self.assertIn("USB2B_DN", rules.read_text())
             self.assertNotIn("USB2A_DP", rules.read_text())
@@ -432,13 +432,13 @@ class DifferentialPairStageTest(unittest.TestCase):
 (net 7 "DQS0_TA") (net 8 "DQS0_CA")
 (net 9 "VREFP") (net 10 "VREFN")
 )""")
-            selectors = adapter._differential_pair_selectors(board, ["*"], set())
+            pairs = adapter._differential_pair_selectors(board, ["*"], set())
             self.assertEqual(
-                adapter._differential_pair_members(board, selectors),
+                pairs,
                 [("TXP", "TXN"), ("PCIE_P0", "PCIE_N0"),
                  ("RXP1", "RXN1"), ("DQS0_TA", "DQS0_CA")],
             )
-            self.assertNotIn("VREFP", selectors)
+            self.assertNotIn(("VREFP", "VREFN"), pairs)
 
     def test_qfn_stub_escape_runs_only_the_requested_signal_nets(self):
         adapter = load_adapter()
