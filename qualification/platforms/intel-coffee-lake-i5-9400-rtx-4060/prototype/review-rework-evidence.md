@@ -22,4 +22,6 @@ No ERC result is claimed yet because a schematic has not been exported and check
 
 ## CI and delivery
 
-Commit `9a94d8e4b` contains the fixes for the two previously observed focused CI regressions (Synth import class expectation and JLCPCB via-in-pad fill capability). Those focused tests passed locally before the current board-only commits. The current branch has not been pushed: this machine's first push attempt failed on the system SSH config ownership check, and a clean-key retry failed because DNS could not resolve `github.com`. Therefore GitHub CI and the PR description have not been refreshed against the latest board checkpoint.
+The branch was rebased on the locally available `origin/main`. After rebase, both named CI regressions pass locally: `a_supply_plane_and_a_class_given_by_pattern_reach_the_source` and `jlcpcb_six_and_eight_layer_default_tier_requires_filled_via_option`. The deterministic KiCad export golden test also passes. The bounded real-board round-trip gate passes for BLE node, mnt-mainboard, homebrew_486, and mnt-rk3588-som.
+
+The rebased branch has not reached GitHub. A push retry using a clean SSH config failed because this machine could not resolve `github.com`; the GitHub connector still reports PR #731 at `e36a4c9`. The PR description and remote CI therefore still describe the old head and have not been updated against this checkpoint.
