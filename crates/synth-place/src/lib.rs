@@ -19030,11 +19030,19 @@ board "ring" {
 
     #[test]
     fn an_unhinted_dense_connector_is_seated_at_its_footprint_axis_edge() {
-        let (board, mut placement) = row_board(
+        let (mut board, mut placement) = row_board(
             r#"component J1: connector "header_1x12"
                component R1: resistor "r_generic_0603" value "10k""#,
             &[0.0, 0.0],
         );
+        board
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "J1")
+            .and_then(|component| component.part.as_mut())
+            .and_then(|part| part.footprint_dimensions.as_mut())
+            .expect("registered connector dimensions")
+            .edge_mount = true;
         placement.board_outline =
             Rect::new(Point::new(0, 0), Point::new(mm_to_nm(80.0), mm_to_nm(50.0)));
         move_part(&mut placement, &board, "J1", 40.0, 25.0);
