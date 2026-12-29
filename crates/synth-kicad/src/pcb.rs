@@ -3885,8 +3885,9 @@ fn pour_zones(
                 &format!("pour/{index}/{}/{layer}", net.name),
                 POUR_ZONE_PRIORITY,
                 Some(&region),
-                // Asked for by name to carry heat or current: no spokes.
-                ZoneJoins::Solid,
+                // A named region uses the same solderable pad joins as the
+                // automatic plane on its net: solid SMD pads, spokes on PTH.
+                plane_joins(board, net.id),
             ));
         }
     }
@@ -3987,8 +3988,6 @@ const SPOKE_MM: (f64, f64) = (0.5, 1.0);
 /// How a zone meets the pads on its own net.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ZoneJoins {
-    /// Solid copper connection on surface-mount and plated through-hole pads.
-    Solid,
     /// Thermal spoke width for plated holes; SMD pads connect solidly.
     HoleSpokes(f64),
 }
@@ -4065,10 +4064,7 @@ fn build_zone(
                 // to those pads, so use a fabrication-safe but QFN-aware
                 // clearance for the generated ground plane.
                 vec![
-                    Sexp::atom(match joins {
-                        ZoneJoins::Solid => "yes",
-                        ZoneJoins::HoleSpokes(_) => "thru_hole_only",
-                    }),
+                    Sexp::atom("thru_hole_only"),
                     Sexp::list("clearance", vec![num(POUR_PAD_CLEARANCE_MM)]),
                 ],
             ),
@@ -4080,7 +4076,6 @@ fn build_zone(
                     Sexp::list(
                         "thermal_bridge_width",
                         vec![num(match joins {
-                            ZoneJoins::Solid => 0.25,
                             ZoneJoins::HoleSpokes(width_mm) => width_mm,
                         })],
                     ),
@@ -6856,7 +6851,7 @@ mod tests {
             "F.Cu",
             0,
             None,
-            ZoneJoins::Solid,
+            ZoneJoins::HoleSpokes(0.5),
         )
         .to_string_pretty();
         let ys: Vec<f64> = zone

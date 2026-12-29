@@ -119,10 +119,7 @@ fn a_pour_is_a_zone_on_its_net_on_each_layer_above_ground() {
         let flat = zone.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(flat.contains("(priority 100)"), "{zone}");
         assert!(flat.contains("(fill yes"), "{zone}");
-        assert!(
-            flat.contains("(connect_pads yes"),
-            "solid, not thermal: {zone}"
-        );
+        assert!(flat.contains("(connect_pads thru_hole_only"), "{zone}");
     }
 }
 
