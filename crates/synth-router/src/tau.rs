@@ -461,17 +461,18 @@ fn search(
     Ok((run, followed, pitch, rounds))
 }
 
-/// How long the main search of `tau autoroute` gets: a third of the budget.
-/// Its repairs and KiCad's checks come on top, within the budget. Tau ends
-/// by itself once nothing is shared, and [`Follow`] ends a search that is
-/// stuck, so a small board does not spend its third.
+/// How long `tau autoroute` may take at most: two thirds of the budget. It
+/// is a ceiling and not a plan. Tau ends by itself once nothing is shared,
+/// and [`Follow`] ends a search that is stuck, so a small board spends a
+/// small part of it. Tau holds its own repairs and checks within the limit;
+/// the last third is for what Synth does with the board afterwards.
 ///
-/// There was a ceiling of twenty minutes whatever the budget. One round of
-/// a twelve-layer board with a 784-ball part takes five, and its search was
-/// cut after the sixth with the count of shared cells still falling by a
-/// quarter each round.
+/// It was a third, of which Tau gives its rounds three fifths. A twelve-layer
+/// board with a 784-ball part got four rounds of three minutes out of an
+/// hour, and was cut off with the count of shared cells still falling by a
+/// third each round.
 fn search_secs(budget: std::time::Duration) -> u64 {
-    (budget.as_secs() / 3).max(1)
+    (budget.as_secs() * 2 / 3).max(1)
 }
 
 /// The measured USB pair, and a board with no through vias, exist only in
@@ -729,12 +730,24 @@ const STUCK_ROUNDS: u64 = 10;
 /// cost little: on real boards the last dozen has gone after such a wait.
 const STUCK_SHARE: u64 = 100;
 
+/// Rounds without a new low after which the time since it counts too.
+const STALE_ROUNDS: u64 = 3;
+
+/// The part of its limit a search may go on without a new low, as one in so
+/// many. Ten rounds of a large board are half an hour, far more than the
+/// wait is worth; ten of a small one are seconds.
+const STALE_SHARE: f64 = 4.0;
+
 /// Follows a run by what Tau says after each round, and ends one that has
 /// stopped getting anywhere. Fixed rules only: nobody has to read along.
 #[derive(Default)]
 struct Follow {
     /// The least room shared so far, and the round it was reached in.
     low: Option<(u64, u64)>,
+    /// Tau's clock at that round, in seconds.
+    since: f64,
+    /// The limit Tau was given, in seconds. Zero when not known.
+    limit: f64,
     /// The room shared after the first round.
     first: u64,
     /// How many rounds of search were reported.
@@ -762,13 +775,18 @@ impl Follow {
         if round == 1 {
             self.first = shared;
         }
+        let seconds = now["seconds"].as_f64().unwrap_or(0.0);
         if round == 1 || self.low.is_none_or(|(_, low)| shared < low) {
             self.low = Some((round, shared));
+            self.since = seconds;
         }
         let Some((best, low)) = self.low else {
             return false;
         };
-        if low.saturating_mul(STUCK_SHARE) > self.first && round >= best + STUCK_ROUNDS {
+        let stale = self.limit > 0.0
+            && round >= best + STALE_ROUNDS
+            && (seconds - self.since) * STALE_SHARE > self.limit;
+        if low.saturating_mul(STUCK_SHARE) > self.first && (round >= best + STUCK_ROUNDS || stale) {
             self.ended = Some(format!(
                 "nets still shared {low} cells after round {round}, no fewer than after round {best}"
             ));
@@ -801,6 +819,11 @@ fn follow(
     timeout: std::time::Duration,
 ) -> Result<(crate::process::Invocation, Follow), RouterFailure> {
     let mut follow = Follow::default();
+    // The limit Tau runs under says how long a wait without a gain is long.
+    let limit = args.iter().position(|a| a == "--timeout-s");
+    follow.limit = limit
+        .and_then(|at| args.get(at + 1)?.parse().ok())
+        .unwrap_or(0.0);
     if !reports_progress(bin) {
         return Ok((spawn(request, bin, &args, timeout, &mut |_| {})?, follow));
     }
@@ -1397,11 +1420,11 @@ mod tests {
     }
 
     #[test]
-    fn the_search_gets_a_third_of_whatever_the_budget_is() {
+    fn tau_gets_two_thirds_of_whatever_the_budget_is() {
         let secs = |s| search_secs(std::time::Duration::from_secs(s));
         assert_eq!(
             (secs(0), secs(300), secs(2400), secs(7200)),
-            (1, 100, 800, 2400)
+            (1, 200, 1600, 4800)
         );
     }
 
@@ -1479,6 +1502,46 @@ mod tests {
         assert_eq!(told(&mut Follow::default(), &few), None);
         assert_eq!(told(&mut Follow::default(), &[0; 30]), None);
         assert!(!Follow::default().hear("round 3: 12 nets moved"));
+    }
+
+    #[test]
+    fn a_slow_search_that_gets_nowhere_is_ended_by_the_time_it_has_waited() {
+        let line = |round: u64, shared: u64, seconds: u64| {
+            format!(
+                r#"progress {{"stage":"search","round":{round},"shared":{shared},"seconds":{seconds}}}"#
+            )
+        };
+        // Three minutes a round under a limit of forty: the low of round 3
+        // has stood for ten minutes after round 6, and that is a quarter.
+        let mut slow = Follow {
+            limit: 2400.0,
+            ..Follow::default()
+        };
+        let shared = [47_000, 10_000, 7_000, 7_100, 7_200, 7_050, 7_300];
+        let ended: Vec<bool> = (0..7)
+            .map(|i| slow.hear(&line(i + 1, shared[i as usize], (i + 1) * 200)))
+            .collect();
+        assert_eq!(ended, [false, false, false, false, false, false, true]);
+        assert!(slow.ended.as_ref().unwrap().contains("7000 cells"));
+        // The same rounds at two seconds each wait for the tenth, and so
+        // does a search whose limit is not known.
+        let mut quick = Follow {
+            limit: 2400.0,
+            ..Follow::default()
+        };
+        let mut unknown = Follow::default();
+        for i in 0..7 {
+            assert!(!quick.hear(&line(i + 1, shared[i as usize], (i + 1) * 2)));
+            assert!(!unknown.hear(&line(i + 1, shared[i as usize], (i + 1) * 200)));
+        }
+        // Still falling is never stale, however slow.
+        let mut gains = Follow {
+            limit: 2400.0,
+            ..Follow::default()
+        };
+        for i in 0..12_u64 {
+            assert!(!gains.hear(&line(i + 1, 40_000 - i * 3_000, (i + 1) * 400)));
+        }
     }
 
     #[test]
