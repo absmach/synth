@@ -3618,6 +3618,27 @@ mod tests {
         .expect("the board parses")
     }
 
+    #[test]
+    fn kicad_10_keepouts_import_even_when_placement_rules_are_disabled() {
+        let board = PcbBoard::parse(include_str!(
+            "../../../fixtures/kicad-import/keepout-kicad10.kicad_pcb"
+        ))
+        .expect("KiCad 10 board parses");
+        let mut report = super::ImportReport::empty(
+            std::path::Path::new("keepout-kicad10.kicad_pcb"),
+            "keepout-kicad10",
+        );
+
+        let keepouts = super::import_keepouts(&board, &mut report);
+
+        assert_eq!(keepouts.len(), 2, "{:#?}", report.diagnostics);
+        assert_eq!(report.keepouts, 2);
+        assert!(report.diagnostics.iter().all(|diagnostic| {
+            diagnostic.code == "W-SYNTH-KICAD-103"
+                && !diagnostic.title.contains("disabled in KiCad")
+        }));
+    }
+
     /// A 10 mm square on Edge.Cuts whose last corner misses by `gap` mm.
     fn square_with_gap(gap: f64) -> PcbBoard {
         let end = 10.0 - gap;
