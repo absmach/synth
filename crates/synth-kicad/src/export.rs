@@ -2780,13 +2780,19 @@ fn layer_pin_rules(board: &Board, derived: &[crate::pcb::DerivedNetClass]) -> St
 fn design_settings(board: &Board) -> serde_json::Value {
     let profile = manufacturer_profile(board);
     let mm = synth_geometry::nm_to_mm;
-    // KiCad enforces the annular ring as (diameter - drill) / 2, so the
-    // smallest legal via diameter follows from the two minima the profile
-    // does carry rather than being a fourth number to pick.
-    let min_via_diameter = mm(profile.min_via_diameter_nm());
+    // The project may declare stricter floors than the selected fabrication
+    // profile. Preserve those instead of weakening them during export.
+    let min_via_diameter = mm(profile.min_via_diameter_nm()).max(
+        board
+            .minimum
+            .via_diameter
+            .map_or(0.0, synth_ir::Length::to_mm),
+    );
     let rules = json!({
-        "min_clearance": mm(profile.min_copper_clearance_nm),
-        "min_track_width": mm(profile.min_trace_width_nm),
+        "min_clearance": mm(profile.min_copper_clearance_nm)
+            .max(board.minimum.clearance.map_or(0.0, synth_ir::Length::to_mm)),
+        "min_track_width": mm(profile.min_trace_width_nm)
+            .max(board.minimum.trace_width.map_or(0.0, synth_ir::Length::to_mm)),
         "min_through_hole_diameter": mm(profile.min_drill_diameter_nm)
             .max(board.minimum.via_drill.map_or(0.0, synth_ir::Length::to_mm)),
         "min_via_drill": mm(profile.min_drill_diameter_nm)
@@ -3070,9 +3076,18 @@ mod tests {
     #[test]
     fn declared_edge_clearance_is_not_replaced_by_a_looser_profile_floor() {
         let board = board_from(
-            r#"board "b" { layers 14 minimum { edge_clearance 0.50mm via_drill 0.10mm microvia_diameter 0.20mm microvia_drill 0.10mm } }"#,
+            r#"board "b" { layers 14 minimum { trace_width 0.10mm clearance 0.11mm edge_clearance 0.50mm via_diameter 0.46mm via_drill 0.10mm microvia_diameter 0.20mm microvia_drill 0.10mm } }"#,
         );
         let settings = design_settings(&board);
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_track_width"],
+            0.10
+        );
+        assert_eq!(settings["design_settings"]["rules"]["min_clearance"], 0.11);
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_via_diameter"],
+            0.46
+        );
         assert_eq!(
             settings["design_settings"]["rules"]["min_copper_edge_clearance"],
             0.50

@@ -429,10 +429,17 @@ def main() -> int:
                     "user_registry": str(user_registry),
                 },
             )
-            route = exported.get("routing", {})
-            route_stats = route.get("statistics", {})
-            drc = route.get("validation", {}).get("kicad_drc", {})
-            blockers = route.get("validation", {}).get("blocking_reasons", [])
+            route = exported.get("routing") or {}
+            route_stats = route.get("statistics") or {}
+            validation = route.get("validation")
+            if not isinstance(validation, dict):
+                raise ValueError(
+                    "PCIe channel coupon route returned no validation report; "
+                    f"routing state={route.get('state') or route.get('status') or 'unknown'}; "
+                    f"route={route}"
+                )
+            drc = validation.get("kicad_drc") or {}
+            blockers = validation.get("blocking_reasons") or []
             if route_stats.get("connected_nets") != 19 or route_stats.get("open_nets") != 0:
                 raise ValueError(f"PCIe channel coupon did not route all 19 nets: {route}")
             if drc.get("errors", 0) == 0 or not any("hole_clearance" in item for item in blockers):
@@ -628,4 +635,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception as error:
+        print(f"PCIe profile MCP qualification failed: {error}", file=sys.stderr)
+        raise SystemExit(1) from error

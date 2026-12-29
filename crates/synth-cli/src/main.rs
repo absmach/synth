@@ -10790,11 +10790,9 @@ mod tests {
                 assert!(entry.get("offers").is_none(), "{name}");
             }
         }
-        let jlc_conditional = profiles.iter().find(|p| p["name"] == "jlcpcb").unwrap();
-        assert_eq!(
-            jlc_conditional["conditional_offers"]["via_in_pad"]["layers"],
-            serde_json::json!([6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32])
-        );
+        let jlc_standard = profiles.iter().find(|p| p["name"] == "jlcpcb").unwrap();
+        assert!(jlc_standard.get("offers").is_none());
+        assert!(jlc_standard.get("conditional_offers").is_none());
         let advanced = profiles
             .iter()
             .find(|p| p["name"] == "jlc-advanced")
