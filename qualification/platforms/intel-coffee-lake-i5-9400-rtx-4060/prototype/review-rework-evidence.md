@@ -14,7 +14,7 @@ The single canonical candidate is the 14-layer board at
 
 ## Rebase state
 
-The branch merge base is current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`; no rebase is pending. Current pushed head: `2489959c1fd08248240e56e60a70d987d343c80f`.
+The branch merge base is current `main` at `516255da7cd84e8223a3db9a9448b3ce3d3801a4`; no rebase is pending. Current pushed head at this evidence update: `cc59563058f346798dc238ddc731b69e4d34eda3`.
 
 ## Review-item reconciliation
 
