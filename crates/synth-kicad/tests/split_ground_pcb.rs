@@ -787,7 +787,9 @@ fn a_declared_ground_plane_layer_is_typed_as_a_plane() {
     for plane in ["In1.Cu", "In3.Cu", "In6.Cu"] {
         assert_eq!(kind(plane), "power", "{plane}");
     }
-    for signal in ["F.Cu", "In2.Cu", "In5.Cu", "B.Cu"] {
+    // `In4.Cu` is a plane of the six-layer stackup. Here the design says where
+    // ground's planes are, and it is not one of them.
+    for signal in ["F.Cu", "In2.Cu", "In4.Cu", "In5.Cu", "B.Cu"] {
         assert_eq!(kind(signal), "signal", "{signal}");
     }
 }
