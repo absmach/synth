@@ -2607,25 +2607,23 @@ fn quarter_turn(degrees: f64) -> (synth_layout::Rotation, bool) {
     )
 }
 
-/// The parts whose surface pads carry a via of the pad's own net inside
-/// them: its centre no further from the pad's than half the pad's shorter
-/// side, which holds whichever way the pad is turned.
+/// The parts whose surface pads fully contain the copper land of a via on
+/// the pad's own net.
 fn parts_with_vias_in_pads(board: &PcbBoard) -> BTreeSet<String> {
-    let mut vias: BTreeMap<u32, Vec<(i64, i64)>> = BTreeMap::new();
+    let mut vias: BTreeMap<u32, Vec<&synth_drc::pcb_read::Via>> = BTreeMap::new();
     for via in &board.vias {
         if let Some(net) = via.net {
-            vias.entry(net)
-                .or_default()
-                .push((via.at.x_nm, via.at.y_nm));
+            vias.entry(net).or_default().push(via);
         }
     }
     let holds = |pad: &synth_drc::pcb_read::Pad| {
-        let reach = pad.size_nm.0.min(pad.size_nm.1) / 2;
         pad.kind == "smd"
             && pad.net.and_then(|net| vias.get(&net)).is_some_and(|own| {
-                own.iter().any(|&(x, y)| {
-                    let (dx, dy) = (i128::from(x - pad.at.x_nm), i128::from(y - pad.at.y_nm));
-                    dx * dx + dy * dy <= i128::from(reach) * i128::from(reach)
+                own.iter().any(|via| {
+                    // Require the via's whole copper land to fit inside the
+                    // pad copper, using its rotated shape rather than only
+                    // checking the via centre against the pad's bounding box.
+                    pad.signed_distance_nm(via.at) <= -(via.size_nm as f64 / 2.0)
                 })
             })
     };
