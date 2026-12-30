@@ -355,6 +355,23 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
             StatementAst::Pour(p) => pours.push(crate::board::Pour {
                 net: p.net.clone(),
                 around: p.around.clone(),
+                // Vertices stay in board coordinates. A board outline's
+                // polygon is shifted to its bounding box; a pour's is not,
+                // because it has to land where the parts and keepouts are.
+                polygon: p
+                    .polygon
+                    .iter()
+                    .filter_map(|(x, y)| {
+                        let mut length = |value| match Length::try_from(value) {
+                            Ok(length) => Some(length),
+                            Err(e) => {
+                                ctx.emit_unit_error(&e, "pour polygon vertex");
+                                None
+                            }
+                        };
+                        Some((length(x)?, length(y)?))
+                    })
+                    .collect(),
                 layers: p.layers.clone(),
                 margin: p.margin.as_ref().and_then(|v| match Length::try_from(v) {
                     Ok(length) => Some(length),

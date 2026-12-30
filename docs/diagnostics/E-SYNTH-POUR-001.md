@@ -11,12 +11,14 @@ A `pour` block names something the exporter cannot draw a fill round:
 - a part in `around` that the design does not declare, or that has no pin on
   the poured net,
 - a layer in `layers` that is not a copper layer of this board, or
-- a negative `margin`.
+- a negative `margin`, or
+- a polygon outline that crosses itself.
 
 The fill covers the bounding box of the `around` parts' pads on the net, so
-every name has to resolve to copper on that net. Exporting anyway would put
-the fill in the wrong place, or leave it out and the path it was meant to
-widen as thin as the router drew it.
+every name has to resolve to copper on that net. A polygon must describe one
+simple area. Exporting invalid geometry could put the fill in the wrong place,
+leave it out, or leave the path it was meant to widen as thin as the router
+drew it.
 
 ## Minimal reproduction
 
