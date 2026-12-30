@@ -22,6 +22,6 @@ No ERC result is claimed yet because a schematic has not been exported and check
 
 ## CI and delivery
 
-The branch was rebased on the locally available `origin/main`. After rebase, both named CI regressions pass locally: `a_supply_plane_and_a_class_given_by_pattern_reach_the_source` and `jlcpcb_six_and_eight_layer_default_tier_requires_filled_via_option`. The deterministic KiCad export golden test also passes. The bounded real-board round-trip gate passes for BLE node, mnt-mainboard, homebrew_486, and mnt-rk3588-som.
+The branch now contains merge commit `fd0406658` with current `main`; GitHub reports the PR mergeable. Focused JLCPCB profile and validation tests, the Synth importer regression test, and `cargo fmt --all -- --check` pass locally. No Actions run was visible for the pushed merge commit when this evidence was updated.
 
-The J14 repair and refreshed exact-file evidence are in the local worktree and still need a commit and push. The board remains a prototype with 50 DRC errors; it is not safe to power or fabricate.
+The board remains a prototype with 50 DRC errors, including 14 shorts. The J14 copper repair is committed and pushed, but the remaining shorts and electrical-design gaps are open. It is not safe to power or fabricate.
