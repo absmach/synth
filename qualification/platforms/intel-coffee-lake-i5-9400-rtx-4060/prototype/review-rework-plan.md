@@ -1,25 +1,22 @@
-# Desktop motherboard review rework plan and status
+# Desktop motherboard review work plan and status
 
-Keep one canonical 14-layer MicroATX candidate and preserve its existing routing. The current tracked checkpoint is at 230 footprints and has a passing whole-board connectivity check. The result remains an unverified prototype.
+Keep one canonical 14-layer MicroATX candidate and the existing PR. The goal is a credible marketing-facing prototype for technical customers, not a validated, bootable, power-safe, or fabrication-ready product.
 
-## Completed
+## Verified in the latest pass
 
-1. Promote the source-complete 230-footprint checkpoint into the tracked 14-layer KiCad board and commit it.
-2. Route the changed regulator, standby, USB VBUS, DIMM SMBus/power, audio, PCH/protection, +3V3, and PCIe ground connections in incremental KRT passes. Verify each selected-net result before promoting it. Whole-board connectivity now reports zero opens.
-3. Re-export Synth IR from the current source and compare it against the saved board. Parity passes for 230 components, 488 nets, and 1,711 connected endpoints; exact hashes are recorded.
-4. Fix the two observed focused CI regressions. After rebasing on the locally available `origin/main`, both named tests pass: `a_supply_plane_and_a_class_given_by_pattern_reach_the_source` and `jlcpcb_six_and_eight_layer_default_tier_requires_filled_via_option`. The golden export test also passes.
-5. Keep the rear line-out, line-in, and mic jacks and rotate all three outward. Route their six audio channels incrementally; whole-board connectivity passes.
-6. Run independent KiCad DRC on the saved board. It reports 198 violations and zero unconnected items, so the electrical-cleanliness acceptance criteria are not met.
-7. Rebase the branch on the locally available `origin/main` and rerun the affected real-board round-trip corpus. The bounded BLE, mainboard, homebrew_486 and mnt-rk3588-som checks pass after rebase.
+- Re-ran KiCad 10.0.9 DRC with zone refill and all-track errors after fixing project footprint-library links and explicitly disconnecting unused ATX −12 V pin J9.14: 33 error-severity violations, including two HDMI DDC shorts, 53 warnings, and three unconnected GND-zone findings.
+- Widened two short +3V3 segments to the declared 0.10 mm minimum and changed J10 EPS ground pad 2 to a solid zone connection. These edits removed two width errors and the starved-thermal error without changing pad/net topology.
+- Updated exact-hash parity after removing the unused J9.14 endpoint: 230 components, 487 nets, and 1,710 connected endpoints; no missing or extra pads. Source, PCB, and DRC hashes are bound in the evidence.
+- Resolved platform-specific footprint links in the KiCad project, added genuine KiCad LQFP-128 and VSON-10 footprints with provenance, and recorded exported-schematic ERC: zero errors and two remaining BSS138 symbol mismatch warnings.
+- Added a platform prototype manifest, a discoverability index, and a Rust test for prototype-only status and exact-hash evidence binding. Reorganized the source, PCB, tools, images, and evidence into package folders while preserving existing routed geometry apart from the documented J10, +3V3-width, and J9.14 cleanup edits.
+- Tested bounded HDMI DDC reroutes on disposable copies. Both trials failed DRC and were rejected; no trial copper was promoted.
 
 ## Remaining
 
-1. Triage and repair the 198 KiCad DRC violations, starting with the 57 shorting items, 38 copper-clearance violations, 28 solder-mask bridges, 24 hole-clearance violations, and two track-width violations. Re-run DRC against the exact saved board after each bounded repair.
-2. Export a schematic from the same Synth source and run KiCad ERC. Record exact hashes and results; do not claim ERC passed before this is done.
-3. Re-render top, bottom, and angled 3D views and regenerate Gerber/drill/stackup outputs from the final saved board. Keep them labelled as prototype review outputs until DRC and electrical design review pass.
-4. Update the PR description with concise, current evidence and images only after those artifacts are regenerated.
-5. Push the rebased branch and let GitHub CI rerun. The push is currently blocked by local network DNS failure for `github.com`; retry when connectivity is available. GitHub still reports the old PR head (`e36a4c9`), so the local rebase and CI fixes are not on the PR yet. Do not claim the remote PR or CI is updated until the remote head confirms it.
+1. Repair the remaining PCH, Q1/L10, HDMI, net_44/net_63, courtyard, and ground-zone DRC defects incrementally. Re-run DRC after each small batch and reject any batch that adds a short or open.
+2. Validate reset, CPU GT/SA/IO power stages, PCH clock, PCIe coupling, HDMI, audio, and decoupling against authoritative platform and component documentation before changing source/PCB topology. Keep all unverified CPU/PCH pin-map and power claims explicit.
+3. Finish moving reusable motherboard creation checks into Synth's normal validation/export path; keep only fixture orchestration in platform tools. Add focused tests for connector pinouts and geometry, rail sources, interface coupling, placeholder rejection, and report hash binding. A shared nested footprint-library discovery fix and focused regression test were added. The local targeted Rust test could not run: the existing 61 GB `target/debug` cache produced errors for `Board` fields and footprint fields that do not exist in the checked-out source. I did not clean or rebuild this cache because the machine has 63 GB free disk; run the test in a clean CI build or a controlled cache rebuild.
+4. Review the two remaining ERC BSS138 symbol warnings and all DRC warnings/ignored checks. Confirm the exported schematic after the J9.14 no-connect correction.
+5. Top/bottom/angled renders and copper views are present. After the electrical/DRC work, refresh renders and PR description from the accepted final board, then verify and push. Website showcase work remains a post-merge handoff.
 
-## Electrical signoff limit
-
-The board is not yet a validated, functional motherboard. CPU/PCH contact maps, CPU/PCH/GT/SA/I/O power stages and rail capacity, DDR4 sequencing/training, startup supervision, decoupling, HDMI/interface support, and high-speed signal integrity need evidence-based review. DRC and netlist parity do not establish those properties. Do not connect this prototype to an ATX supply.
+The board is still not DRC-clean. Do not connect it to an ATX supply, call it bootable, or present it as manufacturing-ready.

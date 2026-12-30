@@ -1,7 +1,0 @@
-(fp_lib_table
-  (lib (name "DesktopProto") (type "KiCad") (uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/DesktopProto.pretty") (options "") (descr "Platform prototype footprints"))
-  (lib (name "Connector_Audio") (type "KiCad") (uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/Connector_Audio.pretty") (options "") (descr "Audio connector footprints used by this board"))
-  (lib (name "Connector_Molex") (type "KiCad") (uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/Connector_Molex.pretty") (options "") (descr "Molex connector footprints used by this board"))
-  (lib (name "Connector_RJ") (type "KiCad") (uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/Connector_RJ.pretty") (options "") (descr "RJ45 connector footprint used by this board"))
-  (lib (name "Package_QFP") (type "KiCad") (uri "${KIPRJMOD}/../../../user-registry/prototype/parts/footprints/Package_QFP.pretty") (options "") (descr "Prototype QFP footprints used by this board"))
-)

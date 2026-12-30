@@ -47,15 +47,16 @@ what was checked, on which commit, and what remains unverified.
 
 ## Complex-board qualification (#702)
 
-Status: the saved 14-layer MicroATX prototype has connected topology and
-independent KiCad DRC/netlist evidence. See the Intel platform's
-[`prototype/draft/README.md`](../qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/README.md)
-for the canonical board and current limits. It has 468 nets and 1,591 assigned
-pad endpoints; KiCad DRC reports zero unconnected items and 25 warnings. No
-schematic/ERC or fabrication bundle is supplied. The `+12V` route still
-contains 0.127 mm tracks, and the CPU/PCH contact maps are conceptual, so this
-is not safe to power or manufacture.
-prototype, not a vendor-qualified desktop motherboard or high-speed signoff.
+Status: the saved 14-layer MicroATX prototype is now discoverable as a
+platform-only package with source, placement, KiCad, renders, and exact-hash
+evidence. See the Intel platform's
+[`prototype/README.md`](../qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/README.md)
+for the canonical board and current limits. The source and PCB both have 230
+components and parity reports 487 nets and 1,710 connected pads. KiCad 10.0.9
+DRC reports 33 errors including two HDMI DDC shorts, 53 warnings, and three
+unconnected ground-zone items. ERC reports zero errors and two BSS138 symbol
+mismatch warnings. CPU/PCH contact maps, power stages, startup, and signal
+integrity remain unverified, so this is not safe to power or manufacture.
 
 ### Desktop motherboard prompt
 
@@ -901,7 +902,7 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
 
 The current i5-9400/B360 MicroATX route is the single retained 14-layer board
 under
-`qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/draft/ddr4-pinmap-candidate/`.
+`qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/`.
 Its final saved-board reports and known routing limits are documented in the
 Intel platform draft README; older route checkpoints and the superseded board
 were removed.

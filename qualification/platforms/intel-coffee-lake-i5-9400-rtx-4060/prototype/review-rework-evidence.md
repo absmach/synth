@@ -1,26 +1,15 @@
 # Desktop motherboard review evidence
 
-## Canonical checkpoint
+## Current canonical checkpoint
 
-The canonical 14-layer candidate is [`draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb`](draft/ddr4-pinmap-candidate/i5_9400_b360_ddr_signal_150_217.kicad_pcb). It is paired with `i5_9400_b360_microatx_ddr4_pinmap_candidate.synth` and its placement sidecar in the same directory. The saved board now has 230 footprints, matching the 230 Synth components.
+The single canonical candidate is the 14-layer board and paired Synth source listed in [`manifest.toml`](manifest.toml). The source and PCB both contain 230 components; parity records 488 nets and 1,711 connected endpoints and binds exact source, PCB, and DRC SHA-256 values. The package is organized into source/placement, `kicad/`, `images/`, and `evidence/` directories.
 
-- Independent Synth IR to KiCad pad/net parity passes: 488 nets, 1,711 connected endpoints, 230 components on each side, no missing or extra pads. Exact source and board SHA-256 values are in `draft/ddr4-pinmap-candidate/netlist-parity-14layer.json`.
-- KiCadRoutingTools selected-net connectivity has zero open pad pairs. KiCad 10.0.9 DRC was rerun with `--severity-all --refill-zones` on the current exact saved board: 28 error-severity violations, 54 warnings, three unconnected GND-zone findings, and zero shorts (31 total errors). Exact source/board hashes are in the parity report. This is not a clean DRC or fabrication signoff.
-- Targeted KRT repairs reduced shorts from 57 at the earlier checkpoint to zero while preserving exact parity. Remaining DRC findings include copper clearances, solder-mask bridges, hole clearance, courtyard overlap, track width, a starved thermal, and three disconnected GND-zone findings. J16 is at y=168 mm, J17–J19 at x=3.5 mm, and all three audio jacks face out.
-- `verify_netlist_parity.py` now checks component counts and records exact source/board hashes. It takes the Synth source, dumped IR JSON, and KiCad board as arguments.
+KiCad 10.0.9 DRC was rerun with zone refill and all track errors on the exact tracked PCB after correcting the project footprint table. It reports 33 error-severity violations (including two shorts between `HDMI_DDC_HIGH_SCL` and unnetted J14 pads 13/14), 53 warnings, and three unconnected GND-zone items. The report and parity files bind the current source and board hashes. Two +3V3 segments were widened to 0.10 mm and J10 EPS ground pad 2 was set to a solid zone connection; those changes removed two track-width findings and one starved-thermal finding, but they did not clear J10's ground-zone connectivity or the other DRC errors. DRC blocks any fabrication claim.
 
-## Routing history
+A forced KRT reroute trial for `HDMI_DDC_HIGH_SCL` did not reconnect all pads and was rejected. A separate manual routing trial also created crossings and shorts and was rejected. No trial routing was promoted. The current short is on the tracked route between the HDMI connector and the board interior and still needs a path that avoids pins 13/14 and neighboring signal/via geometry.
 
-Routing was incremental from the existing 14-layer copper. Each accepted output was checked for its selected nets before promotion to the tracked board. The saved checkpoint includes the 230 source components, closed `ATX_PWR_OK`, +12 V and +5 V regulator inputs, the six audio support nets, the four PCH/protection nets, +3V3SB and VCCRTC PCH escapes, the +3V3 rail connections, and the PCIe slot GND island. HDI F.Cu-to-In1.Cu microvias were used for the tight PCH escapes and final GND connection. This routing result proves pad connectivity only; it does not establish current capacity, signal integrity, or manufacturability.
+## Electrical and visual limits
 
-## Electrical limitations
+The Synth source includes several support blocks, including the PCH primary regulators, DIMM rails and SMBus, a VCORE prototype power block, standby/control circuitry, RTC crystal, and three outward-facing audio jacks. These declarations do not establish correct CPU/PCH land maps, power capacity or sequencing, clocking, DDR4 training, HDMI/audio interface completeness, decoupling, or high-speed signal integrity. KiCad ERC has not yet been run on an exported schematic. Do not connect this board to an ATX supply or describe it as bootable or fabrication-ready.
 
-The source and PCB remain a conceptual prototype. CPU and PCH pin assignments, the real i5-9400/B360 power design, VRM capacity and compensation, DDR4 rail requirements and training, startup sequencing, decoupling adequacy, HDMI level/interface support, and high-speed timing have not received electrical signoff. A connected netlist and a 3D render do not prove those circuits work. Do not connect the board to an ATX supply or describe it as a working motherboard.
-
-No ERC result is claimed yet because a schematic has not been exported and checked. Top and bottom 3D renders were regenerated from the exact 230-footprint board. Rear audio jacks J17 (line-out), J18 (line-in), and J19 (mic-in) are retained and rotated outward toward the left board edge; their six audio channels were rerouted. The top render shows the corrected openings. Copper-layer preview PNGs remain review imagery. They are current visual evidence, not fabrication signoff. Fabrication plots are still pending while the DRC errors remain open.
-
-## CI and delivery
-
-The branch contains merge commit `32770e4cd` with current `main`; GitHub reports PR #731 mergeable. The focused JLCPCB via-fill test, the Synth importer regression test, and `cargo fmt --all -- --check` pass locally. GitHub Actions for the pushed head `eae6d5552` are pending. The PR description links the top and bottom 3D component renders and the current hash-bound parity and DRC reports.
-
-The current pushed checkpoint has exact parity (230 components, 488 nets, and 1,711 connected pad endpoints) and no short pairs. KiCad reports 28 error-severity violations, 54 warnings, and three unconnected GND-zone findings (31 total DRC errors). Electrical-design gaps remain open; do not power or fabricate this board.
+Top, bottom, and angled 3D renders were regenerated from the current accepted PCB; the top and bottom copper views are retained with them. Genuine models are used where available, and no decorative models were added for the CPU/PCH packages. These are documentation renders of a board that still fails DRC, not fabrication approval.

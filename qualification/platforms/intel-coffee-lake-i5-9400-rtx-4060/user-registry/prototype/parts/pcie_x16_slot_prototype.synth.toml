@@ -14,7 +14,7 @@ courtyard_margin_mm = 0.5
 
 [provenance]
 source = "authored"
-generator = "generate_desktop_board.py"
+generator = "tools/generate_desktop_board.py"
 license = "NOASSERTION"
 reviewed_by = ""
 datasheet_revision = "prototype; not manufacturing-qualified"

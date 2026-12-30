@@ -77,7 +77,30 @@ fn user_footprint_roots() -> Vec<PathBuf> {
             roots.push(dir.clone());
         }
     }
+    // Platform packages may keep imported footprints beside the generated
+    // part definitions instead of in the registry-wide `footprints/` folder.
+    // The user-registry root is the parent of the registered `footprints/`
+    // directory, so include this conventional package-local location too.
+    let registry_roots: Vec<_> = roots
+        .iter()
+        .filter(|dir| dir.file_name().is_some_and(|name| name == "footprints"))
+        .filter_map(|dir| dir.parent().map(Path::to_path_buf))
+        .collect();
+    for registry in registry_roots {
+        if let Some(dir) = platform_part_footprint_root(&registry)
+            && !roots.contains(&dir)
+        {
+            // Package-local copies are the most specific user overlay and
+            // must win over a registry-wide library with the same nickname.
+            roots.insert(0, dir);
+        }
+    }
     roots
+}
+
+fn platform_part_footprint_root(registry: &Path) -> Option<PathBuf> {
+    let dir = registry.join("prototype/parts/footprints");
+    dir.is_dir().then_some(dir)
 }
 
 /// User footprint directories a surface resolved from an argument.
@@ -404,8 +427,12 @@ pub fn user_footprint_dir() -> Option<PathBuf> {
 /// nickname. The exporter registers these in the project's `fp-lib-table` so
 /// inlined footprint references resolve without a "library not found" warning.
 pub fn user_footprint_libs() -> Vec<(String, PathBuf)> {
+    user_footprint_libs_from_roots(&user_footprint_roots())
+}
+
+fn user_footprint_libs_from_roots(roots: &[PathBuf]) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
-    for dir in user_footprint_roots() {
+    for dir in roots {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
@@ -1688,6 +1715,20 @@ fn default_synth_dims(pin_count: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_registry_part_footprints_are_discovered() {
+        let registry = tempfile::tempdir().unwrap();
+        let library = registry
+            .path()
+            .join("prototype/parts/footprints/DesktopProto.pretty");
+        std::fs::create_dir_all(&library).unwrap();
+
+        let root = platform_part_footprint_root(registry.path()).unwrap();
+        assert_eq!(root, registry.path().join("prototype/parts/footprints"));
+        let libs = user_footprint_libs_from_roots(&[root]);
+        assert_eq!(libs, vec![("DesktopProto".to_string(), library)]);
+    }
     #[test]
     fn the_model_directory_is_the_named_one_or_the_one_beside_the_footprints() {
         let roots = [PathBuf::from("/opt/kicad/footprints")];

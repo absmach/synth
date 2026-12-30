@@ -1,0 +1,17 @@
+{
+  "pass": true,
+  "synth_component_count": 230,
+  "synth_net_count": 487,
+  "synth_connected_pin_endpoints": 1710,
+  "pcb_component_count": 230,
+  "pcb_connected_pads": 1710,
+  "source_file": "i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+  "source_sha256": "8bdb7dff397cf3a2bcc5979eccf13a38c6ba047224ed55ae1fd06adc444fa2d2",
+  "board_file": "i5_9400_b360_ddr_signal_150_217.kicad_pcb",
+  "board_sha256": "e19a033766f06a5906da9262fa2c244d3224fec5d5120a8f801df1f15a1ce54f",
+  "component_count_matches": true,
+  "missing_in_pcb": [],
+  "extra_in_pcb": [],
+  "drc_file": "kicad-drc.json",
+  "drc_report_sha256": "951b670049ecff1f9354430064eb4caa0e292ea4dbc5114850b080e5b58c5f17"
+}

@@ -803,7 +803,6 @@ board "i5_9400_b360_microatx_prototype" {
   net "DIMM_SMBDATA_DIMM" class "PROTO_SIG" { Q2.d J1.SDA J2.SDA R22.p1 }
   net "ATX_PWR_OK" class "PROTO_SIG" { J9.p8 U22.ATXPGD }
   net "+5VSB" class "PROTO_PWR" { J9.p9 U23.vin C70.p1 }
-  net "-12V" class "PROTO_PWR" { J9.p14 }
   net "+3V3SB" class "PROTO_PWR" { U2.VCCDSW_3P3_BE49 U2.VCCDSW_3P3_BE48 U24.en U25.en U23.vout C71.p1 C75.p1 R28.p2 U22.VSB_A_3V3 U22.VSB_B_3V3 U22.AVSB U22.PCHVSB R23.p2 R24.p2 R25.p2 D25.anode }
   net "RTC_BATTERY" class "PROTO_PWR" { J21.plus U22.VBAT D26.anode }
   net "VCCRTC" class "PROTO_PWR" { U2.VCCRTC_BC49 U2.VCCRTC_BD49 D25.cathode D26.cathode }
@@ -826,6 +825,7 @@ board "i5_9400_b360_microatx_prototype" {
   net "CPU_FAN_PWM" class "PROTO_SIG" { U22.CPUFANOUT J11.p4 R35.p1 }
   net "CPU_FAN_TACH" class "PROTO_SIG" { U22.CPUFANIN J11.p3 R36.p1 }
   no_connect J9.p20
+  no_connect J9.p14
   net "USB_PWR" class "PROTO_PWR" { U10.OUT1 F1.p1 }
   net "USB2_PWR" class "PROTO_PWR" { U10.OUT2 F2.p1 }
   net "USB1_VBUS" class "PROTO_PWR" { F1.p2 J13.vbus1 C10.p1 }
