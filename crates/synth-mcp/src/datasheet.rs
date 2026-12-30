@@ -264,6 +264,41 @@ fn valid_sha256(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
+pub fn sha256_digest_hex(digest: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        write!(&mut hex, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    hex
+}
+
+/// Validate and hash a local PDF without reading the full file into memory.
+pub fn hash_pdf(path: &Path) -> Result<String, &'static str> {
+    let mut file = std::fs::File::open(path).map_err(|_| "document_unavailable")?;
+    let metadata = file.metadata().map_err(|_| "document_unavailable")?;
+    if metadata.len() > 32 * 1024 * 1024 {
+        return Err("document_too_large");
+    }
+    let mut header = [0_u8; 5];
+    file.read_exact(&mut header)
+        .map_err(|_| "document_invalid")?;
+    if &header != b"%PDF-" {
+        return Err("document_not_pdf");
+    }
+    file.rewind().map_err(|_| "document_unavailable")?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
+    loop {
+        let count = file.read(&mut buffer).map_err(|_| "document_unavailable")?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(sha256_digest_hex(&hasher.finalize()))
+}
+
 fn normalized_text(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
@@ -281,32 +316,7 @@ fn reviewed_document_matches(item: &PartEvidence) -> Result<(), &'static str> {
     if !valid_sha256(expected) {
         return Err("document_hash_invalid");
     }
-    let mut file = std::fs::File::open(path).map_err(|_| "document_unavailable")?;
-    let metadata = file.metadata().map_err(|_| "document_unavailable")?;
-    if metadata.len() > 32 * 1024 * 1024 {
-        return Err("document_too_large");
-    }
-    let mut header = [0_u8; 5];
-    file.read_exact(&mut header)
-        .map_err(|_| "document_invalid")?;
-    if &header != b"%PDF-" {
-        return Err("document_not_pdf");
-    }
-    file.rewind().map_err(|_| "document_unavailable")?;
-    let mut hasher = sha2::Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-    loop {
-        let count = file.read(&mut buffer).map_err(|_| "document_unavailable")?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-    }
-    let actual = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let actual = hash_pdf(Path::new(path))?;
     if !actual.eq_ignore_ascii_case(expected) {
         return Err("document_changed");
     }
@@ -316,6 +326,8 @@ fn reviewed_document_matches(item: &PartEvidence) -> Result<(), &'static str> {
 /// Check every board component. Absence of an explicit record is incomplete;
 /// registry presence or a datasheet URL alone is not a reviewed classification.
 #[must_use]
+// One component-by-component pass keeps coverage and findings in sync.
+#[allow(clippy::too_many_lines)]
 pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate, Vec<String>) {
     if board.components.is_empty() {
         return (

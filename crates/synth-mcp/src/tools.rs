@@ -1974,6 +1974,8 @@ fn execute_instantiate_module(
     }))
 }
 
+// Keep the MCP validation pipeline in the same order as the CLI stages.
+#[allow(clippy::too_many_lines)]
 fn execute_validate(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
     let source = get_source_from_args(args)?;
     let file_name = args["file_path"].as_str().unwrap_or("board.synth");
@@ -2100,9 +2102,6 @@ fn execute_inspect_datasheet(
     args: &Value,
     default_registry: Option<&Path>,
 ) -> Result<Value, String> {
-    use sha2::Digest as _;
-    use std::io::{Read as _, Seek as _};
-
     let file_name = args["file_path"]
         .as_str()
         .ok_or_else(|| "file_path is required".to_string())?;
@@ -2148,42 +2147,8 @@ fn execute_inspect_datasheet(
     let hash = design_hash_for(args, file_name, &source, Some(&compiled.board));
     let document_path = std::fs::canonicalize(document_path)
         .map_err(|error| format!("cannot resolve supplied document: {error}"))?;
-    let mut document = std::fs::File::open(&document_path)
-        .map_err(|error| format!("cannot open datasheet PDF: {error}"))?;
-    if document
-        .metadata()
-        .map_err(|error| format!("cannot inspect datasheet PDF: {error}"))?
-        .len()
-        > 32 * 1024 * 1024
-    {
-        return Err("datasheet PDF exceeds the 32 MiB inspection limit".into());
-    }
-    let mut header = [0_u8; 5];
-    document
-        .read_exact(&mut header)
-        .map_err(|error| format!("datasheet document is not a readable PDF: {error}"))?;
-    if &header != b"%PDF-" {
-        return Err("datasheet document is not a PDF (expected %PDF- header)".into());
-    }
-    document
-        .rewind()
-        .map_err(|error| format!("cannot rewind datasheet PDF: {error}"))?;
-    let mut hasher = sha2::Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-    loop {
-        let count = document
-            .read(&mut buffer)
-            .map_err(|error| format!("cannot read datasheet PDF: {error}"))?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-    }
-    let document_sha256 = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let document_sha256 = crate::datasheet::hash_pdf(&document_path)
+        .map_err(|reason| format!("cannot inspect datasheet PDF: {reason}"))?;
 
     let mut extracted_pages = Vec::with_capacity(page_numbers.len());
     let mut inspection_pages = Vec::with_capacity(page_numbers.len());
@@ -2216,9 +2181,9 @@ fn execute_inspect_datasheet(
         }
         extracted_pages.push(serde_json::json!({
             "page": page,
-            "text": page_text,
+            "text": page_text.clone(),
         }));
-        inspection_pages.push((*page, String::from_utf8_lossy(&output.stdout).into_owned()));
+        inspection_pages.push((*page, page_text));
     }
     let evidence_path = crate::datasheet::evidence_path(file_name);
     crate::datasheet::record_inspection(
@@ -2238,6 +2203,7 @@ fn execute_inspect_datasheet(
     }))
 }
 
+#[allow(clippy::too_many_lines)] // one linear validate, bind, persist, and gate pipeline
 fn execute_record_datasheet_evidence(
     args: &Value,
     default_registry: Option<&Path>,
@@ -2273,44 +2239,11 @@ fn execute_record_datasheet_evidence(
         );
     }
     if let Some(document_path) = args["document_path"].as_str() {
-        use sha2::Digest as _;
-        use std::io::Read as _;
         let canonical_path = std::fs::canonicalize(document_path).map_err(|error| {
             format!("cannot resolve supplied document '{document_path}': {error}")
         })?;
-        let mut file = std::fs::File::open(&canonical_path)
-            .map_err(|error| format!("cannot open supplied document '{document_path}': {error}"))?;
-        let metadata = file.metadata().map_err(|error| {
-            format!("cannot inspect supplied document '{document_path}': {error}")
-        })?;
-        if metadata.len() > 32 * 1024 * 1024 {
-            return Err("supplied datasheet PDF exceeds the 32 MiB evidence limit".into());
-        }
-        let mut header = [0_u8; 5];
-        file.read_exact(&mut header)
-            .map_err(|error| format!("supplied document is not a readable PDF: {error}"))?;
-        if &header != b"%PDF-" {
-            return Err("supplied document is not a PDF (expected %PDF- header)".into());
-        }
-        use std::io::Seek as _;
-        file.rewind()
-            .map_err(|error| format!("cannot rewind supplied document: {error}"))?;
-        let mut hasher = sha2::Sha256::new();
-        let mut buffer = [0_u8; 64 * 1024];
-        loop {
-            let count = file.read(&mut buffer).map_err(|error| {
-                format!("cannot read supplied document '{document_path}': {error}")
-            })?;
-            if count == 0 {
-                break;
-            }
-            hasher.update(&buffer[..count]);
-        }
-        let digest = hasher
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
+        let digest = crate::datasheet::hash_pdf(&canonical_path)
+            .map_err(|reason| format!("cannot inspect supplied datasheet PDF: {reason}"))?;
         if record
             .document_sha256
             .as_deref()
@@ -2365,8 +2298,8 @@ fn execute_record_datasheet_evidence(
             return Err("reviewed_pages and source_url must match pages extracted from this exact PDF for the current design via synth_inspect_datasheet".into());
         }
     }
-    record.part_id = part.id.as_str().to_owned();
-    record.design_sha256 = hash.sha256.clone();
+    part.id.as_str().clone_into(&mut record.part_id);
+    record.design_sha256.clone_from(&hash.sha256);
 
     let path = crate::datasheet::evidence_path(file_name);
     let mut evidence = if path.exists() {
@@ -7321,10 +7254,10 @@ fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<
         synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
     );
     report["release_ready"] = serde_json::json!(datasheet_ready && zones_filled);
-    report["verdict"] = serde_json::json!(if !datasheet_ready {
-        "INCOMPLETE"
-    } else {
+    report["verdict"] = serde_json::json!(if datasheet_ready {
         "READY"
+    } else {
+        "INCOMPLETE"
     });
     report["datasheet_findings"] = serde_json::json!(datasheet_findings);
     report["gates"] = serde_json::json!([datasheet_gate]);
@@ -14269,6 +14202,7 @@ mod gate_outcome_tests {
             .expect("datasheet evidence gate")
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     fn record_datasheet(path: &Path, record: Value) -> Value {
         use sha2::Digest as _;
         let mut args = json!({ "file_path": path, "record": record });
@@ -14306,10 +14240,8 @@ mod gate_outcome_tests {
                     Some(&compiled.board),
                 );
                 let bytes = std::fs::read(args["document_path"].as_str().unwrap()).unwrap();
-                let document_sha256 = sha2::Sha256::digest(bytes)
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect::<String>();
+                let document_sha256 =
+                    crate::datasheet::sha256_digest_hex(&sha2::Sha256::digest(bytes));
                 args["record"]["document_sha256"] = json!(document_sha256);
                 crate::datasheet::record_inspection(
                     &crate::datasheet::evidence_path(path.to_str().unwrap()),
@@ -14329,6 +14261,7 @@ mod gate_outcome_tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // This exercises the complete evidence lifecycle.
     fn datasheet_gate_requires_explicit_scope_and_current_review() {
         let dir = tempfile::tempdir().unwrap();
         let path = design(&dir);
@@ -14601,7 +14534,7 @@ mod gate_outcome_tests {
             serde_json::to_vec_pretty(&evidence).unwrap(),
         )
         .unwrap();
-        std::fs::write(&path, format!("{}\n// new design revision\n", LED)).unwrap();
+        std::fs::write(&path, format!("{LED}\n// new design revision\n")).unwrap();
         let stale = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
         assert_eq!(datasheet_gate_status(&stale), "blocked", "{stale}");
         assert!(
