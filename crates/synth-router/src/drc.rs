@@ -148,6 +148,21 @@ impl DrcFinding {
         Some(vec![part, net])
     }
 
+    /// The size KiCad measured, in nanometres, for a finding that states one
+    /// (`…; actual 0.2000 mm)`).
+    #[must_use]
+    pub fn actual_nm(&self) -> Option<i64> {
+        let (_, actual) = self.description.rsplit_once("actual ")?;
+        let mut words = actual.split_whitespace();
+        let millimetres: f64 = words.next()?.parse().ok()?;
+        // KiCad writes the unit after the figure; anything but millimetres
+        // is not read, so nothing is accepted on a figure misunderstood.
+        words
+            .next()
+            .is_some_and(|unit| unit.trim_end_matches(')') == "mm")
+            .then(|| synth_geometry::mm_to_nm(millimetres))
+    }
+
     /// The parts the finding is between, each once: taken from KiCad's
     /// description of each item, `Footprint J1` or `PTH pad 5 [GND] of J2`,
     /// and from the references it named.
@@ -263,6 +278,23 @@ impl DrcReport {
             }
             let code = finding.violation_type.as_str();
             let own = synth_validate::OWN_COPPER_CODES.contains(&code);
+            // Copper under a limit the design states for itself: accepted
+            // down to the size its override names, and no further.
+            if synth_validate::LIMIT_FINDINGS
+                .iter()
+                .any(|(code, _)| *code == finding.violation_type)
+            {
+                let accepted = finding.actual_nm().is_some_and(|actual| {
+                    overrides.iter().any(|accepted| {
+                        accepted.code == finding.violation_type
+                            && accepted.at_least_nm.is_some_and(|floor| actual >= floor)
+                    })
+                });
+                if accepted {
+                    finding.severity = OVERRIDDEN.to_string();
+                }
+                continue;
+            }
             let parts = if code == synth_validate::PAD_GAP_CODE && finding.pad_gap().is_some() {
                 match (finding.pad_gap(), clearance_floor_nm) {
                     (Some((pads, actual_nm)), Some(floor)) if actual_nm >= floor => pads,
@@ -991,6 +1023,7 @@ mod tests {
         let accepted = |code: &str, parts: &[&str]| crate::contract::OverriddenFinding {
             code: code.to_string(),
             parts: parts.iter().map(ToString::to_string).collect(),
+            at_least_nm: None,
         };
         report.accept(
             &[
@@ -1005,6 +1038,68 @@ mod tests {
         let counts = report.counts();
         assert_eq!((counts.errors, counts.warnings), (2, 0));
         assert!(report.findings[2].is_blocking() && report.findings[3].is_blocking());
+    }
+
+    /// Copper under a limit the design states for itself is accepted down to
+    /// the size its override names, for that finding only, and no further.
+    #[test]
+    fn copper_under_the_designs_own_limit_is_accepted_down_to_the_size_named() {
+        let limit = |code: &str, description: &str| DrcFinding {
+            description: description.to_string(),
+            ..finding(code, &["Via [GND] on F.Cu - B.Cu"])
+        };
+        let mut report = DrcReport {
+            findings: vec![
+                limit(
+                    "drill_out_of_range",
+                    "Drill out of range (board setup constraints min hole 0.3000 mm; actual 0.2000 mm)",
+                ),
+                // Smaller than the owner accepted.
+                limit(
+                    "drill_out_of_range",
+                    "Drill out of range (board setup constraints min hole 0.3000 mm; actual 0.1500 mm)",
+                ),
+                // Another limit, which nobody accepted.
+                limit(
+                    "annular_width",
+                    "Annular width (board setup constraints min annular width 0.1500 mm; actual 0.1000 mm)",
+                ),
+                limit(
+                    "track_width",
+                    "Track width (board setup constraints min width 0.1500 mm; actual 0.1000 mm)",
+                ),
+                // A size that cannot be read is not accepted.
+                limit("track_width", "Track width (no figure)"),
+            ],
+            unconnected_items: 0,
+            unavailable_reason: None,
+        };
+        let accepted =
+            |code: &str, limit: &str, at_least_nm: i64| crate::contract::OverriddenFinding {
+                code: code.to_string(),
+                parts: vec![limit.to_string()],
+                at_least_nm: Some(at_least_nm),
+            };
+        report.accept(
+            &[
+                accepted("drill_out_of_range", "min_drill", 200_000),
+                accepted("track_width", "min_trace_width", 100_000),
+                // An override between parts never accepts a limit finding.
+                crate::contract::OverriddenFinding {
+                    code: "annular_width".to_string(),
+                    parts: vec![],
+                    at_least_nm: None,
+                },
+            ],
+            Some(127_000),
+        );
+        let overridden: Vec<bool> = report
+            .findings
+            .iter()
+            .map(|f| f.severity == OVERRIDDEN)
+            .collect();
+        assert_eq!(overridden, [true, false, false, true, false]);
+        assert_eq!(report.counts().errors, 3);
     }
 
     fn gap(actual: &str, items: &[&str]) -> DrcFinding {
@@ -1116,6 +1211,7 @@ mod tests {
         let socket = crate::contract::OverriddenFinding {
             code: "clearance".to_string(),
             parts: vec!["J15.A1_B12".to_string(), "J15.A4_B9".to_string()],
+            at_least_nm: None,
         };
         let report = |actual: &str, floor: Option<i64>| {
             let mut report = DrcReport {

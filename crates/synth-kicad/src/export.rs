@@ -2765,16 +2765,14 @@ fn build_net_settings<'a>(
     // minimum the router works to. KiCad checks the larger clearance of the
     // two classes involved, so KiCad's own 0.2 mm default would flag copper
     // the router placed legally.
-    // A default never goes under the design's own minimum.
-    let smallest = |usual: synth_ir::Length, own: Option<synth_ir::Length>| {
-        own.map_or(usual.to_mm(), |own| own.to_mm().max(usual.to_mm()))
-    };
+    // A default never goes under the limits the board is held to, the
+    // design's own minimum among them.
+    let profile = manufacturer_profile(board);
     let floor_width = board
         .minimum
         .trace_width
         .map_or(0.0, synth_ir::Length::to_mm);
-    let default_clearance =
-        synth_geometry::nm_to_mm(manufacturer_profile(board).routing_clearance_nm());
+    let default_clearance = synth_geometry::nm_to_mm(profile.routing_clearance_nm());
     // Declared width/clearance per class, where the author set them.
     let mut rules: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for nc in &board.netclasses {
@@ -2815,10 +2813,7 @@ fn build_net_settings<'a>(
         .map(|nc| {
             (
                 nc.name.clone(),
-                (
-                    nc.effective_via_diameter().to_mm(),
-                    nc.effective_via_drill().to_mm(),
-                ),
+                crate::pcb::class_via_mm(&profile, Some(nc)),
             )
         })
         .collect();
@@ -2860,16 +2855,10 @@ fn build_net_settings<'a>(
         // block takes. The previous 0.6 over a 0.4 drill left a 0.10 mm
         // annular ring, under JLC's 0.13 mm floor, so every net class Synth
         // wrote asked for a via the declared process would not plate.
-        let (via_diameter, via_drill) = vias.get(name.as_str()).copied().unwrap_or((
-            smallest(
-                synth_ir::NetClass::DEFAULT_VIA_DIAMETER,
-                board.minimum.via_diameter,
-            ),
-            smallest(
-                synth_ir::NetClass::DEFAULT_VIA_DRILL,
-                board.minimum.via_drill,
-            ),
-        ));
+        let (via_diameter, via_drill) = vias
+            .get(name.as_str())
+            .copied()
+            .unwrap_or_else(|| crate::pcb::class_via_mm(&profile, None));
         let track_width = track_width.max(floor_width);
         let (pair_width, pair_gap) = pairs.get(name.as_str()).copied().unwrap_or((0.2, 0.25));
         // KiCad gives Default the max priority so it always loses to a

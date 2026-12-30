@@ -17,11 +17,11 @@ use synth_ast::{
     BindStmt, BoardAst, BusDeclStmt, ClaimStmt, CompanyStmt, ComponentDeclAst, ConnectionAst,
     DiffPairAttr, DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst, GroundDomainStmt,
     GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt,
-    LayersStmt, LegendsStmt, ManufacturerStmt, MinimumStmt, ModuleDeclStmt, NetDeclAst,
-    NetclassAttr, NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineKindAst, OutlineStmt,
-    ParamDeclAst, PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst,
-    PourStmt, PowerDeclAst, ProgramAst, RequirementAst, RequirementsStmt, RequiresStmt,
-    RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
+    LayersStmt, LegendsStmt, LimitsBody, LimitsStmt, ManufacturerStmt, MinimumStmt, ModuleDeclStmt,
+    NetDeclAst, NetclassAttr, NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineKindAst,
+    OutlineStmt, ParamDeclAst, PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst,
+    PortDeclAst, PourStmt, PowerDeclAst, ProgramAst, RequirementAst, RequirementsStmt,
+    RequiresStmt, RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
     StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
 };
 
@@ -381,6 +381,10 @@ impl Parser {
             TokenKind::Ident(name) if name == "minimum" => {
                 self.parse_minimum().map(StatementAst::Minimum)
             }
+            // Contextual, like `minimum`: `limits` stays usable as a name.
+            TokenKind::Ident(name) if name == "limits" => {
+                self.parse_limits().map(StatementAst::Limits)
+            }
             // Contextual, like `placement`: `ground_domain` stays usable as
             // a name elsewhere (absmach/synth#464).
             TokenKind::Ident(name) if name == "ground_domain" => {
@@ -393,7 +397,7 @@ impl Parser {
                     self.peek().span,
                     "E-SYNTH-PARSE-011",
                     "expected statement keyword",
-                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements, minimum, ground_domain, pour",
+                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements, minimum, limits, ground_domain, pour",
                     self.describe_current(),
                     None,
                 );
@@ -614,11 +618,99 @@ impl Parser {
             "E-SYNTH-PARSE-015",
             "expected manufacturer name (quoted string)",
         )?;
+        // A body makes it a definition: `manufacturer "MyFab" { … }`.
+        let limits = if matches!(self.peek_kind(), TokenKind::LBrace) {
+            self.bump();
+            Some(self.parse_limits_body("manufacturer"))
+        } else {
+            None
+        };
         let end = self.last_offset();
         Some(ManufacturerStmt {
             name,
+            limits,
             span: Span::new(start, end),
         })
+    }
+
+    /// `limits { min_via_diameter 0.4mm min_annular_ring 0.1mm }`: the
+    /// manufacturing limits the board states for itself.
+    fn parse_limits(&mut self) -> Option<LimitsStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `limits`
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-003",
+                "expected `{` to open limits body",
+                "`limits { min_via_diameter 0.4mm }`",
+                self.describe_current(),
+                None,
+            );
+            return None;
+        }
+        self.bump();
+        let body = self.parse_limits_body("limits");
+        Some(LimitsStmt {
+            body,
+            span: Span::new(start, self.last_offset()),
+        })
+    }
+
+    /// The limits between the braces of a `limits` block or a `manufacturer`
+    /// definition, the opening brace already consumed. `block` names the
+    /// statement in the messages.
+    fn parse_limits_body(&mut self, block: &str) -> LimitsBody {
+        let mut body = LimitsBody::default();
+        loop {
+            self.skip_error_tokens();
+            let name = match self.peek_kind() {
+                TokenKind::RBrace | TokenKind::Eof => break,
+                TokenKind::Ident(name) if LimitsBody::NAMES.contains(&name.as_str()) => {
+                    name.clone()
+                }
+                _ => {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-012",
+                        &format!("unknown {block} limit"),
+                        &format!("one of: {}", LimitsBody::NAMES.join(", ")),
+                        self.describe_current(),
+                        None,
+                    );
+                    self.bump();
+                    // The value of a limit that is not one, so it is not
+                    // reported as a second unknown limit.
+                    if matches!(self.peek_kind(), TokenKind::Value { .. }) {
+                        self.bump();
+                    }
+                    continue;
+                }
+            };
+            let Some(slot) = body.slot(&name) else {
+                self.bump();
+                continue;
+            };
+            if slot.is_some() {
+                self.emit(
+                    self.peek().span,
+                    "E-SYNTH-PARSE-046",
+                    &format!("duplicate `{name}` limit"),
+                    &format!("one `{name}` per {block} block"),
+                    format!("a second `{name}`; the first one stands"),
+                    None,
+                );
+            }
+            self.bump();
+            let value = self.expect_value();
+            if let Some(slot) = body.slot(&name).filter(|slot| slot.is_none()) {
+                *slot = value;
+            }
+        }
+        if matches!(self.peek_kind(), TokenKind::RBrace) {
+            self.bump();
+        }
+        body
     }
 
     /// `requires via_in_pad` — a fabrication process the board needs.

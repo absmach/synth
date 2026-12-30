@@ -110,6 +110,93 @@ pub const OVERRIDABLE_CODES: &[&str] = &[
 /// track, a zone or another part, is never accepted: see [`pad_gap`].
 pub const PAD_GAP_CODE: &str = "clearance";
 
+/// The findings an `override` may accept against a limit the design states
+/// for itself, each with the limit it is about: copper of the board that is
+/// under one of its own `limits`.
+///
+/// This is not copper finer than a manufacturer makes, which nobody may
+/// accept. A board that names no manufacturer is held to the limits it
+/// states, and a board imported with copper under a limit of its own project
+/// was built that way. Its owner may change the limit, or keep it for what is
+/// drawn from here on and accept the copper that is there, down to a size
+/// they name: see [`limit_override`].
+pub const LIMIT_FINDINGS: &[(&str, &str)] = &[
+    ("track_width", "min_trace_width"),
+    ("via_diameter", "min_via_diameter"),
+    ("drill_out_of_range", "min_drill"),
+    ("annular_width", "min_annular_ring"),
+];
+
+/// A length written as an override's target writes it: `0.2mm` or `8mil`.
+fn target_length_nm(text: &str) -> Option<i64> {
+    let (number, per_unit) = match text.strip_suffix("mm") {
+        Some(number) => (number, 1_000_000.0),
+        None => (text.strip_suffix("mil")?, 25_400.0),
+    };
+    let value: f64 = number.parse().ok()?;
+    #[allow(clippy::cast_possible_truncation)]
+    let nm = (value * per_unit).round() as i64;
+    (value.is_finite() && nm > 0).then_some(nm)
+}
+
+/// Why an override of a [`LIMIT_FINDINGS`] code is not accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LimitOverrideRefusal {
+    /// The target is not `"<limit> <size>"` with the limit of this finding.
+    Malformed { limit: &'static str },
+    /// The board names a manufacturer: its limits are not the design's own.
+    ManufacturerNamed,
+    /// The board's `limits` block does not state this limit.
+    NotStated { limit: &'static str },
+    /// The size is not below the stated limit, so nothing is accepted by it.
+    NotBelow { limit: &'static str, stated_nm: i64 },
+}
+
+/// The limit and the size an override of `code` accepts copper down to,
+/// written `"min_drill 0.2mm"`: the limit that finding is about, and a size
+/// below what the board's own `limits` block states for it. `None` for a
+/// code that is not one of [`LIMIT_FINDINGS`].
+///
+/// Accepted only on a board that names no manufacturer and states the limit
+/// itself. One statement accepts the copper of one limit down to one size;
+/// anything smaller still blocks, and no statement switches a check off.
+pub fn limit_override(
+    board: &Board,
+    code: &str,
+    target: &str,
+) -> Option<Result<(&'static str, i64), LimitOverrideRefusal>> {
+    let (_, limit) = LIMIT_FINDINGS
+        .iter()
+        .find(|(finding, _)| *finding == code)?;
+    let parts = override_parts(target);
+    let size = match parts.as_slice() {
+        [named, size] if named == limit => target_length_nm(size),
+        _ => None,
+    };
+    let Some(size_nm) = size else {
+        return Some(Err(LimitOverrideRefusal::Malformed { limit }));
+    };
+    if board.manufacturer.is_some() {
+        return Some(Err(LimitOverrideRefusal::ManufacturerNamed));
+    }
+    let stated = board
+        .limits
+        .entries()
+        .iter()
+        .find(|(name, _)| name == limit)
+        .and_then(|(_, stated)| *stated);
+    let Some(stated) = stated else {
+        return Some(Err(LimitOverrideRefusal::NotStated { limit }));
+    };
+    if size_nm >= stated.0 {
+        return Some(Err(LimitOverrideRefusal::NotBelow {
+            limit,
+            stated_nm: stated.0,
+        }));
+    }
+    Some(Ok((limit, size_nm)))
+}
+
 /// The part and its two pads an override of [`PAD_GAP_CODE`] names, written
 /// `"J15.A4 J15.B8"`: two different pads of the same part.
 #[must_use]
@@ -242,6 +329,72 @@ fn window_net_not_the_parts(
     })
 }
 
+/// What an override of copper under the board's own limit is reported as:
+/// the note that it stands, or why it is refused.
+fn limit_override_note(
+    waiver: &synth_ir::Waiver,
+    limit: Result<(&'static str, i64), LimitOverrideRefusal>,
+    location: Location,
+) -> Diagnostic {
+    match limit {
+        Ok((limit, size_nm)) => DiagnosticBuilder::new(
+            "I-SYNTH-OVERRIDE-003",
+            Severity::Info,
+            "the author overrides a board finding",
+        )
+        .location(location)
+        .found(format!(
+            "{} of the board's own copper under its `{limit}`, down to {:.3} mm: {}",
+            waiver.code,
+            synth_ir::Length(size_nm).to_mm(),
+            waiver.reason
+        ))
+        .explanation_url("synth.docs/diagnostics/I-SYNTH-OVERRIDE-003")
+        .build(),
+        Err(refusal) => {
+            let (expected, found) = match refusal {
+                    LimitOverrideRefusal::Malformed { limit } => (
+                        format!(
+                            "the limit and the size the copper is accepted down to, as \"{limit} 0.2mm\""
+                        ),
+                        format!("\"{}\"", waiver.target),
+                    ),
+                    LimitOverrideRefusal::ManufacturerNamed => (
+                        "a board that names no manufacturer and states the limit in its own `limits` block".to_string(),
+                        format!(
+                            "the board names a manufacturer; {} under a manufacturer's limit cannot be overridden; fix the board",
+                            waiver.code
+                        ),
+                    ),
+                    LimitOverrideRefusal::NotStated { limit } => (
+                        format!("`{limit}` stated in the board's own `limits` block"),
+                        format!(
+                            "the board does not state `{limit}`; {} under the default profile's limit cannot be overridden; fix the board",
+                            waiver.code
+                        ),
+                    ),
+                    LimitOverrideRefusal::NotBelow { limit, stated_nm } => (
+                        format!(
+                            "a size below the stated `{limit}` of {:.3} mm",
+                            synth_ir::Length(stated_nm).to_mm()
+                        ),
+                        format!("\"{}\", which accepts nothing the limit does not", waiver.target),
+                    ),
+                };
+            DiagnosticBuilder::new(
+                "E-SYNTH-OVERRIDE-001",
+                Severity::Error,
+                "override names a finding that cannot be overridden",
+            )
+            .location(location)
+            .expected(expected)
+            .found(found)
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-OVERRIDE-001")
+            .build()
+        }
+    }
+}
+
 /// Check one `override` and report it. The finding it accepts is raised by
 /// the board check, not here, so there is nothing to mark: what can be
 /// checked is that the code is one an author may override and that the parts
@@ -249,10 +402,14 @@ fn window_net_not_the_parts(
 /// with overrides never reads as a plain pass.
 fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mut Vec<Diagnostic>) {
     let location = Location::from_span(file.to_string(), waiver.source_span);
+    if let Some(limit) = limit_override(board, &waiver.code, &waiver.target) {
+        out.push(limit_override_note(waiver, limit, location));
+        return;
+    }
     if !overridable(&waiver.code, &waiver.target) {
-        let own = PAD_GAP_CODE == waiver.code
+        let own = waiver.code == PAD_GAP_CODE
             || OWN_COPPER_CODES.contains(&waiver.code.as_str())
-            || MASK_WINDOW_CODE == waiver.code;
+            || waiver.code == MASK_WINDOW_CODE;
         let expected = if own {
             "two pads of one part, as \"J15.A4 J15.B8\"; a pad and its part for the part's own drawn copper, as \"RP1.1 RP1\"; or a part and the net of one of its pads for its window in the solder mask, as \"RP1 +1V1\"".to_string()
         } else {
@@ -617,6 +774,8 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         }),
         Box::new(ProcessLayerApplicabilityRule),
         Box::new(ManufacturerNameRecognisedRule),
+        Box::new(ManufacturerDefinitionShadowsRule),
+        Box::new(LimitsUnderManufacturerRule),
         Box::new(DeclaredViaGeometryRule),
         Box::new(NetClassImpedanceCurrentRule),
         Box::new(stackup::StackupLayerCountRule),
@@ -3641,9 +3800,8 @@ impl ErcRule for RequiredProcessOfferedRule {
         // An undeclared manufacturer resolves the same way the router and the
         // DRC resolve it, so a board cannot reach a capability by leaving the
         // tier unstated.
-        let declared = board.manufacturer.as_deref().unwrap_or("jlc-standard");
         // On its layer count: what a fabricator fills by default depends on it.
-        let profile = synth_drc::ManufacturerProfile::for_layers(declared, board.layers);
+        let profile = synth_drc::ManufacturerProfile::for_board(board);
 
         board
             .required_processes
@@ -3783,6 +3941,10 @@ impl ErcRule for ProcessLayerApplicabilityRule {
         let Some(declared) = board.manufacturer.as_deref() else {
             return Vec::new();
         };
+        // A manufacturer the source defines is not a built-in process.
+        if board.manufacturer_def().is_some() {
+            return Vec::new();
+        }
         let profile = synth_drc::ManufacturerProfile::from_name(declared);
         if profile.supports_layers(board.layers) {
             return Vec::new();
@@ -3840,7 +4002,9 @@ impl ErcRule for ManufacturerNameRecognisedRule {
         let Some(declared) = board.manufacturer.as_deref() else {
             return Vec::new();
         };
-        if synth_drc::ManufacturerProfile::recognises_name(declared) {
+        if synth_drc::ManufacturerProfile::recognises_name(declared)
+            || board.manufacturer_def().is_some()
+        {
             return Vec::new();
         }
         vec![
@@ -3850,8 +4014,119 @@ impl ErcRule for ManufacturerNameRecognisedRule {
                 "the declared manufacturer is not a known profile; `jlc-standard` floors apply",
             )
             .location(Location::from_span(file.to_string(), board.source_span))
-            .expected("`jlc-standard`, `jlc-filled-via`, `jlc-advanced`, `pcbway` or `oshpark`")
+            .expected(
+                "`jlc-standard`, `jlc-filled-via`, `jlc-advanced`, `pcbway` or `oshpark`, or a manufacturer the design defines",
+            )
             .found(format!("`manufacturer \"{declared}\"`"))
+            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+            .build(),
+        ]
+    }
+}
+
+// -----------------------------------------------------------------------------
+// E-SYNTH-PROCESS-007 — a manufacturer definition takes a built-in name
+// -----------------------------------------------------------------------------
+
+/// A `manufacturer "…" { … }` definition whose name a built-in profile
+/// already answers to. Either reading would be silent: the definition would
+/// replace limits a fabricator publishes, or the built-in would ignore limits
+/// the author wrote. So it is refused.
+struct ManufacturerDefinitionShadowsRule;
+
+impl ErcRule for ManufacturerDefinitionShadowsRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-PROCESS-007"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Board
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        board
+            .manufacturer_defs
+            .iter()
+            .filter(|def| synth_drc::ManufacturerProfile::recognises_name(&def.name))
+            .map(|def| {
+                DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Error,
+                    "a manufacturer definition has the name of a built-in profile",
+                )
+                .location(Location::from_span(file.to_string(), def.source_span))
+                .expected("a name no built-in profile answers to")
+                .found(format!(
+                    "`manufacturer \"{}\" {{ … }}`, which is the built-in `{}`",
+                    def.name,
+                    synth_drc::ManufacturerProfile::from_name(&def.name).name
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .build()
+            })
+            .collect()
+    }
+}
+
+// -----------------------------------------------------------------------------
+// W-SYNTH-PROCESS-002 — the design's limits give way to the manufacturer it names
+// -----------------------------------------------------------------------------
+
+/// A board that names a manufacturer and also states `limits { … }`. The
+/// manufacturer's limits hold; the board's own are not used. Each one that is
+/// looser than the manufacturer's is named, since the author may have laid
+/// the board out to a size the manufacturer does not make.
+struct LimitsUnderManufacturerRule;
+
+impl ErcRule for LimitsUnderManufacturerRule {
+    fn code(&self) -> &'static str {
+        "W-SYNTH-PROCESS-002"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Board
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let Some(declared) = board.manufacturer.as_deref() else {
+            return Vec::new();
+        };
+        if board.limits.is_empty() {
+            return Vec::new();
+        }
+        let held = synth_drc::ManufacturerProfile::for_board(board).stated_limits_nm();
+        let looser: Vec<String> = board
+            .limits
+            .entries()
+            .iter()
+            .zip(held)
+            .filter_map(|((name, stated), (_, held_nm))| {
+                let stated = (*stated)?;
+                (stated.0 < held_nm).then(|| {
+                    format!(
+                        "{name} {:.3} mm (manufacturer {:.3} mm)",
+                        stated.to_mm(),
+                        synth_ir::Length(held_nm).to_mm()
+                    )
+                })
+            })
+            .collect();
+        let found = if looser.is_empty() {
+            "none of the stated limits is looser than the manufacturer's".to_string()
+        } else {
+            format!("looser than the manufacturer's: {}", looser.join(", "))
+        };
+        vec![
+            DiagnosticBuilder::new(
+                self.code(),
+                Severity::Warning,
+                "the board states limits and names a manufacturer; the manufacturer's limits apply",
+            )
+            .location(Location::from_span(file.to_string(), board.source_span))
+            .expected(format!(
+                "either `manufacturer \"{declared}\"` or a `limits` block, not both"
+            ))
+            .found(found)
             .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
             .build(),
         ]
@@ -3885,8 +4160,10 @@ impl ErcRule for DeclaredViaGeometryRule {
     }
 
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
-        let declared = board.manufacturer.as_deref().unwrap_or("jlc-standard");
-        let profile = synth_drc::ManufacturerProfile::from_name(declared);
+        // The limits the board is held to, resolved as the exporter and the
+        // router resolve them: a class is judged against the floor it will
+        // be built to.
+        let profile = synth_drc::ManufacturerProfile::for_board(board);
         let mut out = Vec::new();
 
         for class in board
@@ -3948,6 +4225,28 @@ impl ErcRule for DeclaredViaGeometryRule {
                         via_mm(drill),
                         via_mm(synth_ir::Length(ring))
                     ),
+                ));
+            }
+
+            // A smallest via the limits state on top of the hole and its
+            // ring. One a `minimum` block sets is E-SYNTH-BOARD-014's.
+            let smallest = profile.min_via_diameter_nm();
+            let by_minimum = board.minimum.via_diameter.is_some_and(|m| diameter.0 < m.0);
+            if diameter.0 < smallest
+                && ring >= profile.min_annular_ring_nm
+                && drill.0 >= profile.min_drill_diameter_nm
+                && !by_minimum
+            {
+                out.push(via_finding(
+                    self.code(),
+                    file,
+                    class,
+                    format!(
+                        "a via diameter of at least {} on profile `{}`",
+                        via_mm(synth_ir::Length(smallest)),
+                        profile.name
+                    ),
+                    format!("`{}` declares a {} via", class.name, via_mm(diameter)),
                 ));
             }
         }
@@ -6122,6 +6421,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -6571,6 +6872,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -6690,6 +6993,7 @@ mod tests {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // one literal board, spelled out field by field
     fn divider_test_board(r1_value: Option<&str>, r2_value: Option<&str>) -> Board {
         use synth_diagnostics::Span;
         use synth_ir::{Net, NetEndpoint, NetId};
@@ -6735,6 +7039,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -6835,6 +7141,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -6941,6 +7249,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7104,6 +7414,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7272,6 +7584,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7354,6 +7668,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,

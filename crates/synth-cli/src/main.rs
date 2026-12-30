@@ -2456,7 +2456,7 @@ fn capability_descriptor() -> serde_json::Value {
         ],
         "language": {
             "syntax_version": "1.0",
-            "statements": ["board", "import", "layers", "manufacturer", "revision", "schematic", "component", "connect", "net", "power", "module", "interface", "bus", "use", "bind", "netclass", "keepout", "stackup", "requires", "group", "sheet", "variant", "placement", "minimum"],
+            "statements": ["board", "import", "layers", "manufacturer", "revision", "schematic", "component", "connect", "net", "power", "module", "interface", "bus", "use", "bind", "netclass", "keepout", "stackup", "requires", "group", "sheet", "variant", "placement", "minimum", "limits"],
             "attributes": ["company", "legends", "notes", "dnp", "prefix", "param", "as", "class", "diff_pair", "impedance", "trace_width", "clearance", "radius", "copper", "insulator", "er", "material", "value", "tolerance", "voltage", "power_rating", "dielectric", "description", "lcsc_pn", "mpn", "spacing"],
             "endpoint_forms": ["component.pin", "named_net", "bus.member"]
         },
@@ -5715,6 +5715,9 @@ fn validate(
 
     let mut diagnostics = parse.diagnostics;
     let schematic_sidecar = sidecar_path_for(input);
+    // Which limits the checks below held the board to, and where they came
+    // from. `None` where no board was lowered.
+    let mut limits: Option<(synth_drc::ManufacturerProfile, synth_drc::LimitsSource)> = None;
 
     if !parse_only && let Some(ast) = parse.ast.as_ref() {
         // Resolve imports against the input file's parent directory
@@ -5730,6 +5733,7 @@ fn validate(
         let lowered = synth_ir::lower(&resolved.program, &registry, &file);
         diagnostics.extend(lowered.diagnostics);
         if let Some(board) = lowered.board.as_ref() {
+            limits = Some(synth_drc::ManufacturerProfile::resolve_for_board(board));
             // Per-design ERC config (`<design>.synth.erc.toml`),
             // when present, overrides the pin-conflict table and
             // the deeper-check thresholds.
@@ -5784,10 +5788,17 @@ fn validate(
 
     match format {
         Format::Json => {
-            let payload = serde_json::json!({
+            let mut payload = serde_json::json!({
                 "schema_version": synth_diagnostics::SCHEMA_VERSION,
                 "diagnostics": diagnostics,
             });
+            if let Some((profile, source)) = &limits {
+                payload["limits"] = serde_json::json!({
+                    "profile": profile.name,
+                    "from": source,
+                    "summary": source.to_string(),
+                });
+            }
             serde_json::to_writer_pretty(&mut out, &payload)?;
             writeln!(&mut out)?;
         }
@@ -5818,6 +5829,9 @@ fn validate(
                         d.severity, d.code, d.title, where_
                     )?;
                 }
+            }
+            if let Some((_, source)) = &limits {
+                writeln!(&mut out, "limits: checked against {source}")?;
             }
         }
     }
@@ -6741,10 +6755,7 @@ fn route_design(
     // Signal/power-integrity on the delivered copper, so `synth route` and
     // `synth drc` see the same findings the export gate does instead of only
     // the geometry kicad-cli judges.
-    let profile = synth_drc::ManufacturerProfile::for_layers(
-        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-        board.layers,
-    );
+    let profile = synth_drc::ManufacturerProfile::for_board(board);
     // Signal integrity is about the copper the router produced. When a
     // candidate was rejected, `delivered` is the untouched baseline; reading
     // that would make every SI rule no-op on exactly the board under review.
@@ -6854,10 +6865,7 @@ fn dump_finished_board(
     let report = synth_router::route_imported(&request);
     print_route_report(&report);
 
-    let profile = synth_drc::ManufacturerProfile::for_layers(
-        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-        board.layers,
-    );
+    let profile = synth_drc::ManufacturerProfile::for_board(&board);
     let channel_evidence =
         synth_drc::channels::report_from_kicad(&board, &candidate, &profile.name);
     let signal_integrity = synth_drc_on_routed(&board, &result.pcb_path, &profile);
@@ -8115,10 +8123,8 @@ fn export_kicad(
     // Signal integrity and power integrity on the routed copper. The rules
     // need the routed board, not the placement, so they run here on the file
     // the router produced. Blocking findings stop the export unless --force.
-    let drc_profile = synth_drc::ManufacturerProfile::for_layers(
-        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-        board.layers,
-    );
+    let (drc_profile, limits_source) = synth_drc::ManufacturerProfile::resolve_for_board(board);
+    info!("limits: checked against {limits_source}");
     // Read the delivered copper, not the baseline path: the router may deliver
     // its board elsewhere, and reading the un-routed baseline would make these
     // rules silently no-op.
@@ -9085,13 +9091,7 @@ fn build_route_request(
             )
         })?);
     }
-    request.use_profile_floor(
-        &board
-            .manufacturer
-            .clone()
-            .unwrap_or_else(|| "jlc-standard".to_string()),
-        board.layers,
-    );
+    request.use_board_floor(board);
     // After the floor, so the capability is read from the profile this board
     // actually names.
     //

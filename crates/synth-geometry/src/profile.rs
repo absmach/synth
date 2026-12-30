@@ -331,7 +331,108 @@ const fn default_unprotected_min_mv() -> i64 {
     6_000
 }
 
+/// Where the limits a board is held to come from
+/// ([`ManufacturerProfile::resolve_for_board`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum LimitsSource {
+    /// A manufacturer the board names, resolved to a built-in profile.
+    /// `profile` differs from `declared` where the name is written loosely,
+    /// is not known, or is a process not sold for the board's layer count.
+    Manufacturer { declared: String, profile: String },
+    /// A manufacturer the board names and the source defines. `defaulted`
+    /// are the limits its definition leaves out, taken from
+    /// `default_profile`.
+    DefinedManufacturer {
+        name: String,
+        default_profile: String,
+        defaulted: Vec<String>,
+    },
+    /// The design's own `limits { … }`, with no manufacturer named.
+    /// `defaulted` are the limits it leaves out, taken from
+    /// `default_profile`.
+    DesignLimits {
+        default_profile: String,
+        defaulted: Vec<String>,
+    },
+    /// The default profile: the design names no manufacturer and states no
+    /// limits.
+    DefaultProfile { profile: String },
+}
+
+impl std::fmt::Display for LimitsSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let rest = |f: &mut std::fmt::Formatter<'_>, defaulted: &[String], from: &str| {
+            if defaulted.is_empty() {
+                write!(f, "; figures it has no limit for are from `{from}`")
+            } else {
+                write!(
+                    f,
+                    "; not stated, so from `{from}`: {}",
+                    defaulted.join(", ")
+                )
+            }
+        };
+        match self {
+            Self::Manufacturer { declared, profile } if declared == profile => {
+                write!(f, "the named manufacturer `{declared}`")
+            }
+            Self::Manufacturer { declared, profile } => {
+                write!(
+                    f,
+                    "the named manufacturer `{declared}` (profile `{profile}`)"
+                )
+            }
+            Self::DefinedManufacturer {
+                name,
+                default_profile,
+                defaulted,
+            } => {
+                write!(f, "the named manufacturer `{name}`, defined in the design")?;
+                rest(f, defaulted, default_profile)
+            }
+            Self::DesignLimits {
+                default_profile,
+                defaulted,
+            } => {
+                write!(f, "the design's own limits")?;
+                rest(f, defaulted, default_profile)
+            }
+            Self::DefaultProfile { profile } => write!(
+                f,
+                "the default profile `{profile}` (the design names no manufacturer and states no limits)"
+            ),
+        }
+    }
+}
+
+/// The limits `limits` leaves out, by name.
+fn unstated(limits: &synth_ir::DesignLimits) -> Vec<String> {
+    limits
+        .entries()
+        .iter()
+        .filter(|(_, stated)| stated.is_none())
+        .map(|(name, _)| (*name).to_string())
+        .collect()
+}
+
 impl ManufacturerProfile {
+    /// Each limit a design can state, by the name the source gives it, as
+    /// this profile has it, in nanometres.
+    #[must_use]
+    pub fn stated_limits_nm(&self) -> [(&'static str, i64); 8] {
+        [
+            ("min_trace_width", self.min_trace_width_nm),
+            ("min_clearance", self.min_copper_clearance_nm),
+            ("min_via_diameter", self.min_via_diameter_nm()),
+            ("min_drill", self.min_drill_diameter_nm),
+            ("min_annular_ring", self.min_annular_ring_nm),
+            ("min_pth_annular_ring", self.pth_annular_ring_nm()),
+            ("min_hole_clearance", self.min_drill_to_copper_nm),
+            ("min_edge_clearance", self.min_copper_to_edge_nm),
+        ]
+    }
+
     /// Whether this process is offered for a board of `layers`.
     ///
     /// A profile that names no layer counts is offered for all of them, which
@@ -939,16 +1040,64 @@ impl ManufacturerProfile {
         }
     }
 
-    /// The profile a board fabricates on: its declared `manufacturer`, on
-    /// its layer count, the way the router, the exporter and the DRC resolve
-    /// it. An undeclared manufacturer is `jlc-standard`. Where the design sets a
-    /// stricter `minimum` of its own, that holds.
+    /// The profile a board fabricates on, as the router, the exporter and
+    /// every check resolve it: [`Self::resolve_for_board`] without the word
+    /// on where the limits came from.
     #[must_use]
     pub fn for_board(board: &synth_ir::Board) -> Self {
-        let mut profile = Self::for_layers(
-            board.manufacturer.as_deref().unwrap_or_default(),
-            board.layers,
-        );
+        Self::resolve_for_board(board).0
+    }
+
+    /// The limits a board is held to, and where they come from. This is the
+    /// one place that decides it, so no two consumers can disagree.
+    ///
+    /// In this order:
+    ///
+    /// 1. A manufacturer the board names always wins. A name the source
+    ///    defines (`manufacturer "MyFab" { … }`) gives that definition's
+    ///    limits; any other name gives the built-in profile of that name, on
+    ///    the board's layer count ([`Self::for_layers`]).
+    /// 2. With no manufacturer named, the limits the design states for
+    ///    itself (`limits { … }`), whether they are stricter or looser than
+    ///    the default profile's.
+    /// 3. With neither, the default profile, `jlc-standard`.
+    ///
+    /// A limit that a definition or a `limits` block leaves out is the
+    /// default profile's, and [`LimitsSource`] names each one. Where the
+    /// design sets a stricter `minimum` of its own, that holds on top of
+    /// whichever of the three applies.
+    #[must_use]
+    pub fn resolve_for_board(board: &synth_ir::Board) -> (Self, LimitsSource) {
+        let default = || Self::for_layers("", board.layers);
+        let (mut profile, source) = if let Some(def) = board.manufacturer_def() {
+            let base = default();
+            let source = LimitsSource::DefinedManufacturer {
+                name: def.name.clone(),
+                default_profile: base.name.clone(),
+                defaulted: unstated(&def.limits),
+            };
+            (base.with_limits(&def.limits, &def.name), source)
+        } else if let Some(declared) = board.manufacturer.as_deref() {
+            let profile = Self::for_layers(declared, board.layers);
+            let source = LimitsSource::Manufacturer {
+                declared: declared.to_string(),
+                profile: profile.name.clone(),
+            };
+            (profile, source)
+        } else if board.limits.is_empty() {
+            let profile = default();
+            let source = LimitsSource::DefaultProfile {
+                profile: profile.name.clone(),
+            };
+            (profile, source)
+        } else {
+            let base = default();
+            let source = LimitsSource::DesignLimits {
+                default_profile: base.name.clone(),
+                defaulted: unstated(&board.limits),
+            };
+            (base.with_limits(&board.limits, "design limits"), source)
+        };
         let own = &board.minimum;
         for (limit, own) in [
             (&mut profile.min_trace_width_nm, own.trace_width),
@@ -958,7 +1107,46 @@ impl ManufacturerProfile {
         ] {
             *limit = own.map_or(*limit, |own| own.0.max(*limit));
         }
-        profile
+        (profile, source)
+    }
+
+    /// This profile with each limit the design states put in place of its
+    /// own, looser or stricter, and the rest kept. `label` is who states
+    /// them; the name records both, since the limits left out, and every
+    /// figure the language has no limit for, are still this profile's.
+    ///
+    /// A smallest via is a hole and the ring round it. Where the design
+    /// states a smallest via and no ring, the ring is what that via leaves
+    /// round the smallest hole, when that is narrower than this profile's:
+    /// stating a 0.4 mm via over a 0.2 mm hole states a 0.1 mm ring. Where it
+    /// states all three and they disagree, the hole and the ring hold, as
+    /// they do in KiCad, which checks each on its own.
+    #[must_use]
+    pub fn with_limits(mut self, limits: &synth_ir::DesignLimits, label: &str) -> Self {
+        let set = |limit: &mut i64, own: Option<synth_ir::Length>| {
+            if let Some(own) = own {
+                *limit = own.0;
+            }
+        };
+        set(&mut self.min_trace_width_nm, limits.min_trace_width);
+        set(&mut self.min_copper_clearance_nm, limits.min_clearance);
+        set(&mut self.min_drill_diameter_nm, limits.min_drill);
+        set(&mut self.min_annular_ring_nm, limits.min_annular_ring);
+        set(
+            &mut self.min_pth_annular_ring_nm,
+            limits.min_pth_annular_ring,
+        );
+        set(&mut self.min_drill_to_copper_nm, limits.min_hole_clearance);
+        set(&mut self.min_copper_to_edge_nm, limits.min_edge_clearance);
+        if let Some(via) = limits.min_via_diameter {
+            let left = (via.0 - self.min_drill_diameter_nm) / 2;
+            if limits.min_annular_ring.is_none() && left > 0 {
+                self.min_annular_ring_nm = self.min_annular_ring_nm.min(left);
+            }
+            self.design_via_diameter_nm = via.0;
+        }
+        self.name = format!("{label} over {}", self.name);
+        self
     }
 
     /// The smallest via: a ring around the smallest drill, or the design's own

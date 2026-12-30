@@ -5,7 +5,8 @@
 
 ## What this means
 
-The board's `manufacturer` matches no built-in profile, so Synth judges it
+The board's `manufacturer` matches no built-in profile and no manufacturer
+the source defines (`manufacturer "…" { … }`), so Synth judges it
 against `jlc-standard`, the most conservative floor. Nothing else reports the
 fallback: the router and the exporter take the standard floor and carry on.
 
@@ -26,7 +27,9 @@ with no pointer back to the name.
 
 Use a profile name: `jlc-standard`, `jlc-filled-via`, `jlc-advanced`,
 `pcbway` or `oshpark`. A vendor written loosely (`jlcpcb`) is accepted and
-takes the standard tier.
+takes the standard tier. For a manufacturer Synth has no profile of, define
+it in source with its limits; see
+[manufacturing limits](../manufacturing-limits.md).
 
 ## What this does not report
 

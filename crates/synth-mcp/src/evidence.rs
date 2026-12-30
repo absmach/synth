@@ -247,10 +247,14 @@ pub fn design_hash(
             .manufacturer
             .clone()
             .unwrap_or_else(|| "jlc-standard".to_string());
+        // The limits the board is held to, as the exporter and the checks
+        // resolve them, and where they came from.
+        let (profile, limits_source) = synth_drc::ManufacturerProfile::resolve_for_board(board);
         let fabrication = serde_json::json!({
             "manufacturer": manufacturer,
             "layers": board.layers,
-            "profile": synth_drc::ManufacturerProfile::from_name(&manufacturer),
+            "profile": profile,
+            "limits_source": limits_source,
             "stackup": board.stackup,
         });
         entries.push((

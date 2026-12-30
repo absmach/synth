@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The `.kicad_pro` settings the board import carries: net classes.
+//! The `.kicad_pro` settings the board import carries: net classes and the
+//! board's manufacturing limits.
 //!
 //! KiCad keeps a board's net classes in its project file, not in the
 //! `.kicad_pcb`. The import reads what Synth's net-class model can express
@@ -23,8 +24,11 @@ pub(crate) struct NetClasses {
     pub assignments: BTreeMap<String, String>,
     /// Net-name patterns and the class each gives, in the project's order.
     patterns: Vec<(String, String)>,
-    /// The board's own smallest track, clearance, via and drill, in mm.
-    pub minimum: Vec<(&'static str, f64)>,
+    /// The manufacturing limits the project states, by the name a `limits`
+    /// block gives each, in mm.
+    pub limits: Vec<(&'static str, f64)>,
+    /// The stated limits the board's own copper breaks.
+    pub mismatches: Vec<LimitMismatch>,
     /// The project file, for diagnostics.
     file: String,
 }
@@ -76,24 +80,53 @@ struct RaisedVia {
     drill_mm: f64,
 }
 
-/// Raise a class's effective via pair to the floor of the process that will
+/// The limits the imported board will be held to: the default profile with
+/// the project's own limits in place of its figures, as
+/// `ManufacturerProfile::resolve_for_board` resolves a board that names no
+/// manufacturer.
+fn limits_profile(limits: &[(&'static str, f64)]) -> ManufacturerProfile {
+    let mut own = synth_ir::DesignLimits::default();
+    for (name, mm) in limits {
+        let slot = match *name {
+            "min_trace_width" => &mut own.min_trace_width,
+            "min_clearance" => &mut own.min_clearance,
+            "min_via_diameter" => &mut own.min_via_diameter,
+            "min_drill" => &mut own.min_drill,
+            "min_annular_ring" => &mut own.min_annular_ring,
+            "min_pth_annular_ring" => &mut own.min_pth_annular_ring,
+            "min_hole_clearance" => &mut own.min_hole_clearance,
+            _ => &mut own.min_edge_clearance,
+        };
+        *slot = Some(synth_ir::Length(synth_geometry::mm_to_nm(*mm)));
+    }
+    let default = ManufacturerProfile::jlc_standard();
+    if own.is_empty() {
+        default
+    } else {
+        default.with_limits(&own, "design limits")
+    }
+}
+
+/// Raise a class's effective via pair to the floor of the limits that will
 /// judge it.
 ///
 /// The import writes no `manufacturer`, so `E-SYNTH-PROCESS-003` judges the
-/// result against `jlc-standard`. KiCad's stock net class carries a 0.889 mm
-/// via over a 0.635 mm drill, a 0.127 mm annular ring 3 µm under that floor:
-/// copied verbatim it is a rule the import's own validator rejects, on a
-/// board that may place no via at all. The class is written as the nearest
-/// pair the floor plates, and the caller reports the change the way a snapped
-/// rotation is reported. A pair already at the floor is left exactly as read.
+/// result against the project's own limits, and against `jlc-standard` for
+/// each one the project does not state. KiCad's stock net class carries a
+/// 0.889 mm via over a 0.635 mm drill, a 0.127 mm annular ring: on a project
+/// that states a wider ring it is a rule the import's own validator rejects,
+/// on a board that may place no via at all. The class is written as the
+/// nearest pair the floor plates, and the caller reports the change the way a
+/// snapped rotation is reported. A pair already at the floor is left exactly
+/// as read.
 fn raise_via_to_process_floor(
+    profile: &ManufacturerProfile,
     diameter_mm: Option<f64>,
     drill_mm: Option<f64>,
 ) -> Option<RaisedVia> {
     if diameter_mm.is_none() && drill_mm.is_none() {
         return None;
     }
-    let profile = ManufacturerProfile::jlc_standard();
     let outer_nm = diameter_mm.map_or(
         synth_ir::NetClass::DEFAULT_VIA_DIAMETER.0,
         synth_geometry::mm_to_nm,
@@ -103,12 +136,14 @@ fn raise_via_to_process_floor(
         synth_geometry::mm_to_nm,
     );
     let floored_hole = hole_nm.max(profile.min_drill_diameter_nm);
-    let floored_outer = outer_nm.max(floored_hole + 2 * profile.min_annular_ring_nm);
+    let floored_outer = outer_nm
+        .max(floored_hole + 2 * profile.min_annular_ring_nm)
+        .max(profile.min_via_diameter_nm());
     if (floored_outer, floored_hole) == (outer_nm, hole_nm) {
         return None;
     }
     Some(RaisedVia {
-        profile: profile.name,
+        profile: profile.name.clone(),
         old_diameter_mm: synth_geometry::nm_to_mm(outer_nm),
         old_drill_mm: synth_geometry::nm_to_mm(hole_nm),
         diameter_mm: synth_geometry::nm_to_mm(floored_outer),
@@ -259,7 +294,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             continue;
         };
         let number = |key: &str| class.get(key).and_then(Value::as_f64);
-        let mut imported = ImportedNetClass {
+        let imported = ImportedNetClass {
             name: name.to_string(),
             trace_width_mm: number("track_width"),
             clearance_mm: number("clearance"),
@@ -281,26 +316,6 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
                 "the class declares no width, clearance or via geometry Synth can express; it was skipped",
             );
             continue;
-        }
-        if let Some(raised) =
-            raise_via_to_process_floor(imported.via_diameter_mm, imported.via_drill_mm)
-        {
-            report.warn_in(
-                &file,
-                "W-SYNTH-KICAD-103",
-                "netclass",
-                name,
-                format!(
-                    "the netclass via geometry is below the `{}` process floor: `{name}` uses {:.3} mm over a {:.3} mm drill, written as {:.3} mm over {:.3} mm",
-                    raised.profile,
-                    raised.old_diameter_mm,
-                    raised.old_drill_mm,
-                    raised.diameter_mm,
-                    raised.drill_mm
-                ),
-            );
-            imported.via_diameter_mm = Some(raised.diameter_mm);
-            imported.via_drill_mm = Some(raised.drill_mm);
         }
         if class.get("diff_pair_width").is_some() || class.get("diff_pair_gap").is_some() {
             diff_pair_classes.push(name.to_string());
@@ -368,148 +383,335 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             out.patterns.push((pattern.to_string(), class.to_string()));
         }
     }
-    out.minimum = minimums(&json, &out.classes, &file, report);
+    out.limits = limits(&json, &file, report);
     out.file = file;
     out
 }
 
+/// A limit the project states and the board's own copper breaks. The import
+/// does not choose between the two: the stated limit is written as it is, and
+/// this says what the board uses.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LimitMismatch {
+    /// The limit's name in a `limits` block, e.g. `min_drill`.
+    pub limit: String,
+    /// The design rule in the `.kicad_pro` it was read from.
+    pub kicad_rule: String,
+    /// The limit as the project states it, in mm.
+    pub stated_mm: f64,
+    /// The smallest size the board's own copper has, in mm.
+    pub found_mm: f64,
+    /// How many items of the board are below the stated limit.
+    pub items: usize,
+    /// What those items are: `via` or `track`.
+    pub what: String,
+    /// The finding the board check raises for them, which an `override`
+    /// names.
+    pub finding: String,
+}
+
+impl LimitMismatch {
+    /// The limit with the size the board uses: the line that changes the
+    /// stated limit to it.
+    pub(crate) fn limit_line(&self) -> String {
+        format!("{} {}mm", self.limit, super::trim_mm(self.found_mm))
+    }
+
+    /// The statement that keeps the stated limit and accepts the board's own
+    /// copper down to the size it uses. The owner writes it, with a reason.
+    pub(crate) fn override_line(&self) -> String {
+        format!(
+            "override \"{}\" \"{}\" \"<why the board is right>\"",
+            self.finding,
+            self.limit_line()
+        )
+    }
+}
+
+/// The sizes of the board's own copper that a stated limit bounds, in nm.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct CopperSizes {
+    pub via_diameters: Vec<i64>,
+    pub via_drills: Vec<i64>,
+    pub via_rings: Vec<i64>,
+    pub track_widths: Vec<i64>,
+}
+
 impl NetClasses {
-    /// Lower each of the board's minimums to the smallest size its own
-    /// copper uses, and leave out one that then asks no more than the
-    /// process does.
+    /// Compare the limits the project states with the copper the board has,
+    /// and report each limit that copper breaks (`W-SYNTH-KICAD-109`).
     ///
-    /// A board whose rule says a 0.3 mm hole and whose fan-out under a ball
-    /// grid is drilled 0.2 mm was built with the 0.2 mm hole: KiCad reports
-    /// the difference in DRC and nowhere else. Kept as written, the rule
-    /// forbids the router the one via that fits between the balls.
-    pub(crate) fn lower_minimums_to(
-        &mut self,
-        used: &[(&'static str, f64)],
-        report: &mut ImportReport,
-    ) {
-        let process = ManufacturerProfile::jlc_standard();
-        let file = self.file.clone();
-        self.minimum.retain_mut(|(name, asked)| {
-            let Some(least) = used
+    /// A board whose rule says a 0.3 mm hole and whose vias are drilled
+    /// 0.2 mm was built with the 0.2 mm hole: KiCad reports the difference in
+    /// DRC and nowhere else. Which of the two is right is the owner's to say,
+    /// so the stated limit stays as written and the mismatch is reported,
+    /// with both ways to settle it.
+    pub(crate) fn check_limits_against(&mut self, copper: &CopperSizes, report: &mut ImportReport) {
+        let compared: [(&str, &str, &str, &[i64]); 4] = [
+            (
+                "min_trace_width",
+                "track",
+                "track_width",
+                &copper.track_widths,
+            ),
+            (
+                "min_via_diameter",
+                "via",
+                "via_diameter",
+                &copper.via_diameters,
+            ),
+            ("min_drill", "via", "drill_out_of_range", &copper.via_drills),
+            (
+                "min_annular_ring",
+                "via",
+                "annular_width",
+                &copper.via_rings,
+            ),
+        ];
+        for (limit, what, finding, sizes) in compared {
+            let Some((_, stated_mm)) = self.limits.iter().find(|(name, _)| *name == limit) else {
+                continue;
+            };
+            let limit_nm = synth_geometry::mm_to_nm(*stated_mm);
+            let below = sizes.iter().filter(|size| **size > 0 && **size < limit_nm);
+            let Some(least) = below.clone().min() else {
+                continue;
+            };
+            let kicad_rule = LIMIT_RULES
                 .iter()
-                .filter(|(of, size)| of == name && *size > 0.0)
-                .map(|(_, size)| *size)
-                .reduce(f64::min)
-                .filter(|least| *least < *asked - 1e-9)
+                .find(|(name, _)| *name == limit)
+                .map_or("", |(_, key)| key);
+            let mismatch = LimitMismatch {
+                limit: limit.to_string(),
+                kicad_rule: kicad_rule.to_string(),
+                stated_mm: *stated_mm,
+                found_mm: synth_geometry::nm_to_mm(*least),
+                items: below.count(),
+                what: what.to_string(),
+                finding: finding.to_string(),
+            };
+            report.warn_in(
+                &self.file,
+                "W-SYNTH-KICAD-109",
+                "limits",
+                limit,
+                format!(
+                    "the board's own copper breaks the limit its project states: `{limit}` ({kicad_rule}) is {:.3} mm and {} {what}(s) are below it, the smallest {:.3} mm. The stated limit was written unchanged. Either change it to `{}`, or keep it and write `{}`",
+                    mismatch.stated_mm,
+                    mismatch.items,
+                    mismatch.found_mm,
+                    mismatch.limit_line(),
+                    mismatch.override_line()
+                ),
+            );
+            self.mismatches.push(mismatch);
+        }
+    }
+
+    /// Raise each class's via to the floor the board is held to, and report
+    /// each one raised.
+    ///
+    /// The floor is the stated limits, except where the board's own copper
+    /// already goes below one (see [`Self::check_limits_against`]): there the
+    /// class is left as the designer had it, since whether the limit or the
+    /// copper is right has not been decided, and raising the class would
+    /// decide it.
+    pub(crate) fn raise_class_vias(&mut self, report: &mut ImportReport) {
+        let floor: Vec<(&'static str, f64)> = self
+            .limits
+            .iter()
+            .map(|(name, stated)| {
+                let used = self
+                    .mismatches
+                    .iter()
+                    .find(|mismatch| mismatch.limit == *name)
+                    .map_or(*stated, |mismatch| mismatch.found_mm);
+                (*name, used)
+            })
+            .collect();
+        let profile = limits_profile(&floor);
+        let file = self.file.clone();
+        for class in &mut self.classes {
+            let Some(raised) =
+                raise_via_to_process_floor(&profile, class.via_diameter_mm, class.via_drill_mm)
             else {
-                return true;
+                continue;
             };
             report.warn_in(
                 &file,
                 "W-SYNTH-KICAD-103",
-                "minimum",
-                name,
+                "netclass",
+                &class.name,
                 format!(
-                    "the board's minimum of {asked:.3} mm is more than its own copper uses; written as {least:.3} mm"
+                    "the netclass via geometry is below the `{}` process floor: `{}` uses {:.3} mm over a {:.3} mm drill, written as {:.3} mm over {:.3} mm",
+                    raised.profile,
+                    class.name,
+                    raised.old_diameter_mm,
+                    raised.old_drill_mm,
+                    raised.diameter_mm,
+                    raised.drill_mm
                 ),
             );
-            *asked = least;
-            let floor_nm = match *name {
-                "trace_width" => process.min_trace_width_nm,
-                "clearance" => process.min_copper_clearance_nm,
-                "via_diameter" => process.min_via_diameter_nm(),
-                _ => process.min_drill_diameter_nm,
-            };
-            synth_geometry::mm_to_nm(least) > floor_nm
-        });
+            class.via_diameter_mm = Some(raised.diameter_mm);
+            class.via_drill_mm = Some(raised.drill_mm);
+        }
     }
 }
 
-/// The board's own minimums, where they ask for more than the process the
-/// import is judged by. KiCad lets a class go below them and reports it only
-/// in DRC, so such a minimum is written as the smallest size a class uses.
-fn minimums(
-    project: &Value,
-    classes: &[ImportedNetClass],
-    file: &str,
-    report: &mut ImportReport,
-) -> Vec<(&'static str, f64)> {
-    type Of = fn(&ImportedNetClass) -> Option<f64>;
-    let process = ManufacturerProfile::jlc_standard();
-    let table: [(&'static str, &str, i64, Of); 4] = [
-        (
-            "trace_width",
-            "min_track_width",
-            process.min_trace_width_nm,
-            |c| c.trace_width_mm,
-        ),
-        (
-            "clearance",
-            "min_clearance",
-            process.min_copper_clearance_nm,
-            |c| c.clearance_mm,
-        ),
-        (
-            "via_diameter",
-            "min_via_diameter",
-            process.min_via_diameter_nm(),
-            |c| c.via_diameter_mm,
-        ),
-        (
-            "via_drill",
-            "min_through_hole_diameter",
-            process.min_drill_diameter_nm,
-            |c| c.via_drill_mm,
-        ),
-    ];
-    let mut out = Vec::new();
-    for (name, key, floor_nm, of) in table {
-        let rule = &project["board"]["design_settings"]["rules"][key];
-        let Some(asked) = rule.as_f64() else {
-            continue;
-        };
-        let least = classes.iter().filter_map(of).fold(asked, f64::min);
-        if least < asked {
-            report.warn_in(
-                file,
-                "W-SYNTH-KICAD-103",
-                "minimum",
-                name,
-                format!(
-                    "the board's minimum of {asked:.3} mm is more than a net class of its own uses; written as {least:.3} mm"
-                ),
-            );
-        }
-        if synth_geometry::mm_to_nm(least) > floor_nm {
-            out.push((name, least));
-        }
+/// The project's design rules Synth has a limit for: the limit's name and the
+/// rule's key under `board.design_settings.rules`. KiCad has one ring minimum
+/// for vias and for the holes of parts, so it is read as both of Synth's.
+const LIMIT_RULES: [(&str, &str); 8] = [
+    ("min_trace_width", "min_track_width"),
+    ("min_clearance", "min_clearance"),
+    ("min_via_diameter", "min_via_diameter"),
+    ("min_drill", "min_through_hole_diameter"),
+    ("min_annular_ring", "min_via_annular_width"),
+    ("min_pth_annular_ring", "min_via_annular_width"),
+    ("min_hole_clearance", "min_hole_clearance"),
+    ("min_edge_clearance", "min_copper_edge_clearance"),
+];
+
+/// Design rules that bound copper or holes and have no limit in Synth. One
+/// the project sets is reported, not dropped in silence.
+const UNMAPPED_RULES: [&str; 4] = [
+    "min_hole_to_hole",
+    "min_microvia_diameter",
+    "min_microvia_drill",
+    "min_connection",
+];
+
+/// The board's own limits, exactly as its project states them. One that is
+/// zero or absent is not a limit and is left to the default profile.
+fn limits(project: &Value, file: &str, report: &mut ImportReport) -> Vec<(&'static str, f64)> {
+    let rules = &project["board"]["design_settings"]["rules"];
+    let stated = |key: &str| rules[key].as_f64().filter(|size| *size > 0.0);
+    let out = LIMIT_RULES
+        .iter()
+        .filter_map(|(name, key)| stated(key).map(|size| (*name, size)))
+        .collect();
+    let unmapped: Vec<String> = UNMAPPED_RULES
+        .iter()
+        .filter_map(|key| stated(key).map(|size| format!("{key} {size:.3} mm")))
+        .collect();
+    if !unmapped.is_empty() {
+        report.warn_in(
+            file,
+            "W-SYNTH-KICAD-103",
+            "limits",
+            "design rules",
+            format!(
+                "Synth has no limit for these design rules; they were not imported and stay in KiCad: {}",
+                unmapped.join(", ")
+            ),
+        );
     }
     out
 }
 
 #[cfg(test)]
 mod tests {
-    /// A minimum the board's own vias go under is lowered to them, and
-    /// dropped once it asks no more than the process.
-    #[test]
-    fn a_minimum_gives_way_to_the_copper_the_board_was_built_with() {
-        let mut classes = super::NetClasses {
-            minimum: vec![
-                ("via_drill", 0.3),
-                ("via_diameter", 0.6),
-                ("trace_width", 0.2),
-            ],
+    fn classes_with(limits: Vec<(&'static str, f64)>) -> super::NetClasses {
+        super::NetClasses {
+            limits,
+            classes: vec![super::ImportedNetClass {
+                name: "Default".into(),
+                trace_width_mm: Some(0.2),
+                clearance_mm: Some(0.2),
+                via_diameter_mm: Some(0.4),
+                via_drill_mm: Some(0.2),
+                plane_layers: Vec::new(),
+                ground: false,
+            }],
             ..Default::default()
-        };
+        }
+    }
+
+    /// A stated limit the board's own copper breaks is reported with what
+    /// the board uses and how many items break it, and is not changed.
+    #[test]
+    fn a_limit_the_boards_copper_breaks_is_reported_and_left_as_stated() {
+        let stated = vec![
+            ("min_trace_width", 0.15),
+            ("min_via_diameter", 0.4),
+            ("min_drill", 0.3),
+            ("min_annular_ring", 0.1),
+        ];
+        let mut classes = classes_with(stated.clone());
         let mut report =
             crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
-        classes.lower_minimums_to(
-            &[
-                ("via_drill", 0.2),
-                ("via_drill", 0.3),
-                ("via_diameter", 0.5),
-                ("trace_width", 0.25),
-            ],
+        classes.check_limits_against(
+            &super::CopperSizes {
+                via_diameters: vec![400_000, 400_000, 600_000],
+                via_drills: vec![200_000, 200_000, 300_000],
+                via_rings: vec![100_000, 100_000, 150_000],
+                track_widths: vec![150_000, 200_000, 120_000],
+            },
             &mut report,
         );
+        assert_eq!(classes.limits, stated);
+        let broken: Vec<(&str, f64, usize)> = classes
+            .mismatches
+            .iter()
+            .map(|m| (m.limit.as_str(), m.found_mm, m.items))
+            .collect();
         assert_eq!(
-            classes.minimum,
-            [("via_diameter", 0.5), ("trace_width", 0.2)]
+            broken,
+            [("min_trace_width", 0.12, 1), ("min_drill", 0.2, 2)]
+        );
+        let drill = &classes.mismatches[1];
+        assert_eq!(drill.limit_line(), "min_drill 0.2mm");
+        assert_eq!(
+            drill.override_line(),
+            "override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\""
+        );
+        let warned: Vec<&str> = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "W-SYNTH-KICAD-109")
+            .map(|d| d.title.as_str())
+            .collect();
+        assert_eq!(warned.len(), 2, "{warned:?}");
+        assert!(
+            warned[1].contains("2 via(s) are below it, the smallest 0.200 mm"),
+            "{warned:?}"
+        );
+
+        // The class the board's copper bears out is left as read: raising it
+        // would choose the stated limit over the copper.
+        classes.raise_class_vias(&mut report);
+        assert_eq!(classes.classes[0].via_drill_mm, Some(0.2));
+        assert_eq!(classes.classes[0].via_diameter_mm, Some(0.4));
+    }
+
+    /// With no copper under the stated limit, a class below it is raised to
+    /// it, and that is reported.
+    #[test]
+    fn a_class_below_a_limit_no_copper_breaks_is_raised() {
+        let mut classes = classes_with(vec![("min_drill", 0.3), ("min_annular_ring", 0.1)]);
+        let mut report =
+            crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        classes.check_limits_against(&super::CopperSizes::default(), &mut report);
+        assert!(classes.mismatches.is_empty());
+        classes.raise_class_vias(&mut report);
+        assert_eq!(classes.classes[0].via_drill_mm, Some(0.3));
+        assert_eq!(classes.classes[0].via_diameter_mm, Some(0.5));
+    }
+
+    /// The floor a class's via is raised to is the project's own, where it
+    /// states one: a 0.4 mm via over a 0.2 mm hole is left as read on a
+    /// project whose rules allow it, and raised on one that says nothing.
+    #[test]
+    fn a_class_via_is_judged_by_the_projects_own_limits() {
+        let own = super::limits_profile(&[("min_via_diameter", 0.4), ("min_annular_ring", 0.1)]);
+        assert!(super::raise_via_to_process_floor(&own, Some(0.4), Some(0.2)).is_none());
+        let default = super::limits_profile(&[]);
+        let raised = super::raise_via_to_process_floor(&default, Some(0.4), Some(0.2))
+            .expect("under the default ring");
+        assert!(
+            (raised.diameter_mm - 0.45).abs() < 1e-9,
+            "{}",
+            raised.diameter_mm
         );
     }
 

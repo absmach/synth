@@ -30,6 +30,7 @@ pub struct PinId(pub u32);
 pub struct NetId(pub u32);
 
 /// The design's own floor for copper, whatever the manufacturer can make.
+/// It only ever raises a limit; [`DesignLimits`] says what can be made.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesignMinimum {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,6 +48,69 @@ impl DesignMinimum {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
+}
+
+/// Manufacturing limits a design states itself, inline (`limits { … }`) or
+/// in a manufacturer definition (`manufacturer "MyFab" { … }`). One left
+/// out is taken from the default profile.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesignLimits {
+    /// Narrowest track.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_trace_width: Option<Length>,
+    /// Smallest gap between copper of two nets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_clearance: Option<Length>,
+    /// Smallest via, across its copper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_via_diameter: Option<Length>,
+    /// Smallest drilled hole, of a via or of a part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_drill: Option<Length>,
+    /// Narrowest ring of copper round a via's hole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_annular_ring: Option<Length>,
+    /// Narrowest ring of copper round the plated hole of a part's lead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_pth_annular_ring: Option<Length>,
+    /// Smallest gap from a hole's edge to copper of another net.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_hole_clearance: Option<Length>,
+    /// Smallest gap from copper to the board edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_edge_clearance: Option<Length>,
+}
+
+impl DesignLimits {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Each limit by the name the source gives it, stated or not, in the
+    /// order they are documented.
+    #[must_use]
+    pub fn entries(&self) -> [(&'static str, Option<Length>); 8] {
+        [
+            ("min_trace_width", self.min_trace_width),
+            ("min_clearance", self.min_clearance),
+            ("min_via_diameter", self.min_via_diameter),
+            ("min_drill", self.min_drill),
+            ("min_annular_ring", self.min_annular_ring),
+            ("min_pth_annular_ring", self.min_pth_annular_ring),
+            ("min_hole_clearance", self.min_hole_clearance),
+            ("min_edge_clearance", self.min_edge_clearance),
+        ]
+    }
+}
+
+/// A manufacturer the source defines (`manufacturer "MyFab" { … }`), which a
+/// board selects with `manufacturer "MyFab"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManufacturerDef {
+    pub name: String,
+    pub limits: DesignLimits,
+    pub source_span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,6 +156,15 @@ pub struct Board {
     /// of this and the manufacturer's own limit holds.
     #[serde(default, skip_serializing_if = "DesignMinimum::is_empty")]
     pub minimum: DesignMinimum,
+    /// The manufacturing limits the design states for itself
+    /// (`limits { … }`). They hold where the board names no manufacturer; a
+    /// named manufacturer's own limits win over them.
+    #[serde(default, skip_serializing_if = "DesignLimits::is_empty")]
+    pub limits: DesignLimits,
+    /// Manufacturers the source defines (`manufacturer "MyFab" { … }`), in
+    /// source order, the board's own file and the files it imports alike.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub manufacturer_defs: Vec<ManufacturerDef>,
     pub components: Vec<Component>,
     pub nets: Vec<Net>,
     pub diff_pairs: Vec<DiffPair>,
@@ -1237,6 +1310,17 @@ impl Component {
 }
 
 impl Board {
+    /// The source definition the board's `manufacturer` selects, if it names
+    /// one. Names compare without regard to case, as the built-in profile
+    /// names do.
+    #[must_use]
+    pub fn manufacturer_def(&self) -> Option<&ManufacturerDef> {
+        let named = self.manufacturer.as_deref()?;
+        self.manufacturer_defs
+            .iter()
+            .find(|def| def.name.eq_ignore_ascii_case(named))
+    }
+
     pub fn component(&self, id: ComponentId) -> Option<&Component> {
         self.components.get(id.0 as usize)
     }

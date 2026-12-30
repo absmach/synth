@@ -144,6 +144,8 @@ pub fn board(
         schematic_overflow: None,
         placement_spacing_nm: None,
         minimum: crate::DesignMinimum::default(),
+        limits: crate::DesignLimits::default(),
+        manufacturer_defs: Vec::new(),
         components,
         nets,
         diff_pairs,

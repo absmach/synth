@@ -244,10 +244,7 @@ pub fn build_pcb_with(
         ),
         build_setup_with(
             board.stackup.as_ref(),
-            &synth_drc::ManufacturerProfile::for_layers(
-                board.manufacturer.as_deref().unwrap_or_default(),
-                board.layers,
-            ),
+            &synth_drc::ManufacturerProfile::for_board(board),
         ),
         // Net 0 = unconnected (KiCad convention). Real nets get
         // ids 1..N in IR declaration order — same ordering KiCad
@@ -3339,13 +3336,43 @@ fn clear_of_mounting_holes(via: Point, inward: i64, holes: &[(Point, i64)]) -> P
     via
 }
 
+/// The via a net class is exported with, as (diameter, drill) in mm: what the
+/// class declares, and for a size it leaves open the 0.6 / 0.3 mm every class
+/// falls back to, raised to the limits the board is held to where those ask
+/// for more. `None` is a class the design does not declare.
+///
+/// The limits are the board's resolved profile, so a manufacturer that
+/// drills nothing under 0.4 mm, a `limits` block that says so and a `minimum`
+/// block all reach the default the same way.
+pub(crate) fn class_via_mm(
+    profile: &synth_drc::ManufacturerProfile,
+    class: Option<&synth_ir::NetClass>,
+) -> (f64, f64) {
+    let drill = class.and_then(|c| c.via_drill).map_or_else(
+        || {
+            synth_ir::NetClass::DEFAULT_VIA_DRILL
+                .0
+                .max(profile.min_drill_diameter_nm)
+        },
+        |own| own.0,
+    );
+    let diameter = class.and_then(|c| c.via_diameter).map_or_else(
+        || {
+            synth_ir::NetClass::DEFAULT_VIA_DIAMETER
+                .0
+                .max(profile.min_via_diameter_nm())
+        },
+        |own| own.0,
+    );
+    (nm_to_mm(diameter), nm_to_mm(drill))
+}
+
 /// The via a generated ground stitch uses: the board's `Default` net class when
 /// it declares one, otherwise the 0.6 / 0.3 mm every class falls back to, so a
 /// board that asks for a 0.2 mm drill gets it on the stitching vias too.
 fn stitch_via_size(board: &Board, class_name: Option<&str>) -> (f64, f64) {
     let name = class_name.unwrap_or("Default");
-    let floor = |own: Option<synth_ir::Length>| own.map_or(0.0, synth_ir::Length::to_mm);
-    board
+    let class = board
         .netclasses
         .iter()
         .find(|class| class.name == name)
@@ -3354,23 +3381,8 @@ fn stitch_via_size(board: &Board, class_name: Option<&str>) -> (f64, f64) {
                 .netclasses
                 .iter()
                 .find(|class| class.name == "Default")
-        })
-        .map_or(
-            (
-                synth_ir::NetClass::DEFAULT_VIA_DIAMETER
-                    .to_mm()
-                    .max(floor(board.minimum.via_diameter)),
-                synth_ir::NetClass::DEFAULT_VIA_DRILL
-                    .to_mm()
-                    .max(floor(board.minimum.via_drill)),
-            ),
-            |class| {
-                (
-                    class.effective_via_diameter().to_mm(),
-                    class.effective_via_drill().to_mm(),
-                )
-            },
-        )
+        });
+    class_via_mm(&synth_drc::ManufacturerProfile::for_board(board), class)
 }
 
 fn build_ground_stitch_via(
@@ -4649,17 +4661,21 @@ fn build_netclasses(net_table: &[(u32, String)], board: &Board) -> Vec<Sexp> {
     // `E-SYNTH-NAME-006` and lowers to no join), but a hand-built
     // board may carry one — those nets fall back to the heuristic
     // buckets below.
+    let profile = synth_drc::ManufacturerProfile::for_board(board);
     let mut declared: Vec<DeclaredGroup> = board
         .netclasses
         .iter()
-        .map(|nc| DeclaredGroup {
-            name: nc.name.clone(),
-            trace_width_mm: declared_trace_width_mm(nc, board),
-            clearance_mm: nc.clearance.map_or(0.127, synth_ir::Length::to_mm),
-            via_diameter_mm: nc.effective_via_diameter().to_mm(),
-            via_drill_mm: nc.effective_via_drill().to_mm(),
-            pair: declared_pair_geometry(board, nc),
-            nets: Vec::new(),
+        .map(|nc| {
+            let (via_diameter_mm, via_drill_mm) = class_via_mm(&profile, Some(nc));
+            DeclaredGroup {
+                name: nc.name.clone(),
+                trace_width_mm: declared_trace_width_mm(nc, board),
+                clearance_mm: nc.clearance.map_or(0.127, synth_ir::Length::to_mm),
+                via_diameter_mm,
+                via_drill_mm,
+                pair: declared_pair_geometry(board, nc),
+                nets: Vec::new(),
+            }
         })
         .collect();
 
@@ -7812,6 +7828,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7954,6 +7972,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -8053,6 +8073,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -8507,6 +8529,8 @@ mod tests {
             pours: Vec::new(),
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             name: "revision_board".to_string(),
             layers: 2,
             outline: None,
@@ -8561,6 +8585,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,

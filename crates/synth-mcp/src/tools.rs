@@ -1554,8 +1554,18 @@ fn execute_language_reference(_args: &Value) -> Value {
                 },
                 {
                     "form": "manufacturer \"<name>\"",
-                    "description": "Selects the DRC/manufacturing profile. At most one per board.",
+                    "description": "Selects whose manufacturing limits the board is held to. At most one per board. The name is looked up among the manufacturers the source defines, then among the built-in profiles. A named manufacturer always wins over a `limits` block (W-SYNTH-PROCESS-002 names each limit that is looser). With no manufacturer and no `limits`, `jlc-standard` is the default.",
                     "example": "manufacturer \"jlcpcb\""
+                },
+                {
+                    "form": "manufacturer \"<name>\" { <limit> <length> ... }",
+                    "description": "Defines a manufacturer by its limits; it selects nothing, a plain `manufacturer \"<name>\"` does. Limits: min_trace_width, min_clearance, min_via_diameter, min_drill, min_annular_ring, min_pth_annular_ring, min_hole_clearance, min_edge_clearance; each optional, one left out is the default profile's. Usually kept in a file of its own that designs `import`. Two definitions of one name are E-SYNTH-BOARD-016; a built-in profile's name is E-SYNTH-PROCESS-007.",
+                    "example": "manufacturer \"MyFab\" { min_via_diameter 0.4mm min_drill 0.2mm min_annular_ring 0.1mm }"
+                },
+                {
+                    "form": "limits { <limit> <length> ... }",
+                    "description": "The manufacturing limits the board states for itself, used where it names no manufacturer: they replace the default profile's figures, stricter or looser, in the exported KiCad rules, the router and every check. Same limit names as a manufacturer definition. At most one per board. `synth import kicad` writes one from the project's design rules. Distinct from `minimum`, which only ever raises a limit.",
+                    "example": "limits { min_via_diameter 0.4mm min_annular_ring 0.1mm }"
                 },
                 {
                     "form": "requires <process>",
@@ -1574,7 +1584,7 @@ fn execute_language_reference(_args: &Value) -> Value {
                 },
                 {
                     "form": "override \"<code>\" \"<parts>\" \"<reason>\"",
-                    "description": "Records that the owner of the board accepts one blocking finding of the board check between the parts named, with the reason. It is the heavier sibling of `waive`: one statement accepts one finding, never a whole check, and the board then passes with that many overrides, never as a plain pass. Only findings that are a judgement about how parts sit can be overridden: courtyards_overlap, pth_inside_courtyard and npth_inside_courtyard. A short, an open connection or a clearance cannot. <parts> is the parts the finding is between, by refdes, separated by spaces. A person who owns the board writes an override; a tool or an agent may propose one and must not add it.",
+                    "description": "Records that the owner of the board accepts one blocking finding of the board check between the parts named, with the reason. It is the heavier sibling of `waive`: one statement accepts one finding, never a whole check, and the board then passes with that many overrides, never as a plain pass. Only findings that are a judgement about how parts sit can be overridden: courtyards_overlap, pth_inside_courtyard and npth_inside_courtyard. A short, an open connection or a clearance cannot. <parts> is the parts the finding is between, by refdes, separated by spaces. One more kind: on a board that names no manufacturer, copper of the board under a limit of its own `limits` block may be accepted down to a size, written with the limit and the size in place of the parts: `override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<reason>\"` (also via_diameter with min_via_diameter, annular_width with min_annular_ring, track_width with min_trace_width). Smaller copper still blocks, and a named manufacturer's limit is never overridden. A person who owns the board writes an override; a tool or an agent may propose one and must not add it.",
                     "example": "override \"courtyards_overlap\" \"J1 H102\" \"the mounting hole sits in the socket's cut-out\""
                 },
                 {
@@ -2885,13 +2895,7 @@ fn route_design_externally_with(
     request.board_path.clone_from(&res.pcb_path);
     request.out_dir.clone_from(&res.out_dir);
     request.stem = stem;
-    request.use_profile_floor(
-        &board
-            .manufacturer
-            .clone()
-            .unwrap_or_else(|| "jlc-standard".to_string()),
-        board.layers,
-    );
+    request.use_board_floor(&board);
     request.use_board_layers(board.layers);
     request.use_board_escapes(&board);
     request.use_board_overrides(&board);
@@ -4557,13 +4561,7 @@ fn evaluate_candidate_mcp(
     request.board_path.clone_from(&res.pcb_path);
     request.out_dir.clone_from(&res.out_dir);
     request.stem = synth_router::sanitize_stem(&board.name);
-    request.use_profile_floor(
-        &board
-            .manufacturer
-            .clone()
-            .unwrap_or_else(|| "jlc-standard".to_string()),
-        board.layers,
-    );
+    request.use_board_floor(board);
     request.use_board_layers(board.layers);
     // Each candidate is scored by routing it, so it has to be routed the way
     // the board asked: without the escape intent a declared `escape { off }`
@@ -4665,10 +4663,7 @@ fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> synth_dr
         vias,
         ..synth_pcb::Routing::default()
     };
-    let profile = synth_drc::ManufacturerProfile::for_layers(
-        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-        board.layers,
-    );
+    let profile = synth_drc::ManufacturerProfile::for_board(board);
     let stackup = synth_geometry::StackupProfile::for_board(board);
     let mut findings = synth_drc::Findings {
         violations: synth_drc::check_signal_integrity(board, &routing, &profile, Some(&stackup)),
@@ -4893,13 +4888,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     request.board_path.clone_from(&res.pcb_path);
     request.out_dir.clone_from(&res.out_dir);
     request.stem = synth_router::sanitize_stem(&board.name);
-    request.use_profile_floor(
-        &board
-            .manufacturer
-            .clone()
-            .unwrap_or_else(|| "jlc-standard".to_string()),
-        board.layers,
-    );
+    request.use_board_floor(&board);
     request.use_board_layers(board.layers);
     request.use_board_escapes(&board);
     request.use_board_overrides(&board);

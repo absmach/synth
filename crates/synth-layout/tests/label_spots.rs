@@ -96,6 +96,8 @@ fn board() -> Board {
         schematic_overflow: None,
         placement_spacing_nm: None,
         minimum: synth_ir::DesignMinimum::default(),
+        limits: synth_ir::DesignLimits::default(),
+        manufacturer_defs: Vec::new(),
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,

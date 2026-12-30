@@ -47,9 +47,9 @@ use synth_diagnostics::{
 use synth_registry::{Lifecycle, Part, PinCapability, Registry};
 
 use crate::board::{
-    Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DesignMinimum,
-    DiffPair, EdgeRate, Keepout, Net, NetClass, NetEndpoint, NetId, NoConnect, Note, PinId,
-    PlacementEdge, PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow,
+    Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DesignLimits,
+    DesignMinimum, DiffPair, EdgeRate, Keepout, Net, NetClass, NetEndpoint, NetId, NoConnect, Note,
+    PinId, PlacementEdge, PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow,
     SchematicPaper, Stackup, StackupLayer, Variant, Waiver,
 };
 use crate::requirements::{
@@ -201,6 +201,9 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut placement_spacing_nm: Option<i64> = None;
     let mut minimum = DesignMinimum::default();
     let mut minimum_span: Option<Span> = None;
+    let mut limits = DesignLimits::default();
+    let mut limits_span: Option<Span> = None;
+    let mut manufacturer_defs: Vec<crate::ManufacturerDef> = Vec::new();
     let mut placement_span: Option<synth_diagnostics::Span> = None;
     // Declared fabrication processes. A set, because declaring the same
     // requirement in two places is a duplicate rather than a conflict.
@@ -231,8 +234,31 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                     layers = l.count;
                 }
             }
+            StatementAst::Limits(l) => {
+                if limits_span.is_some() {
+                    ctx.emit_duplicate_limits(l.span);
+                } else {
+                    limits_span = Some(l.span);
+                    limits = ctx.lower_limits(&l.body, "limits");
+                }
+            }
+            // With a body it defines a manufacturer; without, it selects one.
             StatementAst::Manufacturer(m) => {
-                if manufacturer.is_some() {
+                if let Some(body) = &m.limits {
+                    let limits = ctx.lower_limits(body, "manufacturer");
+                    if manufacturer_defs
+                        .iter()
+                        .any(|def: &crate::ManufacturerDef| def.name.eq_ignore_ascii_case(&m.name))
+                    {
+                        ctx.emit_duplicate_manufacturer_def(&m.name, m.span);
+                    } else {
+                        manufacturer_defs.push(crate::ManufacturerDef {
+                            name: m.name.clone(),
+                            limits,
+                            source_span: m.span,
+                        });
+                    }
+                } else if manufacturer.is_some() {
                     ctx.emit_duplicate_manufacturer(m.span);
                 } else {
                     manufacturer = Some(m.name.clone());
@@ -604,6 +630,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         schematic_overflow,
         placement_spacing_nm,
         minimum,
+        limits,
+        manufacturer_defs,
         name: ast.board.name.clone(),
         layers,
         manufacturer,
@@ -2210,6 +2238,81 @@ impl<'a> LowerCtx<'a> {
             clearance: length(&m.clearance, "minimum clearance"),
             via_diameter: length(&m.via_diameter, "minimum via_diameter"),
             via_drill: length(&m.via_drill, "minimum via_drill"),
+        }
+    }
+
+    /// A second `limits` block. The first one stands (E-SYNTH-BOARD-015).
+    fn emit_duplicate_limits(&mut self, again: Span) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-BOARD-015",
+                Severity::Error,
+                "duplicate limits statement",
+            )
+            .location(Location::from_span(self.file.to_string(), again))
+            .expected("a board declares one `limits` block at most")
+            .found("a second `limits`; the first one stands")
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-015")
+            .build(),
+        );
+    }
+
+    /// A second definition of one manufacturer. The first one stands
+    /// (E-SYNTH-BOARD-016).
+    fn emit_duplicate_manufacturer_def(&mut self, name: &str, again: Span) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-BOARD-016",
+                Severity::Error,
+                "duplicate manufacturer definition",
+            )
+            .location(Location::from_span(self.file.to_string(), again))
+            .expected("one definition of each manufacturer name")
+            .found(format!(
+                "a second `manufacturer \"{name}\" {{ … }}`; the first one stands"
+            ))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-016")
+            .build(),
+        );
+    }
+
+    /// The limits of a `limits` block or a manufacturer definition. One with
+    /// a unit that is not a length is reported and left out, and so is one
+    /// that is not greater than zero (E-SYNTH-BOARD-017): a limit of nothing
+    /// is no limit, and would pass any copper.
+    fn lower_limits(&mut self, body: &synth_ast::LimitsBody, block: &str) -> DesignLimits {
+        let mut length = |value: &Option<synth_ast::ValueWithUnit>, name: &str| {
+            let value = value.as_ref()?;
+            let what = format!("{block} {name}");
+            let read = Length::try_from(value)
+                .map_err(|e| self.emit_unit_error(&e, &what))
+                .ok()?;
+            if read.0 > 0 {
+                return Some(read);
+            }
+            self.diagnostics.push(
+                DiagnosticBuilder::new(
+                    "E-SYNTH-BOARD-017",
+                    Severity::Error,
+                    "a manufacturing limit must be greater than zero",
+                )
+                .location(Location::from_span(self.file.to_string(), value.span))
+                .expected(format!("`{name}` greater than zero"))
+                .found(format!("`{name} {}{}`", value.literal, value.unit.as_str()))
+                .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-017")
+                .build(),
+            );
+            None
+        };
+        DesignLimits {
+            min_trace_width: length(&body.min_trace_width, "min_trace_width"),
+            min_clearance: length(&body.min_clearance, "min_clearance"),
+            min_via_diameter: length(&body.min_via_diameter, "min_via_diameter"),
+            min_drill: length(&body.min_drill, "min_drill"),
+            min_annular_ring: length(&body.min_annular_ring, "min_annular_ring"),
+            min_pth_annular_ring: length(&body.min_pth_annular_ring, "min_pth_annular_ring"),
+            min_hole_clearance: length(&body.min_hole_clearance, "min_hole_clearance"),
+            min_edge_clearance: length(&body.min_edge_clearance, "min_edge_clearance"),
         }
     }
 

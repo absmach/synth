@@ -178,3 +178,111 @@ fn an_override_needs_a_reason_and_parts_that_are_on_the_board() {
         "{diagnostics:?}"
     );
 }
+
+/// Copper of the board under a limit the board states for itself may be
+/// accepted, down to a size the override names: the limit is the design's
+/// own, and the owner keeps it for what is drawn from here on. Every finding
+/// such a limit produces can be named.
+#[test]
+fn copper_under_a_limit_the_board_states_for_itself_may_be_accepted_down_to_a_size() {
+    const LIMITS: &str = "limits { min_trace_width 0.15mm min_via_diameter 0.5mm min_drill 0.3mm min_annular_ring 0.1mm }";
+    for (code, limit, size_nm) in [
+        ("track_width", "min_trace_width 0.1mm", 100_000),
+        ("via_diameter", "min_via_diameter 0.4mm", 400_000),
+        ("drill_out_of_range", "min_drill 0.2mm", 200_000),
+        ("annular_width", "min_annular_ring 3mil", 76_200),
+    ] {
+        let board = board(&format!(
+            "{LIMITS}\n  override \"{code}\" \"{limit}\" \"the board was built with it\""
+        ));
+        let name = limit.split(' ').next().unwrap();
+        assert_eq!(
+            synth_validate::limit_override(&board, code, limit),
+            Some(Ok((name, size_nm))),
+            "{code}"
+        );
+        let diagnostics = reported(&board);
+        assert_eq!(diagnostics.len(), 1, "{code}: {diagnostics:?}");
+        assert_eq!(diagnostics[0].code, "I-SYNTH-OVERRIDE-003", "{code}");
+        assert_eq!(diagnostics[0].severity, Severity::Info);
+        // It is not an override between parts.
+        assert!(override_for(&board, code, &[name]).is_none());
+    }
+}
+
+/// What such an override may not do: stand in for a manufacturer's limit or
+/// the default profile's, name another finding's limit, or accept nothing.
+#[test]
+fn a_limit_override_is_refused_where_the_limit_is_not_the_boards_own() {
+    use synth_validate::LimitOverrideRefusal as Refusal;
+    let refused = |statements: &str, code: &str, target: &str| {
+        let board = board(&format!(
+            "{statements}\n  override \"{code}\" \"{target}\" \"known\""
+        ));
+        let diagnostics = reported(&board);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.code == "E-SYNTH-OVERRIDE-001" && d.severity.is_blocking()),
+            "{statements} {target}: {diagnostics:?}"
+        );
+        assert!(
+            !diagnostics.iter().any(|d| d.code == "I-SYNTH-OVERRIDE-003"),
+            "{diagnostics:?}"
+        );
+        synth_validate::limit_override(&board, code, target)
+            .expect("a limit finding")
+            .expect_err("refused")
+    };
+    let own = "limits { min_drill 0.3mm }";
+    // A named manufacturer's limit is what can be built: never accepted.
+    assert_eq!(
+        refused(
+            &format!("manufacturer \"jlcpcb\"\n  {own}"),
+            "drill_out_of_range",
+            "min_drill 0.1mm"
+        ),
+        Refusal::ManufacturerNamed
+    );
+    assert_eq!(
+        refused(
+            "manufacturer \"MyFab\" { min_drill 0.3mm }\n  manufacturer \"MyFab\"",
+            "drill_out_of_range",
+            "min_drill 0.2mm"
+        ),
+        Refusal::ManufacturerNamed
+    );
+    // Nor is the default profile's, where the board states no such limit.
+    assert_eq!(
+        refused("", "drill_out_of_range", "min_drill 0.1mm"),
+        Refusal::NotStated { limit: "min_drill" }
+    );
+    assert_eq!(
+        refused(own, "track_width", "min_trace_width 0.05mm"),
+        Refusal::NotStated {
+            limit: "min_trace_width"
+        }
+    );
+    // The limit named is the one the finding is about, with a size.
+    for target in [
+        "min_via_diameter 0.2mm",
+        "min_drill",
+        "0.2mm",
+        "min_drill 0.2",
+        "J1 H102",
+    ] {
+        assert_eq!(
+            refused(own, "drill_out_of_range", target),
+            Refusal::Malformed { limit: "min_drill" },
+            "{target}"
+        );
+    }
+    // A size at or over the limit accepts nothing.
+    assert_eq!(
+        refused(own, "drill_out_of_range", "min_drill 0.3mm"),
+        Refusal::NotBelow {
+            limit: "min_drill",
+            stated_nm: 300_000
+        }
+    );
+}

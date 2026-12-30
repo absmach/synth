@@ -205,6 +205,7 @@ for an interactive review._
 
 - [Release checks](docs/release-checks.md) — the `synth check` gate, tri-state native stages, and export overrides.
 - [KiCad workflows](docs/kicad-workflows.md) — exported projects, validation, BOMs, and fabrication outputs.
+- [Manufacturing limits](docs/manufacturing-limits.md) — where a board's limits come from: a named manufacturer, the board's own `limits`, or the default profile.
 - [SPICE simulation](docs/spice-sim.md) — `synth sim` testbenches, analyses, measures and ngspice setup.
 - [How far a part's value may be off](docs/value-tolerance.md) — `value_range` in `synth dump-ir`: each resistor's, capacitor's and inductor's tolerance and where it comes from.
 - [The copper as a circuit](docs/copper.md) — `synth copper`: a routed board's tracks, vias and pours as resistance and inductance between its pads.

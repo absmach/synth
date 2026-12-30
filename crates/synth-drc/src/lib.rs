@@ -104,7 +104,7 @@ pub use rules::{
 /// stack without depending on `synth-geometry` directly.
 pub use synth_geometry::StackupProfile;
 pub use synth_geometry::profile::{
-    ClearanceRow, Coating, ManufacturerProfile, ProfileError, VoltageClearanceRules,
+    ClearanceRow, Coating, LimitsSource, ManufacturerProfile, ProfileError, VoltageClearanceRules,
     ipc_2221b_table,
 };
 
