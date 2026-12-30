@@ -313,16 +313,16 @@ pub fn import_kicad_project(
         .collect();
 
     report.accepted_findings = accepted::read(request.board, &board, &mut report);
-    let source = render_source(
-        &board,
-        &board_name,
-        &matched,
-        outline.as_ref(),
-        stackup.as_deref(),
-        &net_classes,
-        &planes,
-        &mut report,
-    );
+    let source = render_source(SourceRender {
+        board: &board,
+        board_name: &board_name,
+        matched: &matched,
+        outline: outline.as_ref(),
+        stackup: stackup.as_deref(),
+        net_classes: &net_classes,
+        planes: &planes,
+        report: &mut report,
+    });
     report.nets = matched.nets.len();
 
     let source_path = request.out_dir.join(format!("{stem}.synth"));
@@ -425,6 +425,17 @@ struct MatchedBoard<'a> {
     power_nets: BTreeSet<String>,
     /// `REFDES.PIN` the schematic marks no-connect.
     no_connects: Vec<String>,
+}
+
+struct SourceRender<'a, 'board> {
+    board: &'a PcbBoard,
+    board_name: &'a str,
+    matched: &'a MatchedBoard<'board>,
+    outline: Option<&'a BoardOutline>,
+    stackup: Option<&'a [StackupEntry]>,
+    net_classes: &'a settings::NetClasses,
+    planes: &'a BTreeMap<String, Vec<String>>,
+    report: &'a mut ImportReport,
 }
 
 struct MatchedPart<'a> {
@@ -1475,16 +1486,17 @@ fn import_stackup(board: &PcbBoard, report: &mut ImportReport) -> Option<Vec<Sta
     Some(entries.clone())
 }
 
-fn render_source(
-    board: &PcbBoard,
-    board_name: &str,
-    matched: &MatchedBoard<'_>,
-    outline: Option<&BoardOutline>,
-    stackup: Option<&[StackupEntry]>,
-    net_classes: &settings::NetClasses,
-    planes: &BTreeMap<String, Vec<String>>,
-    report: &mut ImportReport,
-) -> String {
+fn render_source(input: SourceRender<'_, '_>) -> String {
+    let SourceRender {
+        board,
+        board_name,
+        matched,
+        outline,
+        stackup,
+        net_classes,
+        planes,
+        report,
+    } = input;
     let mut out = String::new();
     let _ = writeln!(
         out,

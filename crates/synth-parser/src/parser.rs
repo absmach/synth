@@ -97,6 +97,16 @@ struct Parser {
     block_depth: usize,
 }
 
+#[derive(Default)]
+struct ParsedPourBody {
+    around: Vec<String>,
+    polygon: Vec<(ValueWithUnit, ValueWithUnit)>,
+    polygon_seen: bool,
+    duplicate_polygon: bool,
+    layers: Vec<String>,
+    margin: Option<ValueWithUnit>,
+}
+
 impl Parser {
     fn surface_lexer_errors(&mut self) {
         // Lexer errors travel as Error tokens; convert them to diagnostics
@@ -3038,12 +3048,59 @@ impl Parser {
             return None;
         }
         self.bump();
-        let mut around = Vec::new();
-        let mut polygon = Vec::new();
-        let mut polygon_seen = false;
-        let mut duplicate_polygon = false;
-        let mut layers = Vec::new();
-        let mut margin = None;
+        let body = self.parse_pour_body()?;
+        let end = self.last_offset();
+        if body.duplicate_polygon {
+            return None;
+        }
+        // The region is given exactly one way; each other shape of the block
+        // is refused here, so nothing later has to guess what was meant.
+        let refusal = match (body.around.is_empty(), body.polygon.is_empty()) {
+            (true, true) => Some((
+                "pour names no region to fill",
+                "`around REF, …` with at least one part on the net, or `polygon (x, y) …`",
+                "neither an `around` list nor a `polygon`",
+            )),
+            (false, false) => Some((
+                "pour gives its region twice",
+                "either `around REF, …` or `polygon (x, y) …`, not both",
+                "both an `around` list and a `polygon`",
+            )),
+            (true, false) if body.margin.is_some() => Some((
+                "pour gives a margin to a polygon",
+                "`margin` only with `around`; a polygon is filled exactly as drawn",
+                "`margin` beside `polygon`",
+            )),
+            (true, false) if body.layers.is_empty() => Some((
+                "pour gives a polygon and no layer",
+                "`layers \"<copper layer>\", …` naming the layers the polygon is on",
+                "a `polygon` with no `layers`",
+            )),
+            _ => None,
+        };
+        if let Some((title, expected, found)) = refusal {
+            self.emit(
+                Span::new(start, end),
+                "E-SYNTH-PARSE-056",
+                title,
+                expected,
+                found.to_string(),
+                None,
+            );
+            return None;
+        }
+        Some(PourStmt {
+            net,
+            around: body.around,
+            polygon: body.polygon,
+            layers: body.layers,
+            margin: body.margin,
+            span: Span::new(start, end),
+        })
+    }
+
+    fn parse_pour_body(&mut self) -> Option<ParsedPourBody> {
+        let mut body = ParsedPourBody::default();
         loop {
             self.skip_error_tokens();
             match self.peek_kind().clone() {
@@ -3053,7 +3110,7 @@ impl Parser {
                     while let Some(refdes) = self
                         .expect_ident("E-SYNTH-PARSE-056", "expected a part refdes after `around`")
                     {
-                        around.push(refdes);
+                        body.around.push(refdes);
                         if matches!(self.peek_kind(), TokenKind::Comma) {
                             self.bump();
                         } else {
@@ -3078,7 +3135,7 @@ impl Parser {
                         }
                         return None;
                     };
-                    if polygon_seen {
+                    if body.polygon_seen {
                         self.emit(
                             clause_span,
                             "E-SYNTH-PARSE-056",
@@ -3087,16 +3144,16 @@ impl Parser {
                             "a second `polygon` clause".to_string(),
                             None,
                         );
-                        duplicate_polygon = true;
+                        body.duplicate_polygon = true;
                     } else {
-                        polygon = points;
-                        polygon_seen = true;
+                        body.polygon = points;
+                        body.polygon_seen = true;
                     }
                 }
                 TokenKind::KwLayers => {
                     self.bump();
                     while let Some(layer) = self.expect_string_optional() {
-                        layers.push(layer);
+                        body.layers.push(layer);
                         if matches!(self.peek_kind(), TokenKind::Comma) {
                             self.bump();
                         } else {
@@ -3106,7 +3163,7 @@ impl Parser {
                 }
                 TokenKind::Ident(word) if word == "margin" => {
                     self.bump();
-                    margin = self.expect_value();
+                    body.margin = self.expect_value();
                 }
                 _ => {
                     self.emit(
@@ -3124,54 +3181,7 @@ impl Parser {
         if matches!(self.peek_kind(), TokenKind::RBrace) {
             self.bump();
         }
-        let end = self.last_offset();
-        if duplicate_polygon {
-            return None;
-        }
-        // The region is given exactly one way; each other shape of the block
-        // is refused here, so nothing later has to guess what was meant.
-        let refusal = match (around.is_empty(), polygon.is_empty()) {
-            (true, true) => Some((
-                "pour names no region to fill",
-                "`around REF, …` with at least one part on the net, or `polygon (x, y) …`",
-                "neither an `around` list nor a `polygon`",
-            )),
-            (false, false) => Some((
-                "pour gives its region twice",
-                "either `around REF, …` or `polygon (x, y) …`, not both",
-                "both an `around` list and a `polygon`",
-            )),
-            (true, false) if margin.is_some() => Some((
-                "pour gives a margin to a polygon",
-                "`margin` only with `around`; a polygon is filled exactly as drawn",
-                "`margin` beside `polygon`",
-            )),
-            (true, false) if layers.is_empty() => Some((
-                "pour gives a polygon and no layer",
-                "`layers \"<copper layer>\", …` naming the layers the polygon is on",
-                "a `polygon` with no `layers`",
-            )),
-            _ => None,
-        };
-        if let Some((title, expected, found)) = refusal {
-            self.emit(
-                Span::new(start, end),
-                "E-SYNTH-PARSE-056",
-                title,
-                expected,
-                found.to_string(),
-                None,
-            );
-            return None;
-        }
-        Some(PourStmt {
-            net,
-            around,
-            polygon,
-            layers,
-            margin,
-            span: Span::new(start, end),
-        })
+        Some(body)
     }
 
     fn parse_keepout(&mut self) -> Option<KeepoutStmt> {

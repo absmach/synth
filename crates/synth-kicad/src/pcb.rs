@@ -239,7 +239,7 @@ pub fn build_pcb_with(
         ),
         build_layers(
             board.layers,
-            &declared_planes(board, &power_layers),
+            &plane_typed_layers,
             ground_planes_are_declared(board),
         ),
         build_setup_with(
