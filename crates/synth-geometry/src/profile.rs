@@ -1547,11 +1547,25 @@ mod tests {
             "nor the fill that tier is the only way to get"
         );
 
-        for layers in [4_u32, 6, 8, 10, 32] {
+        for layers in [4_u32, 6] {
             let granted = ManufacturerProfile::for_layers("jlc-advanced", layers);
             assert_eq!(granted.name, "jlc-advanced");
             assert_eq!(granted.min_drill_diameter_nm, mm_to_nm(0.2));
             assert!(granted.via_in_pad);
+        }
+
+        for layers in [8_u32, 10, 32] {
+            let refused = ManufacturerProfile::for_layers("jlc-advanced", layers);
+            let standard = ManufacturerProfile::for_layers("jlc-standard", layers);
+            assert_eq!(
+                refused.name, standard.name,
+                "the advanced tier is unavailable on {layers}-layer boards"
+            );
+            assert_eq!(
+                refused.min_drill_diameter_nm,
+                standard.min_drill_diameter_nm
+            );
+            assert_eq!(refused.via_in_pad, standard.via_in_pad);
         }
     }
 
