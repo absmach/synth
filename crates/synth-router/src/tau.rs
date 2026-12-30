@@ -1717,6 +1717,7 @@ mod tests {
         req.overrides = vec![crate::contract::OverriddenFinding {
             code: "solder_mask_bridge".into(),
             parts: vec!["RP1".into(), "+1V1".into()],
+            at_least_nm: None,
         }];
         assert_eq!(
             plan(&req, &nets)["accepted"],
