@@ -104,15 +104,15 @@ impl DrcFinding {
         (pad.0 == copper).then(|| vec![format!("{}.{}", pad.0, pad.1), copper])
     }
 
-    /// A track bare in a window a part draws in the solder mask: the part,
-    /// then the track's net. Whether that net is on a pad of the part is
+    /// A track or same-part pad under a window drawn in the solder mask: the
+    /// part, then the copper net. Whether that net is on a pad of the part is
     /// checked where the override is read.
     #[must_use]
     pub fn mask_window(&self) -> Option<Vec<String>> {
         let [first, second] = self.items.as_slice() else {
             return None;
         };
-        // `Segment of RP1 on B.Mask`: a drawing, so no net, on a mask layer.
+        // `Rectangle of RP1 on B.Mask`: a drawing, so no net, on a mask layer.
         let window = |item: &str| -> Option<String> {
             if item.contains('[') || !item.ends_with(".Mask") {
                 return None;
@@ -125,10 +125,25 @@ impl DrcFinding {
             let (net, _) = rest.split_once("] on ")?;
             Some(net.to_string())
         };
-        let (part, net) = match (window(first), window(second)) {
-            (Some(part), None) => (part, track(second)?),
-            (None, Some(part)) => (part, track(first)?),
+        let pad_net = |item: &str| -> Option<(String, String)> {
+            let (part, _) = pad_of(item)?;
+            let (_, rest) = item.split_once(" [")?;
+            let (net, _) = rest.split_once("] of ")?;
+            Some((part, net.to_string()))
+        };
+        let (part, other) = match (window(first), window(second)) {
+            (Some(part), None) => (part, second),
+            (None, Some(part)) => (part, first),
             _ => return None,
+        };
+        let net = if let Some(net) = track(other) {
+            net
+        } else {
+            let (pad_part, net) = pad_net(other)?;
+            if pad_part != part {
+                return None;
+            }
+            net
         };
         Some(vec![part, net])
     }
@@ -1031,8 +1046,18 @@ mod tests {
                         "Track [+1V1] on B.Cu, length 0.4 mm",
                     ],
                 ),
-                // Another pad, a track, another part's copper, another net,
-                // a zone: none of them is named.
+                // KiCad reports the window against the jumper's own pad too.
+                finding(
+                    "solder_mask_bridge",
+                    &["Rectangle of RP1 on F.Mask", "Pad 2 [+1V1] of RP1 on F.Cu"],
+                ),
+                // A pad on another net is not accepted by this net's waiver.
+                finding(
+                    "solder_mask_bridge",
+                    &["Rectangle of RP1 on F.Mask", "Pad 1 [GND] of RP1 on F.Cu"],
+                ),
+                // Another pad, a track, another part's copper, a track of
+                // another net, and a zone: none of them is named.
                 finding("clearance", &["Pad 2 [+1V1] of RP1 on B.Cu", own]),
                 finding("clearance", &["Track [GND] on B.Cu, length 1 mm", own]),
                 finding(
@@ -1063,12 +1088,16 @@ mod tests {
                         "Zone [+1V1] on B.Cu, priority 1",
                     ],
                 ),
+                finding(
+                    "solder_mask_bridge",
+                    &["Rectangle of RP1 on F.Mask", "Pad 2 [+1V1] of RP2 on F.Cu"],
+                ),
             ],
             unconnected_items: 0,
             unavailable_reason: None,
         };
         report.accept(&accepted, Some(127_000));
-        assert_eq!(report.overridden(), 3);
+        assert_eq!(report.overridden(), 4);
         let kept: Vec<bool> = report
             .findings
             .iter()
@@ -1076,7 +1105,9 @@ mod tests {
             .collect();
         assert_eq!(
             kept,
-            [false, false, false, true, true, true, true, true, true]
+            [
+                false, false, false, false, true, true, true, true, true, true, true, true
+            ]
         );
     }
 
