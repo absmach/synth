@@ -48,6 +48,17 @@ pub struct DrcFinding {
     pub items: Vec<String>,
 }
 
+/// `Pad A4_B9 [VBUS] of J15 on F.Cu`: the part and the pad.
+fn pad_of(item: &str) -> Option<(String, String)> {
+    let rest = ["PTH pad ", "NPTH pad ", "Pad "]
+        .iter()
+        .find_map(|prefix| item.strip_prefix(prefix))?;
+    let (name, rest) = rest.split_once(" [")?;
+    let (_, rest) = rest.split_once("] of ")?;
+    let part = rest.split_whitespace().next()?;
+    (!name.is_empty() && !name.contains(' ')).then(|| (part.to_string(), name.to_string()))
+}
+
 impl DrcFinding {
     /// The gap a clearance finding is about, when it is between two pads of
     /// one part: the pads as `REF.PAD`, sorted, and the gap KiCad measured in
@@ -58,18 +69,8 @@ impl DrcFinding {
         let [first, second] = self.items.as_slice() else {
             return None;
         };
-        // `Pad A4_B9 [VBUS] of J15 on F.Cu`: the pad, its net, its part.
-        let pad = |item: &str| -> Option<(String, String)> {
-            let rest = ["PTH pad ", "NPTH pad ", "Pad "]
-                .iter()
-                .find_map(|prefix| item.strip_prefix(prefix))?;
-            let (name, rest) = rest.split_once(" [")?;
-            let (_, rest) = rest.split_once("] of ")?;
-            let part = rest.split_whitespace().next()?;
-            (!name.is_empty() && !name.contains(' ')).then(|| (part.to_string(), name.to_string()))
-        };
-        let (part, a) = pad(first)?;
-        let (other, b) = pad(second)?;
+        let (part, a) = pad_of(first)?;
+        let (other, b) = pad_of(second)?;
         if part != other || a == b {
             return None;
         }
@@ -78,6 +79,73 @@ impl DrcFinding {
         let mut pads = vec![format!("{part}.{a}"), format!("{part}.{b}")];
         pads.sort();
         Some((pads, synth_geometry::mm_to_nm(millimetres)))
+    }
+
+    /// A pad of a part against that part's own drawn copper, which has no
+    /// net: the pad as `REF.PAD`, then the part. Nothing for copper of a
+    /// track, a zone or another part.
+    #[must_use]
+    pub fn own_copper(&self) -> Option<Vec<String>> {
+        let [first, second] = self.items.as_slice() else {
+            return None;
+        };
+        let drawn = |item: &str| -> Option<String> {
+            if pad_of(item).is_some() {
+                return None;
+            }
+            let (_, rest) = item.split_once(" [<no net>] of ")?;
+            rest.split_whitespace().next().map(str::to_string)
+        };
+        let (pad, copper) = match (pad_of(first), pad_of(second)) {
+            (Some(pad), None) => (pad, drawn(second)?),
+            (None, Some(pad)) => (pad, drawn(first)?),
+            _ => return None,
+        };
+        (pad.0 == copper).then(|| vec![format!("{}.{}", pad.0, pad.1), copper])
+    }
+
+    /// A track or same-part pad under a window drawn in the solder mask: the
+    /// part, then the copper net. Whether that net is on a pad of the part is
+    /// checked where the override is read.
+    #[must_use]
+    pub fn mask_window(&self) -> Option<Vec<String>> {
+        let [first, second] = self.items.as_slice() else {
+            return None;
+        };
+        // `Rectangle of RP1 on B.Mask`: a drawing, so no net, on a mask layer.
+        let window = |item: &str| -> Option<String> {
+            if item.contains('[') || !item.ends_with(".Mask") {
+                return None;
+            }
+            let (_, rest) = item.split_once(" of ")?;
+            rest.split_whitespace().next().map(str::to_string)
+        };
+        let track = |item: &str| -> Option<String> {
+            let rest = item.strip_prefix("Track [")?;
+            let (net, _) = rest.split_once("] on ")?;
+            Some(net.to_string())
+        };
+        let pad_net = |item: &str| -> Option<(String, String)> {
+            let (part, _) = pad_of(item)?;
+            let (_, rest) = item.split_once(" [")?;
+            let (net, _) = rest.split_once("] of ")?;
+            Some((part, net.to_string()))
+        };
+        let (part, other) = match (window(first), window(second)) {
+            (Some(part), None) => (part, second),
+            (None, Some(part)) => (part, first),
+            _ => return None,
+        };
+        let net = if let Some(net) = track(other) {
+            net
+        } else {
+            let (pad_part, net) = pad_net(other)?;
+            if pad_part != part {
+                return None;
+            }
+            net
+        };
+        Some(vec![part, net])
     }
 
     /// The parts the finding is between, each once: taken from KiCad's
@@ -193,11 +261,24 @@ impl DrcReport {
             if !finding.is_blocking() {
                 continue;
             }
-            let parts = if finding.violation_type == synth_validate::PAD_GAP_CODE {
+            let code = finding.violation_type.as_str();
+            let own = synth_validate::OWN_COPPER_CODES.contains(&code);
+            let parts = if code == synth_validate::PAD_GAP_CODE && finding.pad_gap().is_some() {
                 match (finding.pad_gap(), clearance_floor_nm) {
                     (Some((pads, actual_nm)), Some(floor)) if actual_nm >= floor => pads,
                     _ => continue,
                 }
+            } else if own {
+                // The part's own drawn copper against its own pad, or nothing.
+                let Some(parts) = finding.own_copper() else {
+                    continue;
+                };
+                parts
+            } else if code == synth_validate::MASK_WINDOW_CODE {
+                let Some(parts) = finding.mask_window() else {
+                    continue;
+                };
+                parts
             } else {
                 finding.parts()
             };
@@ -933,6 +1014,101 @@ mod tests {
             ),
             ..finding("clearance", items)
         }
+    }
+
+    #[test]
+    fn a_closed_jumper_is_accepted_only_between_its_own_copper_pads_and_window() {
+        let lines = [
+            ("clearance", vec!["RP1.1", "RP1"]),
+            ("shorting_items", vec!["RP1", "RP1.2"]),
+            ("solder_mask_bridge", vec!["RP1", "+1V1"]),
+        ];
+        let accepted: Vec<_> = lines
+            .iter()
+            .map(|(code, parts)| crate::contract::OverriddenFinding {
+                code: (*code).to_string(),
+                parts: parts.iter().map(|p| (*p).to_string()).collect(),
+            })
+            .collect();
+        let finding = |kind: &str, items: &[&str]| DrcFinding {
+            violation_type: kind.to_string(),
+            ..gap("0.0000", items)
+        };
+        let own = "Polygon [<no net>] of RP1 on B.Cu";
+        let mut report = DrcReport {
+            findings: vec![
+                finding("clearance", &["Pad 1 [/P1V1] of RP1 on B.Cu", own]),
+                finding("shorting_items", &[own, "Pad 2 [+1V1] of RP1 on B.Cu"]),
+                finding(
+                    "solder_mask_bridge",
+                    &[
+                        "Segment of RP1 on B.Mask",
+                        "Track [+1V1] on B.Cu, length 0.4 mm",
+                    ],
+                ),
+                // KiCad reports the window against the jumper's own pad too.
+                finding(
+                    "solder_mask_bridge",
+                    &["Rectangle of RP1 on F.Mask", "Pad 2 [+1V1] of RP1 on F.Cu"],
+                ),
+                // A pad on another net is not accepted by this net's waiver.
+                finding(
+                    "solder_mask_bridge",
+                    &["Rectangle of RP1 on F.Mask", "Pad 1 [GND] of RP1 on F.Cu"],
+                ),
+                // Another pad, a track, another part's copper, a track of
+                // another net, and a zone: none of them is named.
+                finding("clearance", &["Pad 2 [+1V1] of RP1 on B.Cu", own]),
+                finding("clearance", &["Track [GND] on B.Cu, length 1 mm", own]),
+                finding(
+                    "shorting_items",
+                    &[
+                        "Pad 2 [+1V1] of RP1 on B.Cu",
+                        "Polygon [<no net>] of RP2 on B.Cu",
+                    ],
+                ),
+                finding(
+                    "shorting_items",
+                    &[
+                        "Pad 2 [+1V1] of RP1 on B.Cu",
+                        "Track [GND] on B.Cu, length 1 mm",
+                    ],
+                ),
+                finding(
+                    "solder_mask_bridge",
+                    &[
+                        "Segment of RP1 on B.Mask",
+                        "Track [GND] on B.Cu, length 0.4 mm",
+                    ],
+                ),
+                finding(
+                    "solder_mask_bridge",
+                    &[
+                        "Segment of RP1 on B.Mask",
+                        "Zone [+1V1] on B.Cu, priority 1",
+                    ],
+                ),
+                finding(
+                    "solder_mask_bridge",
+                    &["Rectangle of RP1 on F.Mask", "Pad 2 [+1V1] of RP2 on F.Cu"],
+                ),
+            ],
+            unconnected_items: 0,
+            unavailable_reason: None,
+        };
+        report.accept(&accepted, Some(127_000));
+        assert_eq!(report.overridden(), 4);
+        let kept: Vec<bool> = report
+            .findings
+            .iter()
+            .map(DrcFinding::is_blocking)
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                false, false, false, false, true, true, true, true, true, true, true, true
+            ]
+        );
     }
 
     #[test]
