@@ -1,0 +1,12 @@
+(version 1)
+
+(rule "under_the_grids"
+	(constraint clearance (min 0.1mm) )
+	(constraint hole_size (min 0.2mm) )
+	(constraint via_diameter (min 0.4mm) )
+	(condition "A.intersectsArea('underBGA') || A.intersectsArea('underRAM')" )
+)
+
+(rule "narrow rings under the grid"
+	(constraint annular_width (min 0.05mm))
+	(condition "A.Type == 'Via' && A.enclosedByArea('underBGA')"))

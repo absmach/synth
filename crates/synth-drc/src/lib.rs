@@ -342,8 +342,8 @@ fn evaluate(
     stackup: Option<StackupProfile>,
 ) -> DrcReport {
     let mut violations = Vec::new();
-    violations.extend(rules::check_min_trace_width(routing, profile));
-    violations.extend(rules::check_min_copper_clearance(routing, profile));
+    violations.extend(rules::check_min_trace_width(board, routing, profile));
+    violations.extend(rules::check_min_copper_clearance(board, routing, profile));
     violations.extend(rules::check_copper_to_edge(routing, placement, profile));
     violations.extend(rules::check_min_drill_diameter(
         board, placement, routing, profile,

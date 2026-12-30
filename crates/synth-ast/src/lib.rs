@@ -74,6 +74,9 @@ pub enum StatementAst {
     Placement(PlacementStmt),
     Minimum(MinimumStmt),
     Limits(LimitsStmt),
+    /// `area "underFPGA" { polygon … limits { … } }` — limits that hold
+    /// inside a named part of the board.
+    Area(AreaStmt),
     Stackup(StackupStmt),
     Requires(RequiresStmt),
     Requirements(RequirementsStmt),
@@ -114,6 +117,7 @@ impl StatementAst {
             StatementAst::Placement(s) => s.span,
             StatementAst::Minimum(s) => s.span,
             StatementAst::Limits(s) => s.span,
+            StatementAst::Area(s) => s.span,
             StatementAst::Stackup(s) => s.span,
             StatementAst::Requires(s) => s.span,
             StatementAst::Requirements(s) => s.span,
@@ -434,6 +438,45 @@ pub struct LimitsStmt {
     #[serde(flatten)]
     pub body: LimitsBody,
     pub span: Span,
+}
+
+/// A named part of the board with limits of its own:
+///
+/// ```synth
+/// area "underFPGA" {
+///   polygon (138.7mm, 206.3mm) (163.5mm, 206.3mm) (163.5mm, 230.5mm) (138.7mm, 230.5mm)
+///   layers "F.Cu", "In2.Cu"
+///   limits { min_clearance 0.1mm  min_drill 0.2mm }
+/// }
+/// ```
+///
+/// The polygon is in board millimetres, the frame of the part placements.
+/// Inside it each limit the area states replaces the board's, looser or
+/// stricter. `layers` left out means every copper layer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AreaStmt {
+    pub name: String,
+    pub points: Vec<(ValueWithUnit, ValueWithUnit)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
+    /// The limits the area states. `None` for an area that only names a
+    /// place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<LimitsBody>,
+    pub span: Span,
+}
+
+impl AreaStmt {
+    /// The limits an area may state: those of copper that lies in a place.
+    /// The ring of a part's hole, the gap to a hole and the gap to the board
+    /// edge are the board's alone.
+    pub const LIMIT_NAMES: [&'static str; 5] = [
+        "min_trace_width",
+        "min_clearance",
+        "min_via_diameter",
+        "min_drill",
+        "min_annular_ring",
+    ];
 }
 
 /// A fabrication process the board declares it needs

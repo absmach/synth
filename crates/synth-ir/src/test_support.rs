@@ -146,6 +146,7 @@ pub fn board(
         minimum: crate::DesignMinimum::default(),
         limits: crate::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
+        areas: Vec::new(),
         components,
         nets,
         diff_pairs,

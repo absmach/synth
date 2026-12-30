@@ -46,11 +46,18 @@ pub struct FanOut {
 /// The areas and rules that let the fan-out of each fine-pitch grid package
 /// on the exported board use the fabricator's minimum clearance. `None` when
 /// no package needs it, or the board cannot be read.
+///
+/// `areas` are the board's own (`area "…" { … }`). Where one that states a
+/// clearance reaches a package's grid, the owner has said what holds there,
+/// looser or stricter than the fabricator's minimum, and the package gets no
+/// rule of this kind: KiCad takes the last rule that matches, and this one
+/// would be it.
 #[must_use]
 pub fn apply(
     pcb_text: &str,
     profile: &ManufacturerProfile,
     project: &uuid::Uuid,
+    areas: &[synth_ir::LimitArea],
 ) -> Option<FanOut> {
     use std::fmt::Write as _;
     let board = PcbBoard::parse(pcb_text).ok()?;
@@ -69,6 +76,7 @@ pub fn apply(
             !name.is_empty() && !name.contains(['\'', '"', '\\'])
         })
         .filter_map(|footprint| Some((footprint.reference.as_str(), area_nm(footprint, profile)?)))
+        .filter(|(_, grid)| !areas.iter().any(|area| states_clearance_over(area, *grid)))
         .collect();
     found.sort_unstable();
     found.dedup_by(|a, b| a.0 == b.0);
@@ -97,6 +105,19 @@ pub fn apply(
     pcb.push_str(&zones);
     pcb.push_str(")\n");
     Some(FanOut { pcb, rules })
+}
+
+/// Whether the area states a clearance and has any part in the box.
+fn states_clearance_over(area: &synth_ir::LimitArea, [x1, y1, x2, y2]: [i64; 4]) -> bool {
+    if area.limits.min_clearance.is_none() {
+        return false;
+    }
+    let corners = [(x1, y1), (x2, y1), (x2, y2), (x1, y2)];
+    (0..4).any(|side| area.meets(corners[side], corners[(side + 1) % 4], 0))
+        || area
+            .polygon
+            .first()
+            .is_some_and(|(x, y)| (x1..=x2).contains(&x.0) && (y1..=y2).contains(&y.0))
 }
 
 /// The box round the grid of a package that needs the minimum, in board
@@ -197,7 +218,7 @@ mod tests {
     use super::*;
 
     fn rules(pcb: &str, profile: &ManufacturerProfile) -> String {
-        apply(pcb, profile, &uuid::Uuid::nil()).map_or_else(String::new, |fan| fan.rules)
+        apply(pcb, profile, &uuid::Uuid::nil(), &[]).map_or_else(String::new, |fan| fan.rules)
     }
 
     /// A board with one grid package of `side` by `side` round pads.
@@ -240,7 +261,7 @@ mod tests {
     #[test]
     fn the_area_the_rule_names_is_on_the_board() {
         let profile = ManufacturerProfile::for_layers("", 4);
-        let fan = apply(&board(0.8, 5, 0.0), &profile, &uuid::Uuid::nil()).expect("a fan-out");
+        let fan = apply(&board(0.8, 5, 0.0), &profile, &uuid::Uuid::nil(), &[]).expect("a fan-out");
         assert!(fan.pcb.contains("(name \"fan-out U1\")"), "{}", fan.pcb);
         assert!(
             fan.pcb.contains("(layers \"F.Cu\" \"B.Cu\")"),
@@ -252,6 +273,53 @@ mod tests {
         assert!(fan.pcb.contains("(xy 53.8 53.8)"), "{}", fan.pcb);
         let read = PcbBoard::parse(&fan.pcb).expect("the board still reads");
         assert_eq!(read.footprints.len(), 1);
+    }
+
+    /// Where an area of the board's own states a clearance over the grid,
+    /// that is what holds there: the package gets no rule of this kind,
+    /// which KiCad would take over the area's. An area elsewhere, or one
+    /// that states no clearance, leaves the fan-out as it was.
+    #[test]
+    fn a_grid_under_an_area_that_states_a_clearance_gets_no_fan_out_rule() {
+        let profile = ManufacturerProfile::for_layers("", 4);
+        let area = |x1: i64, x2: i64, clearance: Option<i64>| {
+            let mm = |v: i64| synth_ir::Length(v * 1_000_000);
+            synth_ir::LimitArea {
+                name: "underBGA".to_string(),
+                polygon: vec![
+                    (mm(x1), mm(40)),
+                    (mm(x2), mm(40)),
+                    (mm(x2), mm(60)),
+                    (mm(x1), mm(60)),
+                ],
+                layers: Vec::new(),
+                limits: synth_ir::DesignLimits {
+                    min_clearance: clearance.map(synth_ir::Length),
+                    min_drill: Some(synth_ir::Length(200_000)),
+                    ..Default::default()
+                },
+                source_span: synth_diagnostics::Span::new(0, 0),
+            }
+        };
+        let fan = |areas: &[synth_ir::LimitArea]| {
+            apply(&board(0.8, 5, 0.0), &profile, &uuid::Uuid::nil(), areas)
+        };
+        // The grid is from 50 to 53.2 mm. Over all of it, and over a part.
+        assert!(fan(&[area(40, 60, Some(100_000))]).is_none());
+        assert!(fan(&[area(40, 51, Some(150_000))]).is_none());
+        // Wholly inside the grid's box.
+        let mut inside = area(51, 52, Some(100_000));
+        for (_, y) in &mut inside.polygon {
+            y.0 = if y.0 == 40_000_000 {
+                51_000_000
+            } else {
+                52_000_000
+            };
+        }
+        assert!(fan(&[inside]).is_none());
+        // Beside it, or stating no clearance.
+        assert!(fan(&[area(10, 40, Some(100_000))]).is_some());
+        assert!(fan(&[area(40, 60, None)]).is_some());
     }
 
     /// A 1.0 mm grid leaves 0.55 mm between the vias: the ordinary clearance

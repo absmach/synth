@@ -647,6 +647,13 @@ pub struct FabricationPolicy {
     /// flag. Absent from policies serialised before this field existed.
     #[serde(default = "default_min_copper_to_edge_nm")]
     pub min_copper_to_edge_nm: i64,
+    /// Named parts of the board with limits of their own (`area "…" { … }`).
+    /// Copper with any part in one is judged by the limits it states, in
+    /// place of the board-wide ones above. The exported rule file says the
+    /// same to KiCad and to the router; this is how the independent gate and
+    /// the escape analysis learn it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<synth_ir::LimitArea>,
 }
 
 /// JLCPCB's standard tier, matching `ManufacturerProfile`.
@@ -672,6 +679,7 @@ impl Default for FabricationPolicy {
             min_drill_diameter_nm: 300_000,
             min_annular_ring_nm: 130_000,
             min_copper_to_edge_nm: default_min_copper_to_edge_nm(),
+            areas: Vec::new(),
         }
     }
 }
@@ -699,6 +707,7 @@ impl FabricationPolicy {
             min_drill_diameter_nm: profile.min_drill_diameter_nm,
             min_annular_ring_nm: profile.min_annular_ring_nm,
             min_copper_to_edge_nm: profile.min_copper_to_edge_nm,
+            areas: Vec::new(),
         }
     }
 
@@ -1046,6 +1055,7 @@ impl RouteRequest {
             (profile.min_copper_clearance_nm > 0).then_some(profile.min_copper_clearance_nm);
         self.policy = FabricationPolicy::from_profile(&profile);
         self.policy.allow_via_in_pad = allow_via_in_pad;
+        self.policy.areas.clone_from(&board.areas);
         // A built-in profile is recorded by the name the board gave it, as
         // before; limits from the source by the name that says so.
         self.profile_name = match &board.manufacturer {
@@ -1811,6 +1821,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
