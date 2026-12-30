@@ -110,7 +110,7 @@ fn policy(request: &RouteRequest, planes: &[String]) -> Result<Value, RouterFail
         rule.track_layers.clone_from(&pin.layers);
     }
     let floor = &request.policy;
-    let profile = synth_drc::ManufacturerProfile::for_layers(&request.profile_name, rules.layers);
+    let profile = request.fabrication_profile(rules.layers);
     let mut layers = vec!["F.Cu".to_string()];
     layers.extend((1..rules.layers - 1).map(|i| format!("In{i}.Cu")));
     layers.push("B.Cu".to_string());
@@ -248,7 +248,7 @@ fn project_policy(request: &RouteRequest) -> Result<(Value, bool), RouterFailure
             "Tau baseline copper stack differs from compiled layers",
         ));
     }
-    let profile = synth_drc::ManufacturerProfile::for_layers(&request.profile_name, count);
+    let profile = request.fabrication_profile(count);
     if let Some(silk) = via_silk(&board, profile.min_silk_to_hole_nm) {
         config["process"]["via_silk"] = silk;
     }
@@ -1252,6 +1252,32 @@ mod tests {
             }
         })).unwrap());
         req
+    }
+
+    /// Tau's process block carries the board's own limits, the ones a
+    /// profile name could not: the request holds the resolved profile.
+    #[test]
+    fn tau_routes_to_the_limits_the_board_states() {
+        let parsed = synth_parser::parse(
+            "board \"b\" { layers 2\nlimits { min_drill 0.25mm min_annular_ring 0.1mm min_hole_clearance 0.3mm min_edge_clearance 0.4mm } }",
+            "limits.synth",
+        );
+        let board = synth_ir::lower(
+            &parsed.ast.expect("parses"),
+            &synth_registry::Registry::default(),
+            "limits.synth",
+        )
+        .board
+        .expect("lowers");
+        let mut req = request();
+        req.use_board_floor(&board);
+        let config = policy(&req, &[]).unwrap();
+        let process = &config["process"];
+        assert_eq!(process["min_drill"], 250_000);
+        assert_eq!(process["ring"], 100_000);
+        assert_eq!(process["hole_copper"], 300_000);
+        assert_eq!(process["npth_clearance"], 300_000);
+        assert_eq!(process["edge"], 400_000);
     }
 
     #[test]

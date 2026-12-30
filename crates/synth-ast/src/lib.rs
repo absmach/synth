@@ -73,6 +73,7 @@ pub enum StatementAst {
     Schematic(SchematicStmt),
     Placement(PlacementStmt),
     Minimum(MinimumStmt),
+    Limits(LimitsStmt),
     Stackup(StackupStmt),
     Requires(RequiresStmt),
     Requirements(RequirementsStmt),
@@ -112,6 +113,7 @@ impl StatementAst {
             StatementAst::Schematic(s) => s.span,
             StatementAst::Placement(s) => s.span,
             StatementAst::Minimum(s) => s.span,
+            StatementAst::Limits(s) => s.span,
             StatementAst::Stackup(s) => s.span,
             StatementAst::Requires(s) => s.span,
             StatementAst::Requirements(s) => s.span,
@@ -358,9 +360,79 @@ pub struct LayersStmt {
     pub span: Span,
 }
 
+/// `manufacturer "jlcpcb"` selects who builds the board. With a body,
+/// `manufacturer "MyFab" { min_via_diameter 0.4mm }`, it defines a
+/// manufacturer of that name instead and selects nothing: a board selects it
+/// with the plain form, in the same file or in one that imports this one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManufacturerStmt {
     pub name: String,
+    /// The limits of a definition. `None` for a selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<LimitsBody>,
+    pub span: Span,
+}
+
+/// The manufacturing limits a design states, as written between the braces
+/// of `limits { … }` or of a `manufacturer "…" { … }` definition. Every one
+/// is optional.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LimitsBody {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_trace_width: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_clearance: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_via_diameter: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_drill: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_annular_ring: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_pth_annular_ring: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_hole_clearance: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_edge_clearance: Option<ValueWithUnit>,
+}
+
+impl LimitsBody {
+    /// The names a limits body accepts, in the order they are documented.
+    pub const NAMES: [&'static str; 8] = [
+        "min_trace_width",
+        "min_clearance",
+        "min_via_diameter",
+        "min_drill",
+        "min_annular_ring",
+        "min_pth_annular_ring",
+        "min_hole_clearance",
+        "min_edge_clearance",
+    ];
+
+    /// The slot of the limit called `name`, or `None` for a name that is not
+    /// a limit.
+    pub fn slot(&mut self, name: &str) -> Option<&mut Option<ValueWithUnit>> {
+        Some(match name {
+            "min_trace_width" => &mut self.min_trace_width,
+            "min_clearance" => &mut self.min_clearance,
+            "min_via_diameter" => &mut self.min_via_diameter,
+            "min_drill" => &mut self.min_drill,
+            "min_annular_ring" => &mut self.min_annular_ring,
+            "min_pth_annular_ring" => &mut self.min_pth_annular_ring,
+            "min_hole_clearance" => &mut self.min_hole_clearance,
+            "min_edge_clearance" => &mut self.min_edge_clearance,
+            _ => return None,
+        })
+    }
+}
+
+/// `limits { min_via_diameter 0.4mm min_annular_ring 0.1mm }` — the
+/// manufacturing limits the board itself states, used where it names no
+/// manufacturer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LimitsStmt {
+    #[serde(flatten)]
+    pub body: LimitsBody,
     pub span: Span,
 }
 

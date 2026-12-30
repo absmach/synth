@@ -238,6 +238,284 @@ fn a_stock_netclass_below_the_process_floor_validates_after_import() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// A board imported with no manufacturer named keeps its own limits, the ones
+/// in its `.kicad_pro`: they are written into the source, reported, and are
+/// what validation and a re-export hold the board to, where they are looser
+/// than the default profile's (the via and its ring) and where they are
+/// stricter (the clearance, the gap to the edge).
+#[test]
+fn a_board_with_design_rules_keeps_its_own_limits() {
+    let root = repo();
+    let out = scratch("own_limits");
+    let imported = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(root.join("fixtures/kicad-import/own_limits.kicad_pcb"))
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        imported.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&imported.stderr)
+    );
+    let source_path = out.join("own_limits.synth");
+    let source = std::fs::read_to_string(&source_path).expect("the import wrote source");
+    assert!(!source.contains("manufacturer"), "{source}");
+    let limits = source
+        .split("  limits {\n")
+        .nth(1)
+        .and_then(|rest| rest.split("  }").next())
+        .unwrap_or_else(|| panic!("no limits in {source}"));
+    // Each limit as the project states it. A rule that is zero is not
+    // written.
+    assert_eq!(
+        limits,
+        "    min_trace_width 0.1mm\n    min_clearance 0.125mm\n    min_via_diameter 0.4mm\n    min_drill 0.2mm\n    min_annular_ring 0.1mm\n    min_pth_annular_ring 0.1mm\n    min_hole_clearance 0.25mm\n    min_edge_clearance 0.5mm\n"
+    );
+    // The class's 0.4 mm via over 0.2 mm is within the board's own limits,
+    // so it is left as the designer had it.
+    assert!(
+        source.contains("via_diameter 0.4mm\n    via_drill 0.2mm"),
+        "{source}"
+    );
+
+    let report: serde_json::Value = serde_json::from_slice(&imported.stdout).expect("JSON report");
+    let written: Vec<(&str, f64)> = report["limits"]
+        .as_array()
+        .expect("the report lists the limits")
+        .iter()
+        .map(|limit| {
+            (
+                limit["name"].as_str().unwrap(),
+                limit["mm"].as_f64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(written.len(), 8, "{written:?}");
+    assert!(written.contains(&("min_via_diameter", 0.4)), "{written:?}");
+    assert!(written.contains(&("min_drill", 0.2)), "{written:?}");
+    let details: Vec<&str> = report["skipped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["what"] == "limits")
+        .filter_map(|item| item["detail"].as_str())
+        .collect();
+    assert!(
+        details
+            .iter()
+            .any(|d| d.contains("min_hole_to_hole 0.250 mm") && !d.contains("min_connection")),
+        "{details:?}"
+    );
+    assert!(
+        !details.iter().any(|d| d.contains("process floor")),
+        "{details:?}"
+    );
+    // The board's copper is within its limits: nothing to settle.
+    assert!(report.get("limit_mismatches").is_none(), "{report}");
+    assert!(!source.contains("W-SYNTH-KICAD-110"), "{source}");
+
+    let validated = registry_isolation::synth()
+        .arg("validate")
+        .arg(&source_path)
+        .output()
+        .expect("the CLI runs");
+    let said = String::from_utf8_lossy(&validated.stdout);
+    assert!(validated.status.success(), "{said}");
+    assert!(
+        said.contains("limits: checked against the design's own limits"),
+        "{said}"
+    );
+    assert!(!said.contains("E-SYNTH-PROCESS-003"), "{said}");
+
+    let json = registry_isolation::synth()
+        .arg("validate")
+        .arg(&source_path)
+        .args(["--format", "json"])
+        .output()
+        .expect("the CLI runs");
+    let json: serde_json::Value = serde_json::from_slice(&json.stdout).expect("JSON");
+    assert_eq!(json["limits"]["from"]["source"], "design_limits", "{json}");
+    assert_eq!(
+        json["limits"]["profile"], "design limits over jlc-standard",
+        "{json}"
+    );
+
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// A board whose own copper breaks a limit its project states: two of its
+/// vias are drilled 0.2 mm under a 0.3 mm hole limit, and one track is
+/// 0.1 mm under a 0.15 mm width limit. The import does not choose. The
+/// limits are written as stated, each broken one is reported with what the
+/// board uses and how many items break it, and the source shows the line for
+/// each of the owner's two choices. Both choices then validate.
+#[test]
+#[allow(clippy::too_many_lines)] // one import, followed through both of the owner's choices
+fn a_limit_the_boards_own_copper_breaks_is_flagged_and_left_to_the_owner() {
+    let root = repo();
+    let out = scratch("limit_mismatch");
+    let imported = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(root.join("fixtures/kicad-import/limit_mismatch.kicad_pcb"))
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        imported.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&imported.stderr)
+    );
+    let source_path = out.join("limit_mismatch.synth");
+    let source = std::fs::read_to_string(&source_path).expect("the import wrote source");
+
+    // Stated limits, unchanged, each broken one with both choices beside it.
+    let drill = "    min_drill 0.3mm\n    // W-SYNTH-KICAD-110: 2 vias or part holes below this limit, the smallest 0.2mm.\n    // Either change the line above to:  min_drill 0.2mm\n    // or keep it and add, after this block:  override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\"\n";
+    assert!(source.contains(drill), "{source}");
+    let track = "    min_trace_width 0.15mm\n    // W-SYNTH-KICAD-110: 1 track below this limit, the smallest 0.1mm.\n    // Either change the line above to:  min_trace_width 0.1mm\n    // or keep it and add, after this block:  override \"track_width\" \"min_trace_width 0.1mm\" \"<why the board is right>\"\n";
+    assert!(source.contains(track), "{source}");
+    // Limits the copper keeps carry no comment, and the import wrote no
+    // override of its own.
+    assert!(
+        source.contains("    min_via_diameter 0.4mm\n    min_drill"),
+        "{source}"
+    );
+    assert_eq!(source.matches("W-SYNTH-KICAD-110").count(), 2, "{source}");
+    assert!(
+        !source
+            .lines()
+            .any(|line| line.trim_start().starts_with("override")),
+        "{source}"
+    );
+    // The class the board's vias bear out is left as the designer had it.
+    assert!(
+        source.contains("via_diameter 0.4mm\n    via_drill 0.2mm"),
+        "{source}"
+    );
+
+    let report: serde_json::Value = serde_json::from_slice(&imported.stdout).expect("JSON report");
+    let mismatches = report["limit_mismatches"]
+        .as_array()
+        .expect("the report lists the mismatches");
+    let listed: Vec<(&str, &str, f64, f64, u64, &str)> = mismatches
+        .iter()
+        .map(|m| {
+            (
+                m["limit"].as_str().unwrap(),
+                m["kicad_rule"].as_str().unwrap(),
+                m["stated_mm"].as_f64().unwrap(),
+                m["found_mm"].as_f64().unwrap(),
+                m["items"].as_u64().unwrap(),
+                m["finding"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (
+                "min_trace_width",
+                "min_track_width",
+                0.15,
+                0.1,
+                1,
+                "track_width"
+            ),
+            (
+                "min_drill",
+                "min_through_hole_diameter",
+                0.3,
+                0.2,
+                2,
+                "drill_out_of_range"
+            ),
+        ]
+    );
+    let stated: Vec<(&str, f64)> = report["limits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|limit| {
+            (
+                limit["name"].as_str().unwrap(),
+                limit["mm"].as_f64().unwrap(),
+            )
+        })
+        .collect();
+    assert!(stated.contains(&("min_drill", 0.3)), "{stated:?}");
+    let warned: Vec<&str> = report["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == "W-SYNTH-KICAD-110")
+        .filter_map(|d| d["title"].as_str())
+        .collect();
+    assert_eq!(warned.len(), 2, "{report}");
+    assert!(
+        warned.iter().any(|w| w.contains("`min_drill`")
+            && w.contains("0.300 mm")
+            && w.contains("2 vias or part holes below")
+            && w.contains("0.200 mm")
+            && w.contains("min_drill 0.2mm")
+            && w.contains("override \"drill_out_of_range\"")),
+        "{warned:?}"
+    );
+
+    let validate = |text: &str| {
+        std::fs::write(&source_path, text).unwrap();
+        let run = registry_isolation::synth()
+            .arg("validate")
+            .arg(&source_path)
+            .output()
+            .expect("the CLI runs");
+        (
+            run.status.success(),
+            String::from_utf8_lossy(&run.stdout).into_owned(),
+        )
+    };
+    // As imported the question is open, and validation says so: the class
+    // asks for a hole the stated limit does not allow.
+    let (ok, said) = validate(&source);
+    assert!(!ok && said.contains("E-SYNTH-PROCESS-003"), "{said}");
+
+    // Choice one: the limit becomes what the board uses.
+    let changed = source
+        .replace("    min_drill 0.3mm\n", "    min_drill 0.2mm\n")
+        .replace(
+            "    min_trace_width 0.15mm\n",
+            "    min_trace_width 0.1mm\n",
+        );
+    let (ok, said) = validate(&changed);
+    assert!(ok, "{said}");
+    assert!(!said.contains("OVERRIDE"), "{said}");
+
+    // Choice two: the limit stays, the owner accepts the copper that is
+    // there, and what is drawn from here on keeps to the limit.
+    let kept = source
+        .replace(
+            "  }\n\n  netclass",
+            "  }\n  override \"drill_out_of_range\" \"min_drill 0.2mm\" \"built and tested with 0.2 mm vias\"\n  override \"track_width\" \"min_trace_width 0.1mm\" \"the neck under U1 was built at 0.1 mm\"\n\n  netclass",
+        )
+        .replace(
+            "via_diameter 0.4mm\n    via_drill 0.2mm",
+            "via_diameter 0.5mm\n    via_drill 0.3mm",
+        );
+    assert!(kept.contains("override \"drill_out_of_range\""), "{source}");
+    let (ok, said) = validate(&kept);
+    assert!(ok, "{said}");
+    assert_eq!(said.matches("I-SYNTH-OVERRIDE-003").count(), 2, "{said}");
+
+    let _ = std::fs::remove_dir_all(&out);
+}
+
 /// A supply that fills an inner layer has to be declared, or the export pours
 /// ground there and every pin of the supply needs a track.
 #[test]
@@ -291,16 +569,16 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
     assert!(ground.contains("plane \"In1.Cu\"\n"), "{ground}");
     assert!(!ground.contains("layers"), "{ground}");
 
-    // The board's own limits come across where they are stricter than the
-    // process. A clearance of 0 asks for nothing.
+    // The board's own limits come across. A clearance of 0 asks for nothing.
     let minimum = source
-        .split("  minimum {")
+        .split("  limits {")
         .nth(1)
         .and_then(|rest| rest.split('}').next())
-        .unwrap_or_else(|| panic!("no minimum in {source}"));
-    assert!(minimum.contains("trace_width 0.15mm"), "{minimum}");
-    assert!(minimum.contains("via_drill 0.3mm"), "{minimum}");
+        .unwrap_or_else(|| panic!("no limits in {source}"));
+    assert!(minimum.contains("min_trace_width 0.15mm"), "{minimum}");
+    assert!(minimum.contains("min_drill 0.3mm"), "{minimum}");
     assert!(!minimum.contains("clearance"), "{minimum}");
+    assert!(!source.contains("  minimum {"), "{source}");
 
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let details: Vec<&str> = report["skipped"]
@@ -309,12 +587,15 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
         .iter()
         .filter_map(|item| item["detail"].as_str())
         .collect();
-    // A class of this board uses a smaller via than its minimum allows.
-    assert!(minimum.contains("via_diameter 0.6mm"), "{minimum}");
+    // A class of this board asks for a smaller via than its limit allows,
+    // and no via on the board is that small: the limit stands as stated and
+    // the class is raised to it.
+    assert!(minimum.contains("min_via_diameter 0.7mm"), "{minimum}");
+    assert!(class.contains("via_diameter 0.7mm"), "{class}");
     assert!(
         details
             .iter()
-            .any(|detail| detail.contains("written as 0.600 mm")),
+            .any(|detail| detail.contains("written as 0.700 mm")),
         "{details:?}"
     );
     assert!(

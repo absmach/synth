@@ -861,3 +861,124 @@ fn the_design_minimum_reaches_the_project_rules() {
         [0.2, 0.8, 0.4, 0.8, 0.4]
     );
 }
+
+/// The project rules and the rule file an export writes, for a board with
+/// `statements` in it.
+fn exported_limits(statements: &str, label: &str) -> (serde_json::Value, String) {
+    let source = format!(
+        r#"board "own" {{
+  layers 4
+  {statements}
+  component C1: capacitor "c_generic_0603" value "100nF"
+  component C2: capacitor "c_generic_0603" value "100nF"
+  power "GND" 0v {{ C1.p2, C2.p2 }}
+  power "VCC" 3.3v {{ C1.p1, C2.p1 }}
+}}
+"#
+    );
+    let result = export_board(&source, label);
+    let project = fs::read_to_string(result.pcb_path.with_extension("kicad_pro"));
+    let rules = fs::read_to_string(result.pcb_path.with_extension("kicad_dru"));
+    let _ = fs::remove_dir_all(&result.out_dir);
+    let project: serde_json::Value =
+        serde_json::from_str(&project.expect(".kicad_pro written")).unwrap();
+    (
+        project["board"]["design_settings"]["rules"].clone(),
+        rules.expect(".kicad_dru written"),
+    )
+}
+
+/// A board that names no manufacturer and states its own limits is exported
+/// with those: the project rules and the rule file carry the board's
+/// numbers, where they are looser than the default profile's and where they
+/// are stricter. A manufacturer it names wins over them.
+#[test]
+fn the_boards_own_limits_reach_the_project_rules_and_the_rule_file() {
+    const OWN: &str = "limits { min_trace_width 0.1mm min_clearance 0.125mm min_via_diameter 0.4mm min_drill 0.2mm min_annular_ring 0.1mm min_pth_annular_ring 0.1mm min_hole_clearance 0.3mm min_edge_clearance 0.45mm }";
+    let read = |rules: &serde_json::Value| {
+        [
+            "min_clearance",
+            "min_track_width",
+            "min_via_diameter",
+            "min_via_annular_width",
+            "min_through_hole_diameter",
+            "min_hole_clearance",
+            "min_copper_edge_clearance",
+        ]
+        .map(|key| rules[key].as_f64().unwrap_or_else(|| panic!("no {key}")))
+    };
+
+    // The default profile, four layers.
+    let (rules, dru) = exported_limits("", "default");
+    assert_eq!(read(&rules), [0.09, 0.09, 0.45, 0.125, 0.2, 0.2, 0.2]);
+    assert!(
+        dru.contains("(constraint annular_width (min 0.1495mm))"),
+        "{dru}"
+    );
+    assert!(
+        dru.contains("(constraint edge_clearance (min 0.2mm))"),
+        "{dru}"
+    );
+
+    // The board's own.
+    let (rules, dru) = exported_limits(OWN, "own");
+    assert_eq!(read(&rules), [0.125, 0.1, 0.4, 0.1, 0.2, 0.3, 0.45]);
+    assert!(
+        dru.contains("(rule \"manufacturer copper to board edge\"\n  (constraint edge_clearance (min 0.45mm)))"),
+        "{dru}"
+    );
+    assert!(
+        dru.contains("(constraint hole_clearance (min 0.3mm))"),
+        "{dru}"
+    );
+    // The ring of a part's hole is the board's too, so no rule asks for the
+    // default profile's wider one.
+    assert!(!dru.contains("annular_width"), "{dru}");
+
+    // A limit left out is the default profile's: the ring of a part's hole.
+    let (rules, dru) = exported_limits(
+        "limits { min_via_diameter 0.4mm min_annular_ring 0.1mm }",
+        "partial",
+    );
+    assert_eq!(read(&rules), [0.09, 0.09, 0.4, 0.1, 0.2, 0.2, 0.2]);
+    assert!(
+        dru.contains("(constraint annular_width (min 0.1495mm))"),
+        "{dru}"
+    );
+
+    // The same limits under a definition the board selects.
+    let (rules, _) = exported_limits(
+        &OWN.replace(
+            "limits {",
+            "manufacturer \"MyFab\"\n  manufacturer \"MyFab\" {",
+        ),
+        "defined",
+    );
+    assert_eq!(read(&rules), [0.125, 0.1, 0.4, 0.1, 0.2, 0.3, 0.45]);
+
+    // A net class that states no via takes the usual 0.6 / 0.3 mm, and never
+    // one under the board's limits.
+    let class_via = |statements: &str, label: &str| {
+        let source = format!(
+            "board \"own\" {{\n  layers 4\n  {statements}\n  component C1: capacitor \"c_generic_0603\" value \"100nF\"\n  component C2: capacitor \"c_generic_0603\" value \"100nF\"\n  power \"GND\" 0v {{ C1.p2, C2.p2 }}\n  power \"VCC\" 3.3v {{ C1.p1, C2.p1 }}\n}}\n"
+        );
+        let project = export_project(&source, label);
+        let class = &project["net_settings"]["classes"][0];
+        [
+            class["via_diameter"].as_f64().unwrap(),
+            class["via_drill"].as_f64().unwrap(),
+        ]
+    };
+    assert_eq!(class_via(OWN, "class-own"), [0.6, 0.3]);
+    assert_eq!(
+        class_via(
+            "limits { min_via_diameter 0.8mm min_drill 0.4mm }",
+            "class-large"
+        ),
+        [0.8, 0.4]
+    );
+
+    // A built-in manufacturer the board names wins over its limits.
+    let (rules, _) = exported_limits(&format!("manufacturer \"jlcpcb\"\n  {OWN}"), "named");
+    assert_eq!(read(&rules), [0.09, 0.09, 0.45, 0.125, 0.2, 0.2, 0.2]);
+}

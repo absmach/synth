@@ -22,6 +22,28 @@ wider gap asked of a power net. A clearance between two parts, or to a track
 or a zone, cannot be overridden, and neither can a pad gap smaller than the
 manufacturer's minimum.
 
+One more kind can be accepted: copper of the board that is under a limit
+the board states for itself. A board that names no manufacturer is held to
+its own `limits` block, and a board imported with copper under a limit of its
+own project was built that way (`W-SYNTH-KICAD-110`). Its owner may keep the
+limit for what is drawn from here on and accept the copper that is there,
+down to a size the override names in place of the parts:
+
+| Finding | Target |
+| --- | --- |
+| `track_width` | `"min_trace_width <size>"` |
+| `via_diameter` | `"min_via_diameter <size>"` |
+| `drill_out_of_range` | `"min_drill <size>"` |
+| `annular_width` | `"min_annular_ring <size>"` |
+| `annular_width` on a PTH pad | `"min_pth_annular_ring <size>"` |
+
+It is refused where the limit is not the board's own to give way on: the
+board names a manufacturer, built-in or defined in source, or its `limits`
+block does not state that limit, so the default profile's applies. It is
+also refused when the target is not the limit of that finding with a size
+(`0.2mm`, `8mil`), or the size is not below the stated limit. Copper smaller
+than the size named still blocks.
+
 Fix the board. For a warning, use `waive`.
 
 ```synth
@@ -47,4 +69,17 @@ of the part is on, are faults of the board and cannot be overridden.
 // accepted: RP1 is a jumper drawn closed between its two pads
 override "shorting_items" "RP1.2 RP1" "normally closed solder jumper"
 override "solder_mask_bridge" "RP1 +1V1" "the jumper's window covers its pad"
+```
+
+
+```synth
+// accepted: the board states the limit itself and was built with 0.2 mm vias
+limits { min_drill 0.3mm }
+override "drill_out_of_range" "min_drill 0.2mm" "the fan-out under U1 was built with 0.2 mm vias"
+```
+
+```synth
+// rejected: JLCPCB's smallest hole is not the board's to give way on
+manufacturer "jlcpcb"
+override "drill_out_of_range" "min_drill 0.1mm" "known"
 ```

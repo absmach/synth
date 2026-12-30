@@ -54,17 +54,49 @@ A class-scoped custom DRC rule is mapped onto the net class it names. If no net 
 
 A supply whose zones cover at least half the board on an inner layer comes across as a plane: the net gets a class of its own (`+5V plane`) that declares `plane` and names the layer, with the widths of the class it was in. Without that the export would pour ground there. Ground needs no declaration. A net class given by a pattern (`*` and `?`) is resolved to the nets it names.
 
-The board's own smallest track, clearance, via and drill come across as a `minimum` block, where they are stricter than the process:
+The import names no manufacturer, so the board keeps its own manufacturing limits: the design rules of its `.kicad_pro` (`board.design_settings.rules`) come across as a `limits` block.
 
 ```synth
-minimum {
-  trace_width 0.2mm
-  via_diameter 0.8mm
-  via_drill 0.4mm
+limits {
+  min_trace_width 0.1mm
+  min_clearance 0.125mm
+  min_via_diameter 0.4mm
+  min_drill 0.2mm
+  min_annular_ring 0.1mm
+  min_pth_annular_ring 0.1mm
+  min_hole_clearance 0.25mm
+  min_edge_clearance 0.5mm
 }
 ```
 
-The stricter of this block and the manufacturer's limit holds for the exported project, the router and every check. Without the block a router may use the smallest via the factory can drill, even where every class asks for a larger one. A `netclass` that asks for less than the block allows is an error (`E-SYNTH-BOARD-014`).
+| KiCad design rule | Limit written |
+| --- | --- |
+| `min_track_width` | `min_trace_width` |
+| `min_clearance` | `min_clearance` |
+| `min_via_diameter` | `min_via_diameter` |
+| `min_through_hole_diameter` | `min_drill` |
+| `min_via_annular_width` | `min_annular_ring` and `min_pth_annular_ring` (KiCad has one ring minimum for vias and part holes) |
+| `min_hole_clearance` | `min_hole_clearance` |
+| `min_copper_edge_clearance` | `min_edge_clearance` |
+
+These limits hold for the exported project and rule file, the router and every check, whether they are stricter or looser than the default profile's; `jlc-standard` supplies only what the project does not state. A rule that is zero or absent is not written. The report lists what was written under `limits`. Rules Synth has no limit for (`min_hole_to_hole`, `min_microvia_diameter`, `min_microvia_drill`, `min_connection`) are reported and stay in KiCad.
+
+KiCad lets copper go below a rule and reports it only in DRC, so a board can state a 0.3 mm hole and carry vias or part holes drilled 0.2 mm. The import compares each stated limit with the board's own copper: via diameter, via and part-hole drills, via and PTH-pad annular rings, and track width. It never picks between the two. The limit is written exactly as stated, and each one the board breaks is reported as `W-SYNTH-KICAD-110` with the stated value, the smallest value found and how many items are below the limit. The report lists them under `limit_mismatches`, and the source shows both ways to settle it beside the limit:
+
+```synth
+limits {
+  min_drill 0.3mm
+  // W-SYNTH-KICAD-110: 853 via(s) on the board are below this limit, the smallest 0.2mm.
+  // Either change the line above to:  min_drill 0.2mm
+  // or keep it and add, after this block:  override "drill_out_of_range" "min_drill 0.2mm" "<why the board is right>"
+}
+```
+
+Changing the limit holds the whole board to the smaller size, new copper included. Keeping it and writing the `override` accepts the copper that is there, down to that size, and holds everything drawn afterwards to the stated limit. The owner writes the override, with a reason; the import never does, and no tool may add it. Until one of the two is done the stated limit holds, so the board check reports that copper and a net class asking for the smaller size is `E-SYNTH-PROCESS-003`. See [W-SYNTH-KICAD-110](diagnostics/W-SYNTH-KICAD-110.md).
+
+A net class that asks for less than a stated limit, where no copper on the board is that small, is raised to the limit and reported (`W-SYNTH-KICAD-103`).
+
+To build the board somewhere else, add `manufacturer "…"`; the manufacturer's limits then hold and `W-SYNTH-PROCESS-002` names each imported limit that is looser. The limits can also be moved into a named definition in a file of their own. See [manufacturing limits](manufacturing-limits.md).
 
 Tracks, arcs, vias and zones (with their fills) are read into `<board>.copper.toml`, a versioned sidecar keyed by net name, with a snapshot of every part and pad the copper was taken against. Each item is kept as the KiCad block it came from, so a re-export writes the board's own geometry — arc tracks stay arcs, a via that spans the top copper to an inner layer still spans it, and a pour keeps its filled polygons.
 

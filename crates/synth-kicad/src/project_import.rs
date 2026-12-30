@@ -70,6 +70,15 @@ pub struct SkippedItem {
     pub detail: String,
 }
 
+/// One manufacturing limit the import read from the KiCad project.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImportedLimit {
+    /// The limit's name in a `limits` block, e.g. `min_via_diameter`.
+    pub name: String,
+    /// Its value in millimetres, as written into the source.
+    pub mm: f64,
+}
+
 /// A Tier-2 part the import wrote for a footprint the registry does not know.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GeneratedPart {
@@ -122,6 +131,18 @@ pub struct ImportReport {
     pub stackup: bool,
     /// Net classes whose values a `.kicad_dru` rule overrode.
     pub drc_rules: usize,
+    /// The manufacturing limits read from the `.kicad_pro` design rules and
+    /// written into the source as a `limits` block. The imported board names
+    /// no manufacturer, so these are the limits it is held to; one the
+    /// project does not state is the default profile's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<ImportedLimit>,
+    /// The stated limits the board's own copper breaks, each with the
+    /// smallest size found and how many items are below the limit. The
+    /// limits are written as stated; the owner changes one or writes an
+    /// `override` for it (`W-SYNTH-KICAD-110`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limit_mismatches: Vec<settings::LimitMismatch>,
     /// Findings the KiCad project had accepted by switching their check off,
     /// each written into the source as an `override`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -164,6 +185,8 @@ impl ImportReport {
             netclasses: Vec::new(),
             stackup: false,
             drc_rules: 0,
+            limits: Vec::new(),
+            limit_mismatches: Vec::new(),
             accepted_findings: Vec::new(),
             schematic: None,
             sheets: Vec::new(),
@@ -288,18 +311,20 @@ pub fn import_kicad_project(
     let outline = board_outline(&board, &mut report);
     let stackup = import_stackup(&board, &mut report);
     let mut net_classes = settings::read(request.board, &mut report);
-    // The vias the board was built with say what its fabricator drills.
-    let used: Vec<(&'static str, f64)> = board
-        .vias
+    // The copper the board was built with, held against the limits its
+    // project states. Neither is changed to fit the other.
+    let copper = copper_sizes(&board);
+    net_classes.check_limits_against(&copper, &mut report);
+    net_classes.raise_class_vias(&mut report);
+    report.limits = net_classes
+        .limits
         .iter()
-        .flat_map(|via| {
-            [
-                ("via_diameter", synth_geometry::nm_to_mm(via.size_nm)),
-                ("via_drill", synth_geometry::nm_to_mm(via.drill_nm)),
-            ]
+        .map(|(name, mm)| ImportedLimit {
+            name: (*name).to_string(),
+            mm: *mm,
         })
         .collect();
-    net_classes.lower_minimums_to(&used, &mut report);
+    report.limit_mismatches.clone_from(&net_classes.mismatches);
     net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
     rules::read(request.board).apply(&mut net_classes, &mut report);
     let planes = planes(&board, &matched, outline.as_ref());
@@ -382,6 +407,63 @@ pub fn import_kicad_project(
     write_file(Path::new(&report.report_path), report_json.as_bytes())?;
 
     Ok(report)
+}
+
+/// The board's existing copper dimensions used to compare it with the
+/// manufacturing limits in its project. PTH and NPTH pad holes count toward
+/// the drill limit; only plated pads have annular copper to check.
+#[allow(clippy::cast_precision_loss)] // board dimensions are well below f64's exact-integer limit
+fn copper_sizes(board: &PcbBoard) -> settings::CopperSizes {
+    let mut copper = settings::CopperSizes {
+        via_diameters: board.vias.iter().map(|via| via.size_nm).collect(),
+        via_drills: board.vias.iter().map(|via| via.drill_nm).collect(),
+        via_rings: board
+            .vias
+            .iter()
+            .filter(|via| via.size_nm > 0 && via.drill_nm > 0)
+            .map(|via| ((via.size_nm - via.drill_nm) / 2).max(0))
+            .collect(),
+        track_widths: board
+            .segments
+            .iter()
+            .map(|segment| segment.width_nm)
+            .chain(board.arcs.iter().map(|arc| arc.width_nm))
+            .collect(),
+        ..Default::default()
+    };
+
+    for pad in board
+        .footprints
+        .iter()
+        .flat_map(|footprint| &footprint.pads)
+    {
+        if !matches!(pad.kind.as_str(), "thru_hole" | "np_thru_hole") {
+            continue;
+        }
+        let (mut drill_x, mut drill_y) = pad.drill_nm;
+        if drill_x <= 0 || drill_y <= 0 {
+            (drill_x, drill_y) = (drill_x.max(drill_y), drill_x.max(drill_y));
+        }
+        if drill_x <= 0 || drill_y <= 0 {
+            continue;
+        }
+        copper.pad_drills.push(drill_x.min(drill_y));
+
+        if pad.kind != "thru_hole" {
+            continue;
+        }
+        // Use the pad's actual copper envelope (including drill offsets and
+        // custom/trapezoid bounds) to conservatively measure the narrowest
+        // ring around the hole. The dimensions are in the pad's local axes.
+        let ((offset_x, offset_y), (width, height)) = pad.frame();
+        let ring_x = width / 2.0 - offset_x.abs() - drill_x as f64 / 2.0;
+        let ring_y = height / 2.0 - offset_y.abs() - drill_y as f64 / 2.0;
+        let ring_nm = ring_x.min(ring_y).max(0.0);
+        copper
+            .pth_pad_rings
+            .push(synth_geometry::mm_to_nm(ring_nm / 1_000_000.0));
+    }
+    copper
 }
 
 fn refuse_occupied(out_dir: &Path) -> Result<(), ProjectImportError> {
@@ -1587,11 +1669,40 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
         let _ = writeln!(out, "  }}");
     }
 
-    if !net_classes.minimum.is_empty() {
+    // The import names no manufacturer, so the board is held to its own
+    // limits, the ones its KiCad project states.
+    if !net_classes.limits.is_empty() {
         out.push('\n');
-        let _ = writeln!(out, "  minimum {{");
-        for (name, value) in &net_classes.minimum {
+        let _ = writeln!(out, "  limits {{");
+        for (name, value) in &net_classes.limits {
             let _ = writeln!(out, "    {name} {}mm", trim_mm(*value));
+            // The board's own copper breaks this limit. It is written as
+            // stated; the owner settles it one of two ways.
+            if let Some(broken) = net_classes.mismatches.iter().find(|m| m.limit == *name) {
+                let _ = writeln!(
+                    out,
+                    "    // W-SYNTH-KICAD-110: {} {} below this limit, the smallest {}mm.",
+                    broken.items,
+                    broken.what,
+                    trim_mm(broken.found_mm)
+                );
+                if let Some(override_line) = broken.override_line() {
+                    let _ = writeln!(
+                        out,
+                        "    // Either change the line above to:  {}",
+                        broken.limit_line()
+                    );
+                    let _ = writeln!(
+                        out,
+                        "    // or keep it and add, after this block:  {override_line}"
+                    );
+                } else {
+                    let _ = writeln!(
+                        out,
+                        "    // The measured ring has no positive width; correct the pad geometry before continuing."
+                    );
+                }
+            }
         }
         let _ = writeln!(out, "  }}");
     }
@@ -2927,7 +3038,7 @@ fn part_no_connect_pins(parts: &[MatchedPart<'_>]) -> BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PcbBoard, footprint_names, infer_kind, outline_loops};
+    use super::{PcbBoard, copper_sizes, footprint_names, infer_kind, outline_loops};
 
     /// A board whose footprints carry `references`, in that order.
     fn board_with(references: &[&str]) -> PcbBoard {
@@ -2960,6 +3071,25 @@ mod tests {
              (gr_line (start 0 10) (end 0 {end}) (layer \"Edge.Cuts\")))"
         ))
         .expect("the board parses")
+    }
+
+    #[test]
+    fn limit_measurement_includes_pth_and_npth_holes_and_pth_rings() {
+        let board = PcbBoard::parse(
+            r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+              (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+              (footprint "Test:holes" (layer "F.Cu") (at 10 10)
+                (property "Reference" "J1" (at 0 0) (layer "F.SilkS"))
+                (pad "1" thru_hole circle (at 0 0) (size 0.6 0.6) (drill 0.3) (layers "*.Cu"))
+                (pad "2" thru_hole oval (at 2 0) (size 0.8 0.6) (drill oval 0.4 0.2) (layers "*.Cu"))
+                (pad "3" np_thru_hole circle (at 4 0) (size 0.7 0.7) (drill 0.25) (layers "*.Cu"))
+                (pad "4" smd rect (at 6 0) (size 0.6 0.6) (layers "F.Cu"))))"#,
+        )
+        .expect("the board parses");
+
+        let sizes = copper_sizes(&board);
+        assert_eq!(sizes.pad_drills, [300_000, 200_000, 250_000]);
+        assert_eq!(sizes.pth_pad_rings, [150_000, 200_000]);
     }
 
     #[test]

@@ -547,6 +547,12 @@ pub struct OverriddenFinding {
     pub code: String,
     /// The reference designators the finding is between.
     pub parts: Vec<String>,
+    /// For a finding against a limit the design states for itself
+    /// (`synth_validate::LIMIT_FINDINGS`): the size, in nanometres, the
+    /// board's own copper is accepted down to. `parts` then holds the limit's
+    /// name and that size as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least_nm: Option<i64>,
 }
 
 impl OverriddenFinding {
@@ -554,7 +560,8 @@ impl OverriddenFinding {
     /// code and the same parts, in any order.
     #[must_use]
     pub fn accepts(&self, code: &str, parts: &[String]) -> bool {
-        self.code == code
+        self.at_least_nm.is_none()
+            && self.code == code
             && self.parts.len() == parts.len()
             && self.parts.iter().all(|part| parts.contains(part))
             && parts.iter().all(|part| self.parts.contains(part))
@@ -880,17 +887,26 @@ impl RouteRequest {
         self.overrides = board
             .waivers
             .iter()
-            .filter(|waiver| {
-                waiver.overrides
-                    && !waiver.reason.trim().is_empty()
-                    && synth_validate::overridable(&waiver.code, &waiver.target)
-            })
-            .map(|waiver| OverriddenFinding {
-                code: waiver.code.clone(),
-                parts: synth_validate::override_parts(&waiver.target)
-                    .into_iter()
-                    .map(str::to_string)
-                    .collect(),
+            .filter(|waiver| waiver.overrides && !waiver.reason.trim().is_empty())
+            .filter_map(|waiver| {
+                // Copper under a limit the design states for itself: taken
+                // only as the validator accepts it, with the size it names.
+                let at_least_nm =
+                    match synth_validate::limit_override(board, &waiver.code, &waiver.target) {
+                        Some(Ok((_, size_nm))) => Some(size_nm),
+                        Some(Err(_)) => return None,
+                        None => None,
+                    };
+                let accepted = at_least_nm.is_some()
+                    || synth_validate::overridable(&waiver.code, &waiver.target);
+                accepted.then(|| OverriddenFinding {
+                    code: waiver.code.clone(),
+                    parts: synth_validate::override_parts(&waiver.target)
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect(),
+                    at_least_nm,
+                })
             })
             .collect();
     }
@@ -1012,6 +1028,42 @@ impl RouteRequest {
         self.policy = FabricationPolicy::from_profile(&profile);
         self.policy.allow_via_in_pad = allow_via_in_pad;
         self.profile_name = manufacturer.to_string();
+        self.profile = None;
+    }
+
+    /// Adopt the fabrication floor of the limits `board` is held to: the
+    /// manufacturer it names, else the limits it states for itself, else the
+    /// default profile (`ManufacturerProfile::resolve_for_board`). The router
+    /// then works to the same numbers the exported rules and the checks do.
+    ///
+    /// Like [`Self::use_profile_floor`] it keeps a via-in-pad permission
+    /// already granted. The profile is carried on the request, since limits a
+    /// design states cannot be found again from a name.
+    pub fn use_board_floor(&mut self, board: &synth_ir::Board) {
+        let allow_via_in_pad = self.policy.allow_via_in_pad;
+        let profile = synth_drc::ManufacturerProfile::for_board(board);
+        self.clearance_floor_nm =
+            (profile.min_copper_clearance_nm > 0).then_some(profile.min_copper_clearance_nm);
+        self.policy = FabricationPolicy::from_profile(&profile);
+        self.policy.allow_via_in_pad = allow_via_in_pad;
+        // A built-in profile is recorded by the name the board gave it, as
+        // before; limits from the source by the name that says so.
+        self.profile_name = match &board.manufacturer {
+            Some(declared) if board.manufacturer_def().is_none() => declared.clone(),
+            None if board.limits.is_empty() => "jlc-standard".to_string(),
+            _ => profile.name.clone(),
+        };
+        self.profile = Some(profile);
+    }
+
+    /// The manufacturer profile this request is routed and judged against,
+    /// for a board of `layers`: the one [`Self::use_board_floor`] resolved,
+    /// else the built-in profile [`Self::profile_name`] names.
+    #[must_use]
+    pub fn fabrication_profile(&self, layers: u32) -> synth_drc::ManufacturerProfile {
+        self.profile.clone().unwrap_or_else(|| {
+            synth_drc::ManufacturerProfile::for_layers(&self.profile_name, layers)
+        })
     }
 }
 
@@ -1216,6 +1268,11 @@ pub struct RouteRequest {
     /// Name of the manufacturing profile the board was exported against,
     /// recorded in provenance.
     pub profile_name: String,
+    /// The profile itself, where it was resolved from the board
+    /// ([`Self::use_board_floor`]). `None` leaves `profile_name` to name a
+    /// built-in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<synth_drc::ManufacturerProfile>,
     /// SHA-256 of the exported board, recorded as the router input hash.
     pub input_hash: String,
     /// Source revision the board was compiled from, when known.
@@ -1564,6 +1621,7 @@ impl RouteRequest {
             clearance_floor_nm: None,
             policy: FabricationPolicy::default(),
             profile_name: "unspecified".to_string(),
+            profile: None,
             input_hash: String::new(),
             source_revision: revision_from(std::env::var("SYNTH_SOURCE_REVISION").ok()),
             routing_order: Vec::new(),
@@ -1751,6 +1809,8 @@ mod tests {
             schematic_overflow: None,
             placement_spacing_nm: None,
             minimum: synth_ir::DesignMinimum::default(),
+            limits: synth_ir::DesignLimits::default(),
+            manufacturer_defs: Vec::new(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
@@ -2031,6 +2091,98 @@ mod tests {
         request.use_profile_floor("jlc-advanced", 2);
         assert_eq!(request.policy.min_drill_diameter_nm, 200_000);
         assert!(!request.policy.process_fills_via_in_pad);
+    }
+
+    /// The router works to the limits the board is held to. A board that
+    /// names no manufacturer and states its own is routed to those, looser
+    /// than the default profile or stricter, and a manufacturer it names
+    /// wins over them.
+    #[test]
+    fn the_board_floor_is_the_boards_own_limits_unless_it_names_a_manufacturer() {
+        let own = "limits { min_trace_width 0.15mm min_via_diameter 0.4mm min_annular_ring 0.1mm min_edge_clearance 0.5mm min_hole_clearance 0.3mm }";
+        let mut request = RouteRequest::new(
+            std::path::Path::new("board.kicad_pcb"),
+            std::path::Path::new("out"),
+            RouterEngine::Tau,
+        );
+
+        let default = lowered("board \"b\" { layers 4 }");
+        request.use_board_floor(&default);
+        assert_eq!(request.policy.min_annular_ring_nm, 125_000);
+        assert_eq!(request.profile_name, "jlc-standard");
+
+        let board = lowered(&format!("board \"b\" {{ layers 4\n{own} }}"));
+        request.use_board_floor(&board);
+        assert_eq!(request.policy.min_annular_ring_nm, 100_000);
+        assert_eq!(request.policy.min_drill_diameter_nm, 200_000);
+        assert_eq!(request.policy.min_track_width_nm, 150_000);
+        assert_eq!(request.policy.min_copper_to_edge_nm, 500_000);
+        assert_eq!(request.profile_name, "design limits over jlc-standard");
+        // What a name cannot carry reaches the engines through the profile.
+        let profile = request.fabrication_profile(4);
+        assert_eq!(profile.min_drill_to_copper_nm, 300_000);
+        assert_eq!(profile.min_via_diameter_nm(), 400_000);
+        assert_eq!(profile, synth_drc::ManufacturerProfile::for_board(&board));
+
+        let named = lowered(&format!(
+            "board \"b\" {{ layers 4\nmanufacturer \"pcbway\"\n{own} }}"
+        ));
+        request.use_board_floor(&named);
+        assert_eq!(request.profile_name, "pcbway");
+        assert_eq!(
+            request.policy,
+            FabricationPolicy::from_profile(&synth_drc::ManufacturerProfile::for_layers(
+                "pcbway", 4
+            ))
+        );
+
+        let defined = lowered(
+            "board \"b\" { layers 4\nmanufacturer \"MyFab\" { min_drill 0.25mm }\nmanufacturer \"MyFab\" }",
+        );
+        request.use_board_floor(&defined);
+        assert_eq!(request.policy.min_drill_diameter_nm, 250_000);
+        assert_eq!(request.profile_name, "MyFab over jlc-standard");
+
+        // Naming a profile by hand afterwards drops the board's.
+        request.use_profile_floor("jlcpcb", 4);
+        assert_eq!(
+            request.fabrication_profile(4).min_drill_diameter_nm,
+            200_000
+        );
+    }
+
+    /// An override of copper under the board's own limit reaches the routing
+    /// gate with the size it accepts down to; one the validator refuses does
+    /// not reach it at all.
+    #[test]
+    fn a_limit_override_reaches_the_gate_only_as_the_validator_accepts_it() {
+        let mut request = RouteRequest::new(
+            std::path::Path::new("board.kicad_pcb"),
+            std::path::Path::new("out"),
+            RouterEngine::Tau,
+        );
+        let line = "override \"drill_out_of_range\" \"min_drill 0.2mm\" \"built with 0.2 mm vias\"";
+        let own = lowered(&format!(
+            "board \"b\" {{ layers 4\nlimits {{ min_drill 0.3mm }}\n{line} }}"
+        ));
+        request.use_board_overrides(&own);
+        assert_eq!(
+            request.overrides,
+            [OverriddenFinding {
+                code: "drill_out_of_range".into(),
+                parts: vec!["min_drill".into(), "0.2mm".into()],
+                at_least_nm: Some(200_000),
+            }]
+        );
+        for refused in [
+            format!(
+                "board \"b\" {{ layers 4\nmanufacturer \"jlcpcb\"\nlimits {{ min_drill 0.3mm }}\n{line} }}"
+            ),
+            format!("board \"b\" {{ layers 4\n{line} }}"),
+        ] {
+            request.use_board_overrides(&lowered(&refused));
+            assert!(request.overrides.is_empty(), "{refused}");
+        }
     }
 
     /// The board's declaration reaches the router, which is what stops the

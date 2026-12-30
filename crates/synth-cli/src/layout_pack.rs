@@ -71,6 +71,9 @@ pub struct OutlineLimit {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct FabMinimums {
     pub manufacturer: String,
+    /// Where these limits come from: the manufacturer the design names, the
+    /// limits the design states for itself, or the default profile.
+    pub limits_source: String,
     pub min_track_width_mm: f64,
     pub min_clearance_mm: f64,
     pub min_copper_to_board_edge_mm: f64,
@@ -444,7 +447,7 @@ const ALWAYS: &[&str] = &[
 /// Build the pack from a lowered design.
 #[must_use]
 pub fn build(board: &Board) -> Pack {
-    let profile = synth_drc::ManufacturerProfile::for_board(board);
+    let (profile, limits_source) = synth_drc::ManufacturerProfile::resolve_for_board(board);
     let mm = synth_geometry::nm_to_mm;
     let double_sided = board
         .required_processes
@@ -455,7 +458,8 @@ pub fn build(board: &Board) -> Pack {
         manufacturer: board
             .manufacturer
             .clone()
-            .unwrap_or_else(|| "jlc-standard".to_string()),
+            .unwrap_or_else(|| profile.name.clone()),
+        limits_source: limits_source.to_string(),
         min_track_width_mm: mm(profile.min_trace_width_nm),
         min_clearance_mm: mm(profile.min_copper_clearance_nm),
         min_copper_to_board_edge_mm: mm(profile.min_copper_to_edge_nm),
@@ -833,14 +837,15 @@ pub fn layout_md(pack: &Pack, design_path: &str) -> String {
     );
     let _ = writeln!(
         s,
-        "- Fab minimums ({}): track {} mm, clearance {} mm, copper to board edge {} mm, drill {} mm, annular ring {} mm, via diameter {} mm.",
+        "- Fab minimums ({}): track {} mm, clearance {} mm, copper to board edge {} mm, drill {} mm, annular ring {} mm, via diameter {} mm. They come from {}.",
         f.manufacturer,
         f.min_track_width_mm,
         f.min_clearance_mm,
         f.min_copper_to_board_edge_mm,
         f.min_drill_mm,
         f.min_annular_ring_mm,
-        f.min_via_diameter_mm
+        f.min_via_diameter_mm,
+        f.limits_source
     );
     let edge_parts: Vec<String> = pack
         .parts
