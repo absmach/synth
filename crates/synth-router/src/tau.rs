@@ -544,6 +544,19 @@ fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Valu
             "drill": drill as f64 / 1e6,
         }]);
     }
+    // What the owner of the board has overridden. Tau counts rule errors to
+    // tell whether a route made the board worse, and spends passes on the
+    // ones it sees as new; told which are accepted, it does neither for
+    // them. The verdict on the board stays with the board check. Left out
+    // when there are none, so a Tau without the field still takes the plan.
+    if !request.overrides.is_empty() {
+        let accepted: Vec<Value> = request
+            .overrides
+            .iter()
+            .map(|finding| json!({"code": finding.code, "names": finding.parts}))
+            .collect();
+        plan["accepted"] = json!(accepted);
+    }
     plan
 }
 
@@ -1673,6 +1686,16 @@ mod tests {
         );
         req.policy.allow_via_in_pad = true;
         assert_eq!(plan(&req, &nets)["no_via_in_pad"], false);
+        // No override, no field: an older Tau still takes the plan.
+        assert!(plan(&req, &nets).get("accepted").is_none());
+        req.overrides = vec![crate::contract::OverriddenFinding {
+            code: "solder_mask_bridge".into(),
+            parts: vec!["RP1".into(), "+1V1".into()],
+        }];
+        assert_eq!(
+            plan(&req, &nets)["accepted"],
+            json!([{"code":"solder_mask_bridge","names":["RP1","+1V1"]}])
+        );
     }
 
     #[test]
