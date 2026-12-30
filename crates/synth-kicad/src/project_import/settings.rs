@@ -439,7 +439,7 @@ pub(crate) struct CopperSizes {
 
 impl NetClasses {
     /// Compare the limits the project states with the copper the board has,
-    /// and report each limit that copper breaks (`W-SYNTH-KICAD-109`).
+    /// and report each limit that copper breaks (`W-SYNTH-KICAD-110`).
     ///
     /// A board whose rule says a 0.3 mm hole and whose vias are drilled
     /// 0.2 mm was built with the 0.2 mm hole: KiCad reports the difference in
@@ -492,7 +492,7 @@ impl NetClasses {
             };
             report.warn_in(
                 &self.file,
-                "W-SYNTH-KICAD-109",
+                "W-SYNTH-KICAD-110",
                 "limits",
                 limit,
                 format!(
@@ -668,7 +668,7 @@ mod tests {
         let warned: Vec<&str> = report
             .diagnostics
             .iter()
-            .filter(|d| d.code == "W-SYNTH-KICAD-109")
+            .filter(|d| d.code == "W-SYNTH-KICAD-110")
             .map(|d| d.title.as_str())
             .collect();
         assert_eq!(warned.len(), 2, "{warned:?}");

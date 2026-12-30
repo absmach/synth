@@ -317,7 +317,7 @@ fn a_board_with_design_rules_keeps_its_own_limits() {
     );
     // The board's copper is within its limits: nothing to settle.
     assert!(report.get("limit_mismatches").is_none(), "{report}");
-    assert!(!source.contains("W-SYNTH-KICAD-109"), "{source}");
+    assert!(!source.contains("W-SYNTH-KICAD-110"), "{source}");
 
     let validated = registry_isolation::synth()
         .arg("validate")
@@ -378,9 +378,9 @@ fn a_limit_the_boards_own_copper_breaks_is_flagged_and_left_to_the_owner() {
     let source = std::fs::read_to_string(&source_path).expect("the import wrote source");
 
     // Stated limits, unchanged, each broken one with both choices beside it.
-    let drill = "    min_drill 0.3mm\n    // W-SYNTH-KICAD-109: 2 via(s) on the board are below this limit, the smallest 0.2mm.\n    // Either change the line above to:  min_drill 0.2mm\n    // or keep it and add, after this block:  override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\"\n";
+    let drill = "    min_drill 0.3mm\n    // W-SYNTH-KICAD-110: 2 via(s) on the board are below this limit, the smallest 0.2mm.\n    // Either change the line above to:  min_drill 0.2mm\n    // or keep it and add, after this block:  override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\"\n";
     assert!(source.contains(drill), "{source}");
-    let track = "    min_trace_width 0.15mm\n    // W-SYNTH-KICAD-109: 1 track(s) on the board are below this limit, the smallest 0.1mm.\n    // Either change the line above to:  min_trace_width 0.1mm\n    // or keep it and add, after this block:  override \"track_width\" \"min_trace_width 0.1mm\" \"<why the board is right>\"\n";
+    let track = "    min_trace_width 0.15mm\n    // W-SYNTH-KICAD-110: 1 track(s) on the board are below this limit, the smallest 0.1mm.\n    // Either change the line above to:  min_trace_width 0.1mm\n    // or keep it and add, after this block:  override \"track_width\" \"min_trace_width 0.1mm\" \"<why the board is right>\"\n";
     assert!(source.contains(track), "{source}");
     // Limits the copper keeps carry no comment, and the import wrote no
     // override of its own.
@@ -388,7 +388,7 @@ fn a_limit_the_boards_own_copper_breaks_is_flagged_and_left_to_the_owner() {
         source.contains("    min_via_diameter 0.4mm\n    min_drill"),
         "{source}"
     );
-    assert_eq!(source.matches("W-SYNTH-KICAD-109").count(), 2, "{source}");
+    assert_eq!(source.matches("W-SYNTH-KICAD-110").count(), 2, "{source}");
     assert!(
         !source
             .lines()
@@ -455,7 +455,7 @@ fn a_limit_the_boards_own_copper_breaks_is_flagged_and_left_to_the_owner() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|d| d["code"] == "W-SYNTH-KICAD-109")
+        .filter(|d| d["code"] == "W-SYNTH-KICAD-110")
         .filter_map(|d| d["title"].as_str())
         .collect();
     assert_eq!(warned.len(), 2, "{report}");

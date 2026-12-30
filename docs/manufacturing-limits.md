@@ -99,7 +99,7 @@ A board that names a manufacturer and also has a `limits` block is held to the m
 
 ## Copper that is already under a limit
 
-A board can carry copper under a limit it states itself; an imported board often does (`W-SYNTH-KICAD-109`). The owner settles it one of two ways:
+A board can carry copper under a limit it states itself; an imported board often does (`W-SYNTH-KICAD-110`). The owner settles it one of two ways:
 
 - change the limit to the size the board uses, which then holds for new copper too; or
 - keep the limit and accept the copper that is there with an `override`, down to a size:

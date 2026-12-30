@@ -81,18 +81,18 @@ limits {
 
 These limits hold for the exported project and rule file, the router and every check, whether they are stricter or looser than the default profile's; `jlc-standard` supplies only what the project does not state. A rule that is zero or absent is not written. The report lists what was written under `limits`. Rules Synth has no limit for (`min_hole_to_hole`, `min_microvia_diameter`, `min_microvia_drill`, `min_connection`) are reported and stay in KiCad.
 
-KiCad lets copper go below a rule and reports it only in DRC, so a board can state a 0.3 mm hole and carry hundreds of vias drilled 0.2 mm. The import compares each stated limit with the board's own copper: the smallest via diameter, via drill, via annular ring and track width. It never picks between the two. The limit is written exactly as stated, and each one the copper breaks is reported as `W-SYNTH-KICAD-109` with the stated value, the smallest value found and how many items are below the limit. The report lists them under `limit_mismatches`, and the source shows both ways to settle it beside the limit:
+KiCad lets copper go below a rule and reports it only in DRC, so a board can state a 0.3 mm hole and carry hundreds of vias drilled 0.2 mm. The import compares each stated limit with the board's own copper: the smallest via diameter, via drill, via annular ring and track width. It never picks between the two. The limit is written exactly as stated, and each one the copper breaks is reported as `W-SYNTH-KICAD-110` with the stated value, the smallest value found and how many items are below the limit. The report lists them under `limit_mismatches`, and the source shows both ways to settle it beside the limit:
 
 ```synth
 limits {
   min_drill 0.3mm
-  // W-SYNTH-KICAD-109: 853 via(s) on the board are below this limit, the smallest 0.2mm.
+  // W-SYNTH-KICAD-110: 853 via(s) on the board are below this limit, the smallest 0.2mm.
   // Either change the line above to:  min_drill 0.2mm
   // or keep it and add, after this block:  override "drill_out_of_range" "min_drill 0.2mm" "<why the board is right>"
 }
 ```
 
-Changing the limit holds the whole board to the smaller size, new copper included. Keeping it and writing the `override` accepts the copper that is there, down to that size, and holds everything drawn afterwards to the stated limit. The owner writes the override, with a reason; the import never does, and no tool may add it. Until one of the two is done the stated limit holds, so the board check reports that copper and a net class asking for the smaller size is `E-SYNTH-PROCESS-003`. See [W-SYNTH-KICAD-109](diagnostics/W-SYNTH-KICAD-109.md).
+Changing the limit holds the whole board to the smaller size, new copper included. Keeping it and writing the `override` accepts the copper that is there, down to that size, and holds everything drawn afterwards to the stated limit. The owner writes the override, with a reason; the import never does, and no tool may add it. Until one of the two is done the stated limit holds, so the board check reports that copper and a net class asking for the smaller size is `E-SYNTH-PROCESS-003`. See [W-SYNTH-KICAD-110](diagnostics/W-SYNTH-KICAD-110.md).
 
 A net class that asks for less than a stated limit, where no copper on the board is that small, is raised to the limit and reported (`W-SYNTH-KICAD-103`).
 

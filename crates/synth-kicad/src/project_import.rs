@@ -140,7 +140,7 @@ pub struct ImportReport {
     /// The stated limits the board's own copper breaks, each with the
     /// smallest size found and how many items are below the limit. The
     /// limits are written as stated; the owner changes one or writes an
-    /// `override` for it (`W-SYNTH-KICAD-109`).
+    /// `override` for it (`W-SYNTH-KICAD-110`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limit_mismatches: Vec<settings::LimitMismatch>,
     /// Findings the KiCad project had accepted by switching their check off,
@@ -1639,7 +1639,7 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
             if let Some(broken) = net_classes.mismatches.iter().find(|m| m.limit == *name) {
                 let _ = writeln!(
                     out,
-                    "    // W-SYNTH-KICAD-109: {} {}(s) on the board are below this limit, the smallest {}mm.",
+                    "    // W-SYNTH-KICAD-110: {} {}(s) on the board are below this limit, the smallest {}mm.",
                     broken.items,
                     broken.what,
                     trim_mm(broken.found_mm)

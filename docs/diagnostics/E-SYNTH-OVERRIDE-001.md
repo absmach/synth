@@ -25,7 +25,7 @@ manufacturer's minimum.
 One more kind can be accepted: copper of the board that is under a limit
 the board states for itself. A board that names no manufacturer is held to
 its own `limits` block, and a board imported with copper under a limit of its
-own project was built that way (`W-SYNTH-KICAD-109`). Its owner may keep the
+own project was built that way (`W-SYNTH-KICAD-110`). Its owner may keep the
 limit for what is drawn from here on and accept the copper that is there,
 down to a size the override names in place of the parts:
 

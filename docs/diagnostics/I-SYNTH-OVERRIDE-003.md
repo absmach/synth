@@ -25,7 +25,7 @@ override "drill_out_of_range" "min_drill 0.2mm" "the fan-out under U1 was built 
 
 Copper smaller than that size is still an error, and the limit still holds
 for everything drawn from here on. See `E-SYNTH-OVERRIDE-001` for which
-findings and when, and `W-SYNTH-KICAD-109` for the import that points at
+findings and when, and `W-SYNTH-KICAD-110` for the import that points at
 them.
 
 Every override is reported with this note, so a design that has them never
