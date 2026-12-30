@@ -199,6 +199,29 @@ impl DrcFinding {
     }
 }
 
+/// The source limit that can accept this KiCad finding. Annular width is
+/// checked for both vias and plated through-hole pads, so its item identity
+/// is needed to keep the two source limits independent.
+fn limit_name_for_finding(finding: &DrcFinding) -> Option<&'static str> {
+    match finding.violation_type.as_str() {
+        "track_width" => Some("min_trace_width"),
+        "via_diameter" => Some("min_via_diameter"),
+        "drill_out_of_range" => Some("min_drill"),
+        "annular_width" if finding.items.iter().any(|item| item.starts_with("Via ")) => {
+            Some("min_annular_ring")
+        }
+        "annular_width"
+            if finding
+                .items
+                .iter()
+                .any(|item| item.starts_with("PTH pad ")) =>
+        {
+            Some("min_pth_annular_ring")
+        }
+        _ => None,
+    }
+}
+
 /// The severity of a finding the design's author accepted with `override`.
 /// It stays in the report under this name, and is neither an error nor a
 /// warning.
@@ -284,9 +307,13 @@ impl DrcReport {
                 .iter()
                 .any(|(code, _)| *code == finding.violation_type)
             {
+                let limit = limit_name_for_finding(finding);
                 let accepted = finding.actual_nm().is_some_and(|actual| {
                     overrides.iter().any(|accepted| {
                         accepted.code == finding.violation_type
+                            && limit.is_some_and(|limit| {
+                                accepted.parts.first().is_some_and(|part| part == limit)
+                            })
                             && accepted.at_least_nm.is_some_and(|floor| actual >= floor)
                     })
                 });
@@ -1064,6 +1091,10 @@ mod tests {
                     "annular_width",
                     "Annular width (board setup constraints min annular width 0.1500 mm; actual 0.1000 mm)",
                 ),
+                DrcFinding {
+                    description: "Annular width (board setup constraints min annular width 0.1500 mm; actual 0.0800 mm)".into(),
+                    ..finding("annular_width", &["PTH pad 5 [GND] of J2 on F.Cu"])
+                },
                 limit(
                     "track_width",
                     "Track width (board setup constraints min width 0.1500 mm; actual 0.1000 mm)",
@@ -1084,6 +1115,7 @@ mod tests {
             &[
                 accepted("drill_out_of_range", "min_drill", 200_000),
                 accepted("track_width", "min_trace_width", 100_000),
+                accepted("annular_width", "min_pth_annular_ring", 80_000),
                 // An override between parts never accepts a limit finding.
                 crate::contract::OverriddenFinding {
                     code: "annular_width".to_string(),
@@ -1098,7 +1130,7 @@ mod tests {
             .iter()
             .map(|f| f.severity == OVERRIDDEN)
             .collect();
-        assert_eq!(overridden, [true, false, false, true, false]);
+        assert_eq!(overridden, [true, false, false, true, true, false]);
         assert_eq!(report.counts().errors, 3);
     }
 

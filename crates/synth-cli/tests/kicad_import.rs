@@ -378,9 +378,9 @@ fn a_limit_the_boards_own_copper_breaks_is_flagged_and_left_to_the_owner() {
     let source = std::fs::read_to_string(&source_path).expect("the import wrote source");
 
     // Stated limits, unchanged, each broken one with both choices beside it.
-    let drill = "    min_drill 0.3mm\n    // W-SYNTH-KICAD-110: 2 via(s) on the board are below this limit, the smallest 0.2mm.\n    // Either change the line above to:  min_drill 0.2mm\n    // or keep it and add, after this block:  override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\"\n";
+    let drill = "    min_drill 0.3mm\n    // W-SYNTH-KICAD-110: 2 vias or part holes below this limit, the smallest 0.2mm.\n    // Either change the line above to:  min_drill 0.2mm\n    // or keep it and add, after this block:  override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\"\n";
     assert!(source.contains(drill), "{source}");
-    let track = "    min_trace_width 0.15mm\n    // W-SYNTH-KICAD-110: 1 track(s) on the board are below this limit, the smallest 0.1mm.\n    // Either change the line above to:  min_trace_width 0.1mm\n    // or keep it and add, after this block:  override \"track_width\" \"min_trace_width 0.1mm\" \"<why the board is right>\"\n";
+    let track = "    min_trace_width 0.15mm\n    // W-SYNTH-KICAD-110: 1 track below this limit, the smallest 0.1mm.\n    // Either change the line above to:  min_trace_width 0.1mm\n    // or keep it and add, after this block:  override \"track_width\" \"min_trace_width 0.1mm\" \"<why the board is right>\"\n";
     assert!(source.contains(track), "{source}");
     // Limits the copper keeps carry no comment, and the import wrote no
     // override of its own.
@@ -462,7 +462,7 @@ fn a_limit_the_boards_own_copper_breaks_is_flagged_and_left_to_the_owner() {
     assert!(
         warned.iter().any(|w| w.contains("`min_drill`")
             && w.contains("0.300 mm")
-            && w.contains("2 via(s)")
+            && w.contains("2 vias or part holes below")
             && w.contains("0.200 mm")
             && w.contains("min_drill 0.2mm")
             && w.contains("override \"drill_out_of_range\"")),

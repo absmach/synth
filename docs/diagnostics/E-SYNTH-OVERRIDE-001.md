@@ -35,6 +35,7 @@ down to a size the override names in place of the parts:
 | `via_diameter` | `"min_via_diameter <size>"` |
 | `drill_out_of_range` | `"min_drill <size>"` |
 | `annular_width` | `"min_annular_ring <size>"` |
+| `annular_width` on a PTH pad | `"min_pth_annular_ring <size>"` |
 
 It is refused where the limit is not the board's own to give way on: the
 board names a manufacturer, built-in or defined in source, or its `limits`

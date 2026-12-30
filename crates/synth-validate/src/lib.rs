@@ -125,6 +125,7 @@ pub const LIMIT_FINDINGS: &[(&str, &str)] = &[
     ("via_diameter", "min_via_diameter"),
     ("drill_out_of_range", "min_drill"),
     ("annular_width", "min_annular_ring"),
+    ("annular_width", "min_pth_annular_ring"),
 ];
 
 /// A length written as an override's target writes it: `0.2mm` or `8mil`.
@@ -165,12 +166,23 @@ pub fn limit_override(
     code: &str,
     target: &str,
 ) -> Option<Result<(&'static str, i64), LimitOverrideRefusal>> {
-    let (_, limit) = LIMIT_FINDINGS
-        .iter()
-        .find(|(finding, _)| *finding == code)?;
     let parts = override_parts(target);
+    let fallback_limit = LIMIT_FINDINGS
+        .iter()
+        .find(|(finding, _)| *finding == code)
+        .map(|(_, limit)| *limit)?;
+    let limit = parts
+        .first()
+        .copied()
+        .and_then(|named| {
+            LIMIT_FINDINGS
+                .iter()
+                .find(|(finding, limit)| *finding == code && *limit == named)
+                .map(|(_, limit)| *limit)
+        })
+        .unwrap_or(fallback_limit);
     let size = match parts.as_slice() {
-        [named, size] if named == limit => target_length_nm(size),
+        [named, size] if *named == limit => target_length_nm(size),
         _ => None,
     };
     let Some(size_nm) = size else {
@@ -183,7 +195,7 @@ pub fn limit_override(
         .limits
         .entries()
         .iter()
-        .find(|(name, _)| name == limit)
+        .find(|(name, _)| *name == limit)
         .and_then(|(_, stated)| *stated);
     let Some(stated) = stated else {
         return Some(Err(LimitOverrideRefusal::NotStated { limit }));

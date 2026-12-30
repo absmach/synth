@@ -81,7 +81,7 @@ limits {
 
 These limits hold for the exported project and rule file, the router and every check, whether they are stricter or looser than the default profile's; `jlc-standard` supplies only what the project does not state. A rule that is zero or absent is not written. The report lists what was written under `limits`. Rules Synth has no limit for (`min_hole_to_hole`, `min_microvia_diameter`, `min_microvia_drill`, `min_connection`) are reported and stay in KiCad.
 
-KiCad lets copper go below a rule and reports it only in DRC, so a board can state a 0.3 mm hole and carry hundreds of vias drilled 0.2 mm. The import compares each stated limit with the board's own copper: the smallest via diameter, via drill, via annular ring and track width. It never picks between the two. The limit is written exactly as stated, and each one the copper breaks is reported as `W-SYNTH-KICAD-110` with the stated value, the smallest value found and how many items are below the limit. The report lists them under `limit_mismatches`, and the source shows both ways to settle it beside the limit:
+KiCad lets copper go below a rule and reports it only in DRC, so a board can state a 0.3 mm hole and carry vias or part holes drilled 0.2 mm. The import compares each stated limit with the board's own copper: via diameter, via and part-hole drills, via and PTH-pad annular rings, and track width. It never picks between the two. The limit is written exactly as stated, and each one the board breaks is reported as `W-SYNTH-KICAD-110` with the stated value, the smallest value found and how many items are below the limit. The report lists them under `limit_mismatches`, and the source shows both ways to settle it beside the limit:
 
 ```synth
 limits {

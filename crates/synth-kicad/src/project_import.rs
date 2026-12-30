@@ -313,22 +313,7 @@ pub fn import_kicad_project(
     let mut net_classes = settings::read(request.board, &mut report);
     // The copper the board was built with, held against the limits its
     // project states. Neither is changed to fit the other.
-    let copper = settings::CopperSizes {
-        via_diameters: board.vias.iter().map(|via| via.size_nm).collect(),
-        via_drills: board.vias.iter().map(|via| via.drill_nm).collect(),
-        via_rings: board
-            .vias
-            .iter()
-            .filter(|via| via.size_nm > 0 && via.drill_nm > 0)
-            .map(|via| (via.size_nm - via.drill_nm) / 2)
-            .collect(),
-        track_widths: board
-            .segments
-            .iter()
-            .map(|segment| segment.width_nm)
-            .chain(board.arcs.iter().map(|arc| arc.width_nm))
-            .collect(),
-    };
+    let copper = copper_sizes(&board);
     net_classes.check_limits_against(&copper, &mut report);
     net_classes.raise_class_vias(&mut report);
     report.limits = net_classes
@@ -422,6 +407,63 @@ pub fn import_kicad_project(
     write_file(Path::new(&report.report_path), report_json.as_bytes())?;
 
     Ok(report)
+}
+
+/// The board's existing copper dimensions used to compare it with the
+/// manufacturing limits in its project. PTH and NPTH pad holes count toward
+/// the drill limit; only plated pads have annular copper to check.
+#[allow(clippy::cast_precision_loss)] // board dimensions are well below f64's exact-integer limit
+fn copper_sizes(board: &PcbBoard) -> settings::CopperSizes {
+    let mut copper = settings::CopperSizes {
+        via_diameters: board.vias.iter().map(|via| via.size_nm).collect(),
+        via_drills: board.vias.iter().map(|via| via.drill_nm).collect(),
+        via_rings: board
+            .vias
+            .iter()
+            .filter(|via| via.size_nm > 0 && via.drill_nm > 0)
+            .map(|via| ((via.size_nm - via.drill_nm) / 2).max(0))
+            .collect(),
+        track_widths: board
+            .segments
+            .iter()
+            .map(|segment| segment.width_nm)
+            .chain(board.arcs.iter().map(|arc| arc.width_nm))
+            .collect(),
+        ..Default::default()
+    };
+
+    for pad in board
+        .footprints
+        .iter()
+        .flat_map(|footprint| &footprint.pads)
+    {
+        if !matches!(pad.kind.as_str(), "thru_hole" | "np_thru_hole") {
+            continue;
+        }
+        let (mut drill_x, mut drill_y) = pad.drill_nm;
+        if drill_x <= 0 || drill_y <= 0 {
+            (drill_x, drill_y) = (drill_x.max(drill_y), drill_x.max(drill_y));
+        }
+        if drill_x <= 0 || drill_y <= 0 {
+            continue;
+        }
+        copper.pad_drills.push(drill_x.min(drill_y));
+
+        if pad.kind != "thru_hole" {
+            continue;
+        }
+        // Use the pad's actual copper envelope (including drill offsets and
+        // custom/trapezoid bounds) to conservatively measure the narrowest
+        // ring around the hole. The dimensions are in the pad's local axes.
+        let ((offset_x, offset_y), (width, height)) = pad.frame();
+        let ring_x = width / 2.0 - offset_x.abs() - drill_x as f64 / 2.0;
+        let ring_y = height / 2.0 - offset_y.abs() - drill_y as f64 / 2.0;
+        let ring_nm = ring_x.min(ring_y).max(0.0);
+        copper
+            .pth_pad_rings
+            .push(synth_geometry::mm_to_nm(ring_nm / 1_000_000.0));
+    }
+    copper
 }
 
 fn refuse_occupied(out_dir: &Path) -> Result<(), ProjectImportError> {
@@ -1639,21 +1681,27 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
             if let Some(broken) = net_classes.mismatches.iter().find(|m| m.limit == *name) {
                 let _ = writeln!(
                     out,
-                    "    // W-SYNTH-KICAD-110: {} {}(s) on the board are below this limit, the smallest {}mm.",
+                    "    // W-SYNTH-KICAD-110: {} {} below this limit, the smallest {}mm.",
                     broken.items,
                     broken.what,
                     trim_mm(broken.found_mm)
                 );
-                let _ = writeln!(
-                    out,
-                    "    // Either change the line above to:  {}",
-                    broken.limit_line()
-                );
-                let _ = writeln!(
-                    out,
-                    "    // or keep it and add, after this block:  {}",
-                    broken.override_line()
-                );
+                if let Some(override_line) = broken.override_line() {
+                    let _ = writeln!(
+                        out,
+                        "    // Either change the line above to:  {}",
+                        broken.limit_line()
+                    );
+                    let _ = writeln!(
+                        out,
+                        "    // or keep it and add, after this block:  {override_line}"
+                    );
+                } else {
+                    let _ = writeln!(
+                        out,
+                        "    // The measured ring has no positive width; correct the pad geometry before continuing."
+                    );
+                }
             }
         }
         let _ = writeln!(out, "  }}");
@@ -2990,7 +3038,7 @@ fn part_no_connect_pins(parts: &[MatchedPart<'_>]) -> BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PcbBoard, footprint_names, infer_kind, outline_loops};
+    use super::{PcbBoard, copper_sizes, footprint_names, infer_kind, outline_loops};
 
     /// A board whose footprints carry `references`, in that order.
     fn board_with(references: &[&str]) -> PcbBoard {
@@ -3023,6 +3071,25 @@ mod tests {
              (gr_line (start 0 10) (end 0 {end}) (layer \"Edge.Cuts\")))"
         ))
         .expect("the board parses")
+    }
+
+    #[test]
+    fn limit_measurement_includes_pth_and_npth_holes_and_pth_rings() {
+        let board = PcbBoard::parse(
+            r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+              (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+              (footprint "Test:holes" (layer "F.Cu") (at 10 10)
+                (property "Reference" "J1" (at 0 0) (layer "F.SilkS"))
+                (pad "1" thru_hole circle (at 0 0) (size 0.6 0.6) (drill 0.3) (layers "*.Cu"))
+                (pad "2" thru_hole oval (at 2 0) (size 0.8 0.6) (drill oval 0.4 0.2) (layers "*.Cu"))
+                (pad "3" np_thru_hole circle (at 4 0) (size 0.7 0.7) (drill 0.25) (layers "*.Cu"))
+                (pad "4" smd rect (at 6 0) (size 0.6 0.6) (layers "F.Cu"))))"#,
+        )
+        .expect("the board parses");
+
+        let sizes = copper_sizes(&board);
+        assert_eq!(sizes.pad_drills, [300_000, 200_000, 250_000]);
+        assert_eq!(sizes.pth_pad_rings, [150_000, 200_000]);
     }
 
     #[test]

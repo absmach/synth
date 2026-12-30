@@ -403,7 +403,7 @@ pub struct LimitMismatch {
     pub found_mm: f64,
     /// How many items of the board are below the stated limit.
     pub items: usize,
-    /// What those items are: `via` or `track`.
+    /// What those items are, e.g. `vias` or `plated through-hole pad rings`.
     pub what: String,
     /// The finding the board check raises for them, which an `override`
     /// names.
@@ -419,12 +419,14 @@ impl LimitMismatch {
 
     /// The statement that keeps the stated limit and accepts the board's own
     /// copper down to the size it uses. The owner writes it, with a reason.
-    pub(crate) fn override_line(&self) -> String {
-        format!(
-            "override \"{}\" \"{}\" \"<why the board is right>\"",
-            self.finding,
-            self.limit_line()
-        )
+    pub(crate) fn override_line(&self) -> Option<String> {
+        (self.found_mm > 0.0).then(|| {
+            format!(
+                "override \"{}\" \"{}\" \"<why the board is right>\"",
+                self.finding,
+                self.limit_line()
+            )
+        })
     }
 }
 
@@ -434,6 +436,10 @@ pub(crate) struct CopperSizes {
     pub via_diameters: Vec<i64>,
     pub via_drills: Vec<i64>,
     pub via_rings: Vec<i64>,
+    /// Drills in through-hole and non-plated through-hole pads.
+    pub pad_drills: Vec<i64>,
+    /// Conservative minimum ring widths around plated through-hole pads.
+    pub pth_pad_rings: Vec<i64>,
     pub track_widths: Vec<i64>,
 }
 
@@ -447,36 +453,58 @@ impl NetClasses {
     /// so the stated limit stays as written and the mismatch is reported,
     /// with both ways to settle it.
     pub(crate) fn check_limits_against(&mut self, copper: &CopperSizes, report: &mut ImportReport) {
-        let compared: [(&str, &str, &str, &[i64]); 4] = [
+        let mut drill_sizes = copper.via_drills.clone();
+        drill_sizes.extend_from_slice(&copper.pad_drills);
+        let compared: [(&str, &str, &str, &str, &[i64]); 5] = [
             (
                 "min_trace_width",
                 "track",
+                "tracks",
                 "track_width",
                 &copper.track_widths,
             ),
             (
                 "min_via_diameter",
                 "via",
+                "vias",
                 "via_diameter",
                 &copper.via_diameters,
             ),
-            ("min_drill", "via", "drill_out_of_range", &copper.via_drills),
+            (
+                "min_drill",
+                "via or part hole",
+                "vias or part holes",
+                "drill_out_of_range",
+                &drill_sizes,
+            ),
             (
                 "min_annular_ring",
-                "via",
+                "via annular ring",
+                "via annular rings",
                 "annular_width",
                 &copper.via_rings,
             ),
+            (
+                "min_pth_annular_ring",
+                "plated through-hole pad ring",
+                "plated through-hole pad rings",
+                "annular_width",
+                &copper.pth_pad_rings,
+            ),
         ];
-        for (limit, what, finding, sizes) in compared {
+        for (limit, singular, plural, finding, sizes) in compared {
             let Some((_, stated_mm)) = self.limits.iter().find(|(name, _)| *name == limit) else {
                 continue;
             };
             let limit_nm = synth_geometry::mm_to_nm(*stated_mm);
-            let below = sizes.iter().filter(|size| **size > 0 && **size < limit_nm);
+            let rings_allow_zero = matches!(limit, "min_annular_ring" | "min_pth_annular_ring");
+            let below = sizes
+                .iter()
+                .filter(|size| (**size > 0 || rings_allow_zero) && **size < limit_nm);
             let Some(least) = below.clone().min() else {
                 continue;
             };
+            let items = below.count();
             let kicad_rule = LIMIT_RULES
                 .iter()
                 .find(|(name, _)| *name == limit)
@@ -486,22 +514,32 @@ impl NetClasses {
                 kicad_rule: kicad_rule.to_string(),
                 stated_mm: *stated_mm,
                 found_mm: synth_geometry::nm_to_mm(*least),
-                items: below.count(),
-                what: what.to_string(),
+                items,
+                what: if items == 1 {
+                    singular.to_string()
+                } else {
+                    plural.to_string()
+                },
                 finding: finding.to_string(),
             };
+            let resolution = mismatch.override_line().map_or_else(
+                || "the measured ring has no positive width; correct the pad geometry before continuing".to_string(),
+                |line| format!(
+                    "Either change it to `{}`, or keep it and write `{line}`",
+                    mismatch.limit_line()
+                ),
+            );
             report.warn_in(
                 &self.file,
                 "W-SYNTH-KICAD-110",
                 "limits",
                 limit,
                 format!(
-                    "the board's own copper breaks the limit its project states: `{limit}` ({kicad_rule}) is {:.3} mm and {} {what}(s) are below it, the smallest {:.3} mm. The stated limit was written unchanged. Either change it to `{}`, or keep it and write `{}`",
+                    "the board's own copper breaks the limit its project states: `{limit}` ({kicad_rule}) is {:.3} mm and {} {} below it, the smallest {:.3} mm. The stated limit was written unchanged. {resolution}",
                     mismatch.stated_mm,
                     mismatch.items,
-                    mismatch.found_mm,
-                    mismatch.limit_line(),
-                    mismatch.override_line()
+                    mismatch.what,
+                    mismatch.found_mm
                 ),
             );
             self.mismatches.push(mismatch);
@@ -645,6 +683,8 @@ mod tests {
                 via_diameters: vec![400_000, 400_000, 600_000],
                 via_drills: vec![200_000, 200_000, 300_000],
                 via_rings: vec![100_000, 100_000, 150_000],
+                pad_drills: Vec::new(),
+                pth_pad_rings: Vec::new(),
                 track_widths: vec![150_000, 200_000, 120_000],
             },
             &mut report,
@@ -662,8 +702,10 @@ mod tests {
         let drill = &classes.mismatches[1];
         assert_eq!(drill.limit_line(), "min_drill 0.2mm");
         assert_eq!(
-            drill.override_line(),
-            "override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\""
+            drill.override_line().as_deref(),
+            Some(
+                "override \"drill_out_of_range\" \"min_drill 0.2mm\" \"<why the board is right>\""
+            )
         );
         let warned: Vec<&str> = report
             .diagnostics
@@ -673,7 +715,7 @@ mod tests {
             .collect();
         assert_eq!(warned.len(), 2, "{warned:?}");
         assert!(
-            warned[1].contains("2 via(s) are below it, the smallest 0.200 mm"),
+            warned[1].contains("2 vias or part holes below it, the smallest 0.200 mm"),
             "{warned:?}"
         );
 
@@ -682,6 +724,69 @@ mod tests {
         classes.raise_class_vias(&mut report);
         assert_eq!(classes.classes[0].via_drill_mm, Some(0.2));
         assert_eq!(classes.classes[0].via_diameter_mm, Some(0.4));
+    }
+
+    #[test]
+    fn part_hole_and_pth_ring_mismatches_keep_their_specific_limits() {
+        let stated = vec![("min_drill", 0.3), ("min_pth_annular_ring", 0.15)];
+        let mut classes = classes_with(stated.clone());
+        let mut report =
+            crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        classes.check_limits_against(
+            &super::CopperSizes {
+                pad_drills: vec![200_000, 250_000],
+                pth_pad_rings: vec![100_000],
+                ..Default::default()
+            },
+            &mut report,
+        );
+
+        assert_eq!(classes.limits, stated);
+        assert_eq!(
+            classes
+                .mismatches
+                .iter()
+                .map(|mismatch| (mismatch.limit.as_str(), mismatch.found_mm, mismatch.items))
+                .collect::<Vec<_>>(),
+            [("min_drill", 0.2, 2), ("min_pth_annular_ring", 0.1, 1)]
+        );
+        assert_eq!(
+            classes.mismatches[1].override_line().as_deref(),
+            Some(
+                "override \"annular_width\" \"min_pth_annular_ring 0.1mm\" \"<why the board is right>\""
+            )
+        );
+        assert_eq!(
+            report
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "W-SYNTH-KICAD-110")
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_zero_width_pth_ring_is_reported_without_an_unusable_override() {
+        let mut classes = classes_with(vec![("min_pth_annular_ring", 0.1)]);
+        let mut report =
+            crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        classes.check_limits_against(
+            &super::CopperSizes {
+                pth_pad_rings: vec![0],
+                ..Default::default()
+            },
+            &mut report,
+        );
+
+        assert_eq!(classes.mismatches.len(), 1);
+        assert_eq!(classes.mismatches[0].found_mm, 0.0);
+        assert!(classes.mismatches[0].override_line().is_none());
+        assert!(
+            report.diagnostics[0]
+                .title
+                .contains("correct the pad geometry")
+        );
     }
 
     /// With no copper under the stated limit, a class below it is raised to

@@ -185,12 +185,13 @@ fn an_override_needs_a_reason_and_parts_that_are_on_the_board() {
 /// such a limit produces can be named.
 #[test]
 fn copper_under_a_limit_the_board_states_for_itself_may_be_accepted_down_to_a_size() {
-    const LIMITS: &str = "limits { min_trace_width 0.15mm min_via_diameter 0.5mm min_drill 0.3mm min_annular_ring 0.1mm }";
+    const LIMITS: &str = "limits { min_trace_width 0.15mm min_via_diameter 0.5mm min_drill 0.3mm min_annular_ring 0.1mm min_pth_annular_ring 0.15mm }";
     for (code, limit, size_nm) in [
         ("track_width", "min_trace_width 0.1mm", 100_000),
         ("via_diameter", "min_via_diameter 0.4mm", 400_000),
         ("drill_out_of_range", "min_drill 0.2mm", 200_000),
         ("annular_width", "min_annular_ring 3mil", 76_200),
+        ("annular_width", "min_pth_annular_ring 0.08mm", 80_000),
     ] {
         let board = board(&format!(
             "{LIMITS}\n  override \"{code}\" \"{limit}\" \"the board was built with it\""

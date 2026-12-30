@@ -19,9 +19,12 @@ reports, for each limit broken:
 - how many items are below the limit.
 
 The same list is in the import report under `limit_mismatches`. It compares
-the smallest via diameter, via drill, via annular ring and track width with
-`min_via_diameter`, `min_drill`, `min_annular_ring` and `min_trace_width`.
-Clearances are not measured on import; the board check finds those.
+the smallest via diameter, via and part-hole drill, via and plated-pad
+annular rings, and track width with `min_via_diameter`, `min_drill`,
+`min_annular_ring`, `min_pth_annular_ring` and `min_trace_width`. PTH ring
+measurements use the pad's copper envelope and drill offset; for custom pad
+shapes this is a conservative bound. Clearances are not measured on import;
+the board check finds those.
 
 Until the owner settles it, the stated limit holds. The board's copper is
 then reported by the board check as below the limit, and a net class that
@@ -34,7 +37,7 @@ The generated source shows both lines beside each broken limit:
 ```synth
 limits {
   min_drill 0.3mm
-  // W-SYNTH-KICAD-110: 853 via(s) on the board are below this limit, the smallest 0.2mm.
+  // W-SYNTH-KICAD-110: 853 vias or part holes below it, the smallest 0.2mm.
   // Either change the line above to:  min_drill 0.2mm
   // or keep it and add, after this block:  override "drill_out_of_range" "min_drill 0.2mm" "<why the board is right>"
 }
@@ -72,6 +75,7 @@ The finding each limit produces, which the override names:
 | `min_via_diameter` | `via_diameter` |
 | `min_drill` | `drill_out_of_range` |
 | `min_annular_ring` | `annular_width` |
+| `min_pth_annular_ring` | `annular_width` |
 
 An override is the owner's deliberate acceptance, written in the source with
 its reason. The import never writes one for a broken limit, and no tool or
