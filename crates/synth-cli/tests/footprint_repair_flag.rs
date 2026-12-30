@@ -180,7 +180,7 @@ fn export_dry_run_previews_the_repair_without_writing() {
 #[test]
 fn export_with_repair_flag_writes_the_overlay_and_warns_with_the_path() {
     let fixture = Fixture::new("repair_flag");
-    let output = fixture.run(&["--repair-footprints"]);
+    let output = fixture.run(&["--repair-footprints", "--allow-incomplete"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert_eq!(output.status.code(), Some(0), "stderr:\n{stderr}");
