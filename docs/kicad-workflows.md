@@ -729,13 +729,14 @@ Material targets that read as real hardware: deep royal-blue LPI soldermask (mod
 
 ## Datasheet evidence gate
 
-Every component needs an explicit datasheet scope record before a board can pass the MCP release gate. The default is `required`; an `exempt` classification must include a reason. ICs, modules, power and protection devices, clocks, batteries, chargers, and connectors are always required and cannot be exempted. Registry presence, a URL, or a successful download does not count as review.
+Every component needs an explicit datasheet scope record before a board can pass the MCP release gate. Treat every part as required unless an explicit exemption has a reason. ICs, modules, semiconductors, power and protection devices, clocks, sensors, batteries, chargers, connectors, and other components with electrical limits are always required. Any registry part with an exact MPN is also required because a manufacturer datasheet can be looked up. Registry presence, a URL, or a successful download does not count as review.
 
 Use an authoritative manufacturer document, a supplied document, or a supported supplier result. Record the exact MPN and package, source URL, document identity and revision or SHA-256, reviewed sections/pages, extracted facts, the design decisions those facts support, and reviewer. Example MCP call:
 
 ```json
 {
   "file_path": "board.synth",
+  "document_path": "downloads/exact-mpn-rev-c.pdf",
   "record": {
     "refdes": "U1",
     "classification": "required",
@@ -745,8 +746,13 @@ Use an authoritative manufacturer document, a supplied document, or a supported 
     "source_url": "https://manufacturer.example/datasheet.pdf",
     "document_id": "manufacturer document number",
     "document_revision": "Rev. C",
+    "reviewed_pages": [8, 9, 32],
     "reviewed_sections": ["pin description, pp. 8-10", "recommended layout, p. 32"],
     "extracted_facts": ["Pin 1 is ...", "Operating supply is ..."],
+    "claim_citations": [
+      { "fact": "Pin 1 is ...", "page": 8, "quote": "exact text extracted from page 8" },
+      { "fact": "Operating supply is ...", "page": 9, "quote": "exact text extracted from page 9" }
+    ],
     "reviewed_pin_map": {"VDD": "1", "GND": "2"},
     "design_decisions": ["Verified pin map and supply decoupling against ..."],
     "reviewer": "reviewer name"
@@ -754,7 +760,7 @@ Use an authoritative manufacturer document, a supplied document, or a supported 
 }
 ```
 
-`synth_record_datasheet_evidence` stores this agent-supplied record beside the design in `<design>.synth.datasheet-evidence.json` and binds it to the compiled design hash. Pass `document_path` for a supplied local document and Synth records its SHA-256; Synth does not fetch or interpret document contents. Use supported supplier lookups such as `synth_get_part_web` or an authoritative manufacturer source to locate a document, then review it and enter the facts and decisions. Retrieval alone never counts as review. The structured pin map is compared with the current registry part so pin-number conflicts are reported explicitly. `synth_validate` reports the `datasheet_evidence` gate and stable findings for missing classification, retrieval without review, stale design hash, MPN/package mismatch, pin-map conflict, incomplete review, or unavailable source. Update a record after changing a component or design revision.
+`synth_record_datasheet_evidence` stores this agent-supplied record beside the design in `<design>.synth.datasheet-evidence.json` and binds it to the compiled design hash. Required parts must be looked up by exact MPN using `synth_get_part_web`/`synth_search_registry_web` or an authoritative manufacturer source. Retrieve the actual PDF through the host or supply it locally, then call `synth_inspect_datasheet` for each page that supports the review. This tool returns extracted PDF text to the agent and records the text and page numbers against the PDF hash, source URL, and current design hash. It uses `pdftotext` from Poppler (`poppler-utils` on Debian/Ubuntu), accepts at most 12 pages per call and 20 pages per document, limits PDFs to 32 MiB and extracted text to 256 KiB per page. `document_path` is required for `retrieved` and `reviewed`; Synth computes SHA-256 in bounded memory and rechecks the file and hash whenever the gate runs. A URL or self-reported hash alone cannot pass. Reviewed evidence must cite pages previously returned by `synth_inspect_datasheet` for the same document and design, and each extracted fact must include a quote that Synth matches against that page's extracted text. `synth_validate` therefore acts as a deterministic self-check and flags unsupported citations before export. Retrieval alone remains blocked until review fields are recorded. The pin map is compared with the current registry part. The gate reports stable findings for missing classification, retrieval without review, pages not inspected, quotes not in the source, unavailable/changed document, stale design hash, MPN/package mismatch, pin-map conflict, incomplete review, or unavailable source. Update a record after changing a component or design revision. This checks which source bytes and text support the claims; it cannot prove that an agent understood the text or that an external site is an authoritative manufacturer, so interpretation still requires honest review.
 
 `synth_export`, `synth_build`, and `synth_synthesize` use the same gate. A missing or failing record refuses a release export before creating output files. `allow_incomplete=true` may create an explicitly labelled draft; drafts never receive Gerbers or drill files. Electrical, placement, routing, DRC, and manufacturing gates remain separately visible.
 

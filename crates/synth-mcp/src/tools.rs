@@ -138,16 +138,30 @@ pub fn list_tools() -> Vec<McpToolInfo> {
             }),
         },
         McpToolInfo {
-            name: "synth_record_datasheet_evidence".into(),
-            description: "Record part scope or datasheet review. For each required part, look up its exact MPN in synth_get_part_web or synth_search_registry_web, prefer the manufacturer datasheet (supplier datasheet links are acceptable), retrieve it through the host or a supplied file, inspect it, then record exact identity, source revision, pages, facts, decisions, pin map, and reviewer. Use status=retrieved until review is complete; retrieval alone blocks fabrication. Optional local files are hashed.".into(),
+            name: "synth_inspect_datasheet".into(),
+            description: "Extract PDF pages with pdftotext; records text and hashes. Up to 12 pages/call, 20 per PDF; file/text caps apply.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "file_path": { "type": "string", "description": "Path to the .synth design; evidence is stored beside it" },
+                    "file_path": { "type": "string" },
+                    "document_path": { "type": "string" },
+                    "source_url": { "type": "string" },
+                    "pages": { "type": "array", "items": { "type": "integer", "minimum": 1 } }
+                },
+                "required": ["file_path", "document_path", "source_url", "pages"]
+            }),
+        },
+        McpToolInfo {
+            name: "synth_record_datasheet_evidence".into(),
+            description: "Record part scope/review. Look up exact MPNs, inspect PDFs, and cite returned pages/quotes. Reviews require that PDF and source URL.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "file_path": { "type": "string" },
                     "registry_path": { "type": "string" },
                     "workspace_root": { "type": "string" },
-                    "document_path": { "type": "string", "description": "Optional local document to hash." },
-                    "record": { "type": "object", "description": "PartEvidence fields: refdes, classification, status; required MPN/package or exemption_reason; reviewed records also need source, identity, revision/hash, pages, facts, decisions, pin map, reviewer." }
+                    "document_path": { "type": "string" },
+                    "record": { "type": "object" }
                 },
                 "required": ["file_path", "record"]
             }),
@@ -1091,6 +1105,7 @@ fn dispatch_tool(
             execute_search_platform_capabilities(args, default_registry)
         }
         "synth_validate" => execute_validate(args, default_registry),
+        "synth_inspect_datasheet" => execute_inspect_datasheet(args, default_registry),
         "synth_record_datasheet_evidence" => {
             execute_record_datasheet_evidence(args, default_registry)
         }
@@ -2081,6 +2096,148 @@ fn execute_validate(args: &Value, default_registry: Option<&Path>) -> Result<Val
 
 /// Save a user/agent supplied classification or review against the exact
 /// component identity and current compiled design hash.
+fn execute_inspect_datasheet(
+    args: &Value,
+    default_registry: Option<&Path>,
+) -> Result<Value, String> {
+    use sha2::Digest as _;
+    use std::io::{Read as _, Seek as _};
+
+    let file_name = args["file_path"]
+        .as_str()
+        .ok_or_else(|| "file_path is required".to_string())?;
+    let document_path = args["document_path"]
+        .as_str()
+        .ok_or_else(|| "document_path is required".to_string())?;
+    let source_url = args["source_url"]
+        .as_str()
+        .filter(|url| {
+            (url.starts_with("https://") || url.starts_with("http://"))
+                && !url.chars().any(char::is_whitespace)
+        })
+        .ok_or_else(|| "source_url must be an HTTP(S) manufacturer or supplier URL".to_string())?;
+    let pages = args["pages"]
+        .as_array()
+        .ok_or_else(|| "pages must be an array of 1-based page numbers".to_string())?;
+    if pages.is_empty() || pages.len() > 12 {
+        return Err("pages must contain between 1 and 12 page numbers".into());
+    }
+    let mut page_numbers = pages
+        .iter()
+        .map(|page| {
+            page.as_u64()
+                .and_then(|number| u32::try_from(number).ok())
+                .filter(|number| *number > 0)
+                .ok_or_else(|| "pages must contain positive 1-based integers".to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    page_numbers.sort_unstable();
+    page_numbers.dedup();
+
+    let compiled = compile_design(args, default_registry)?;
+    if compiled
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity.is_blocking())
+    {
+        return Err(
+            "cannot inspect a datasheet for a design with blocking compile diagnostics".into(),
+        );
+    }
+    let source = get_source_from_args(args)?;
+    let hash = design_hash_for(args, file_name, &source, Some(&compiled.board));
+    let document_path = std::fs::canonicalize(document_path)
+        .map_err(|error| format!("cannot resolve supplied document: {error}"))?;
+    let mut document = std::fs::File::open(&document_path)
+        .map_err(|error| format!("cannot open datasheet PDF: {error}"))?;
+    if document
+        .metadata()
+        .map_err(|error| format!("cannot inspect datasheet PDF: {error}"))?
+        .len()
+        > 32 * 1024 * 1024
+    {
+        return Err("datasheet PDF exceeds the 32 MiB inspection limit".into());
+    }
+    let mut header = [0_u8; 5];
+    document
+        .read_exact(&mut header)
+        .map_err(|error| format!("datasheet document is not a readable PDF: {error}"))?;
+    if &header != b"%PDF-" {
+        return Err("datasheet document is not a PDF (expected %PDF- header)".into());
+    }
+    document
+        .rewind()
+        .map_err(|error| format!("cannot rewind datasheet PDF: {error}"))?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let count = document
+            .read(&mut buffer)
+            .map_err(|error| format!("cannot read datasheet PDF: {error}"))?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    let document_sha256 = hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+
+    let mut extracted_pages = Vec::with_capacity(page_numbers.len());
+    let mut inspection_pages = Vec::with_capacity(page_numbers.len());
+    for page in &page_numbers {
+        let output = std::process::Command::new("pdftotext")
+            .args(["-layout", "-enc", "UTF-8", "-f"])
+            .arg(page.to_string())
+            .arg("-l")
+            .arg(page.to_string())
+            .arg(&document_path)
+            .arg("-")
+            .output()
+            .map_err(|error| format!("cannot run pdftotext to inspect datasheet pages: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "pdftotext could not extract datasheet page {page}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        if output.stdout.len() > 256 * 1024 {
+            return Err(format!(
+                "extracted datasheet page {page} exceeds the 256 KiB limit"
+            ));
+        }
+        let page_text = String::from_utf8_lossy(&output.stdout).into_owned();
+        if page_text.trim().is_empty() {
+            return Err(format!(
+                "datasheet page {page} has no extractable text; use a text-based manufacturer or supplier document"
+            ));
+        }
+        extracted_pages.push(serde_json::json!({
+            "page": page,
+            "text": page_text,
+        }));
+        inspection_pages.push((*page, String::from_utf8_lossy(&output.stdout).into_owned()));
+    }
+    let evidence_path = crate::datasheet::evidence_path(file_name);
+    crate::datasheet::record_inspection(
+        &evidence_path,
+        &hash.sha256,
+        &document_sha256,
+        source_url,
+        &inspection_pages,
+    )?;
+    Ok(serde_json::json!({
+        "document_path": document_path,
+        "document_sha256": document_sha256,
+        "design_hash": hash.sha256,
+        "pages": extracted_pages,
+        "inspection_path": crate::datasheet::inspection_path(&evidence_path),
+        "follow_up": "Cite only these pages in reviewed_pages and record the specific facts and design decisions they support.",
+    }))
+}
+
 fn execute_record_datasheet_evidence(
     args: &Value,
     default_registry: Option<&Path>,
@@ -2105,11 +2262,39 @@ fn execute_record_datasheet_evidence(
             .ok_or_else(|| "record is required".to_string())?,
     )
     .map_err(|error| format!("invalid datasheet evidence record: {error}"))?;
+    if matches!(
+        &record.status,
+        crate::datasheet::ReviewStatus::Retrieved | crate::datasheet::ReviewStatus::Reviewed
+    ) && args["document_path"].as_str().is_none()
+    {
+        return Err(
+            "retrieved or reviewed evidence requires document_path to the local datasheet PDF"
+                .into(),
+        );
+    }
     if let Some(document_path) = args["document_path"].as_str() {
         use sha2::Digest as _;
         use std::io::Read as _;
-        let mut file = std::fs::File::open(document_path)
+        let canonical_path = std::fs::canonicalize(document_path).map_err(|error| {
+            format!("cannot resolve supplied document '{document_path}': {error}")
+        })?;
+        let mut file = std::fs::File::open(&canonical_path)
             .map_err(|error| format!("cannot open supplied document '{document_path}': {error}"))?;
+        let metadata = file.metadata().map_err(|error| {
+            format!("cannot inspect supplied document '{document_path}': {error}")
+        })?;
+        if metadata.len() > 32 * 1024 * 1024 {
+            return Err("supplied datasheet PDF exceeds the 32 MiB evidence limit".into());
+        }
+        let mut header = [0_u8; 5];
+        file.read_exact(&mut header)
+            .map_err(|error| format!("supplied document is not a readable PDF: {error}"))?;
+        if &header != b"%PDF-" {
+            return Err("supplied document is not a PDF (expected %PDF- header)".into());
+        }
+        use std::io::Seek as _;
+        file.rewind()
+            .map_err(|error| format!("cannot rewind supplied document: {error}"))?;
         let mut hasher = sha2::Sha256::new();
         let mut buffer = [0_u8; 64 * 1024];
         loop {
@@ -2134,6 +2319,7 @@ fn execute_record_datasheet_evidence(
             return Err("document_sha256 does not match the supplied document".into());
         }
         record.document_sha256 = Some(digest);
+        record.document_path = Some(canonical_path.to_string_lossy().into_owned());
     }
     let component = compiled
         .board
@@ -2149,6 +2335,36 @@ fn execute_record_datasheet_evidence(
     })?;
     let source = get_source_from_args(args)?;
     let hash = design_hash_for(args, file_name, &source, Some(&compiled.board));
+    if record.status == crate::datasheet::ReviewStatus::Reviewed {
+        if record.reviewed_pages.is_empty() {
+            return Err(
+                "reviewed evidence requires reviewed_pages returned by synth_inspect_datasheet"
+                    .into(),
+            );
+        }
+        let inspection_path =
+            crate::datasheet::inspection_path(&crate::datasheet::evidence_path(file_name));
+        let bytes = std::fs::read(&inspection_path).map_err(|_| {
+            "reviewed evidence requires prior synth_inspect_datasheet calls for this design and document".to_string()
+        })?;
+        let ledger: crate::datasheet::InspectionEvidence = serde_json::from_slice(&bytes)
+            .map_err(|error| format!("invalid datasheet inspection ledger: {error}"))?;
+        if ledger.schema_version != crate::datasheet::INSPECTION_SCHEMA
+            || ledger.design_sha256 != hash.sha256
+            || !ledger
+                .documents
+                .get(record.document_sha256.as_deref().unwrap_or_default())
+                .is_some_and(|inspected| {
+                    inspected.source_url == record.source_url.as_deref().unwrap_or_default()
+                        && record
+                            .reviewed_pages
+                            .iter()
+                            .all(|page| inspected.pages.contains_key(page))
+                })
+        {
+            return Err("reviewed_pages and source_url must match pages extracted from this exact PDF for the current design via synth_inspect_datasheet".into());
+        }
+    }
     record.part_id = part.id.as_str().to_owned();
     record.design_sha256 = hash.sha256.clone();
 
@@ -14054,12 +14270,62 @@ mod gate_outcome_tests {
     }
 
     fn record_datasheet(path: &Path, record: Value) -> Value {
-        call_tool(
-            "synth_record_datasheet_evidence",
-            &json!({ "file_path": path, "record": record }),
-            None,
-        )
-        .expect("record datasheet evidence")
+        use sha2::Digest as _;
+        let mut args = json!({ "file_path": path, "record": record });
+        if matches!(
+            args["record"]["status"].as_str(),
+            Some("retrieved" | "reviewed")
+        ) {
+            let document_path = path.with_file_name(format!(
+                "{}-datasheet.pdf",
+                args["record"]["refdes"].as_str().unwrap()
+            ));
+            std::fs::write(&document_path, b"%PDF-1.4\nfixture datasheet\n%%EOF\n").unwrap();
+            args["document_path"] = json!(document_path);
+            if args["record"]["status"] == "reviewed" {
+                args["record"]["reviewed_pages"] = json!([1]);
+                args["record"]["claim_citations"] = json!([
+                    {
+                        "fact": "Forward voltage is 2.0 V",
+                        "page": 1,
+                        "quote": "Forward voltage is 2.0 V"
+                    },
+                    {
+                        "fact": "Package land pattern is 0603",
+                        "page": 1,
+                        "quote": "Package land pattern is 0603"
+                    }
+                ]);
+                let compile_args = json!({ "file_path": path });
+                let compiled = compile_design(&compile_args, None).unwrap();
+                let source = get_source_from_args(&compile_args).unwrap();
+                let hash = design_hash_for(
+                    &compile_args,
+                    path.to_str().unwrap(),
+                    &source,
+                    Some(&compiled.board),
+                );
+                let bytes = std::fs::read(args["document_path"].as_str().unwrap()).unwrap();
+                let document_sha256 = sha2::Sha256::digest(bytes)
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>();
+                args["record"]["document_sha256"] = json!(document_sha256);
+                crate::datasheet::record_inspection(
+                    &crate::datasheet::evidence_path(path.to_str().unwrap()),
+                    &hash.sha256,
+                    &document_sha256,
+                    args["record"]["source_url"].as_str().unwrap(),
+                    &[(
+                        1,
+                        "Forward voltage is 2.0 V\nPackage land pattern is 0603\n".into(),
+                    )],
+                )
+                .unwrap();
+            }
+        }
+        call_tool("synth_record_datasheet_evidence", &args, None)
+            .expect("record datasheet evidence")
     }
 
     #[test]
@@ -14099,6 +14365,32 @@ mod gate_outcome_tests {
                 .to_string()
                 .contains("required_component_cannot_be_exempted")
         );
+        for refdes in ["R2", "R1"] {
+            record_datasheet(
+                &path,
+                json!({
+                    "refdes": refdes,
+                    "classification": "exempt",
+                    "exemption_reason": "qualification fixture: no unique manufacturer datasheet requirement",
+                }),
+            );
+        }
+        record_datasheet(
+            &path,
+            json!({
+                "refdes": "D1",
+                "classification": "exempt",
+                "exemption_reason": "fixture exemption",
+            }),
+        );
+        let identified_part =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&identified_part), "fail");
+        assert!(
+            identified_part["datasheet_findings"]
+                .to_string()
+                .contains("exact MPN is available")
+        );
         let out_dir = dir.path().join("blocked-fabrication");
         let refused_export = call_tool(
             "synth_export",
@@ -14112,16 +14404,6 @@ mod gate_outcome_tests {
         );
         assert!(!out_dir.exists(), "blocked export wrote output files");
 
-        for refdes in ["R2", "R1"] {
-            record_datasheet(
-                &path,
-                json!({
-                    "refdes": refdes,
-                    "classification": "exempt",
-                    "exemption_reason": "qualification fixture: no unique manufacturer datasheet requirement",
-                }),
-            );
-        }
         let compiled = compile_design(&json!({ "file_path": path }), None).unwrap();
         let led = compiled
             .board
@@ -14159,6 +14441,56 @@ mod gate_outcome_tests {
         let evidence_path = crate::datasheet::evidence_path(path.to_str().unwrap());
         let mut evidence: crate::datasheet::DatasheetEvidence =
             serde_json::from_slice(&std::fs::read(&evidence_path).unwrap()).unwrap();
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .claim_citations[0]
+            .quote = "Forward voltage is actually 4.8 V".into();
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let unsupported_claim =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&unsupported_claim), "fail");
+        assert!(
+            unsupported_claim["datasheet_findings"]
+                .to_string()
+                .contains("citation_not_in_source")
+        );
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .claim_citations[0]
+            .quote = "Forward voltage is 2.0 V".into();
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let document_path = evidence
+            .parts
+            .iter()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .document_path
+            .clone()
+            .unwrap();
+        std::fs::write(&document_path, b"%PDF-1.4\nchanged datasheet\n%%EOF\n").unwrap();
+        let changed_document =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&changed_document), "blocked");
+        assert!(
+            changed_document["datasheet_findings"]
+                .to_string()
+                .contains("document_changed")
+        );
+        std::fs::write(&document_path, b"%PDF-1.4\nfixture datasheet\n%%EOF\n").unwrap();
         evidence
             .parts
             .iter_mut()
@@ -14277,6 +14609,35 @@ mod gate_outcome_tests {
                 .to_string()
                 .contains("stale_evidence")
         );
+    }
+
+    #[test]
+    fn inspect_datasheet_returns_requested_pages_and_persists_hash_bound_inspection() {
+        if std::process::Command::new("pdftotext")
+            .arg("-v")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = design(&dir);
+        let pdf = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../qualification/class-b/usb-uart/images/schematic.pdf");
+        let result = call_tool(
+            "synth_inspect_datasheet",
+            &json!({
+                "file_path": path,
+                "document_path": pdf,
+                "source_url": "https://manufacturer.example/usb-uart.pdf",
+                "pages": [1]
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(result["pages"][0]["page"], 1, "{result}");
+        assert!(result["pages"][0]["text"].as_str().is_some(), "{result}");
+        assert!(Path::new(result["inspection_path"].as_str().unwrap()).exists());
     }
 
     fn missing_router() -> Value {
