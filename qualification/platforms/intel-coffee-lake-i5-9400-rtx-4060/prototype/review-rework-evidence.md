@@ -22,6 +22,6 @@ No ERC result is claimed yet because a schematic has not been exported and check
 
 ## CI and delivery
 
-The branch now contains merge commit `fd0406658` with current `main`; GitHub reports the PR mergeable. Focused JLCPCB profile and validation tests, the Synth importer regression test, and `cargo fmt --all -- --check` pass locally. No Actions run was visible for the pushed merge commit when this evidence was updated.
+The branch now contains merge commit `fd0406658` with current `main`; GitHub reports the PR mergeable. Focused JLCPCB profile and validation tests, the Synth importer regression test, and `cargo fmt --all -- --check` pass locally. No Actions run is visible for the latest pushed commit.
 
 The board remains a prototype with 50 DRC errors, including 14 shorts. The J14 copper repair is committed and pushed, but the remaining shorts and electrical-design gaps are open. It is not safe to power or fabricate.
