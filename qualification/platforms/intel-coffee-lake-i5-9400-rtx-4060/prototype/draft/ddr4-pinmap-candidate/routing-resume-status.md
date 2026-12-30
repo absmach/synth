@@ -14,4 +14,4 @@ Prior targeted KRT batches reduced DRC errors from 156 to 65 and shorts from 57 
 - Review and correct J16 and J17–J19 rear-I/O placement against the case opening and mating-face direction.
 - Complete the remaining reset, CPU power-stage, PCH clock, PCIe/HDMI/audio support, and decoupling review items.
 - Export a Synth schematic and record KiCad ERC; electrical pin maps and power design remain unverified.
-- Update the PR with the final board image and evidence only after those results are refreshed.
+- PR #731's body now shows exact parity, the zero-short DRC result, prototype limits, and the current top/bottom 3D render links; CI is pending on the pushed head.

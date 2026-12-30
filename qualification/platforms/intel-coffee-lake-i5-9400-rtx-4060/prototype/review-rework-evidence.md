@@ -21,6 +21,6 @@ No ERC result is claimed yet because a schematic has not been exported and check
 
 ## CI and delivery
 
-The branch now contains merge commit `fd0406658` with current `main`; GitHub reports the PR mergeable. Focused JLCPCB profile and validation tests, the Synth importer regression test, and `cargo fmt --all -- --check` pass locally. No Actions run is visible for the latest pushed commit.
+The branch contains merge commit `32770e4cd` with current `main`; GitHub reports PR #731 mergeable. The focused JLCPCB via-fill test, the Synth importer regression test, and `cargo fmt --all -- --check` pass locally. GitHub Actions for the pushed head `eae6d5552` are pending. The PR description links the top and bottom 3D component renders and the current hash-bound parity and DRC reports.
 
 The current pushed checkpoint has exact parity (230 components, 488 nets, and 1,711 connected pad endpoints) and no short pairs. KiCad reports 28 error-severity violations, 54 warnings, and three unconnected GND-zone findings (31 total DRC errors). Electrical-design gaps remain open; do not power or fabricate this board.
