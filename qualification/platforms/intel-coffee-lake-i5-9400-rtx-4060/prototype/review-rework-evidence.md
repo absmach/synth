@@ -24,4 +24,4 @@ No ERC result is claimed yet because a schematic has not been exported and check
 
 The branch now contains merge commit `fd0406658` with current `main`; GitHub reports the PR mergeable. Focused JLCPCB profile and validation tests, the Synth importer regression test, and `cargo fmt --all -- --check` pass locally. No Actions run is visible for the latest pushed commit.
 
-The board remains a prototype with 50 DRC errors, including 14 shorts. The J14 copper repair is committed and pushed, but the remaining shorts and electrical-design gaps are open. It is not safe to power or fabricate.
+The current local checkpoint has exact parity (230 components, 488 nets, and 1,711 connected pad endpoints) and no short pairs. KiCad reports 28 error-severity violations, 54 warnings, and three unconnected GND-zone findings (31 total DRC errors). This local routing update has not yet been committed or pushed. Electrical-design gaps remain open; do not power or fabricate this board.

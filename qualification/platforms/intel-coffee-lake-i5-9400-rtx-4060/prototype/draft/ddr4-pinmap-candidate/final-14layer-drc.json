@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-30T03:45:41",
+    "date": "2026-12-30T10:26:43",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -32,7 +32,77 @@
     "kicad_version": "10.0.9",
     "schematic_parity": [],
     "source": "i5_9400_b360_ddr_signal_150_217.kicad_pcb",
-    "unconnected_items": [],
+    "unconnected_items": [
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Zone [GND] on F.Cu, priority 1",
+                    "pos": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "uuid": "9678fced-78dc-5e15-9724-90339c92e54e"
+                },
+                {
+                    "description": "Zone [GND] on F.Cu, priority 1",
+                    "pos": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "uuid": "9678fced-78dc-5e15-9724-90339c92e54e"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Zone [GND] on F.Cu, priority 1",
+                    "pos": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "uuid": "9678fced-78dc-5e15-9724-90339c92e54e"
+                },
+                {
+                    "description": "Zone [GND] on F.Cu, priority 1",
+                    "pos": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "uuid": "9678fced-78dc-5e15-9724-90339c92e54e"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Zone [GND] on In3.Cu, priority 1",
+                    "pos": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "uuid": "982917a0-1fb0-50f3-bc2d-c0fdfee7e59a"
+                },
+                {
+                    "description": "Zone [GND] on F.Cu, priority 1",
+                    "pos": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "uuid": "9678fced-78dc-5e15-9724-90339c92e54e"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        }
+    ],
     "violations": [
         {
             "description": "Front solder mask aperture bridges items with different nets",
@@ -104,6 +174,29 @@
             "type": "solder_mask_bridge"
         },
         {
+            "description": "Rear solder mask aperture bridges items with different nets",
+            "items": [
+                {
+                    "description": "Via [net_249] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 135.0,
+                        "y": 95.4
+                    },
+                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
+                },
+                {
+                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
+                    "pos": {
+                        "x": 135.0625,
+                        "y": 94.95
+                    },
+                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
+                }
+            ],
+            "severity": "error",
+            "type": "solder_mask_bridge"
+        },
+        {
             "description": "Front solder mask aperture bridges items with different nets",
             "items": [
                 {
@@ -150,52 +243,6 @@
             "type": "solder_mask_bridge"
         },
         {
-            "description": "Rear solder mask aperture bridges items with different nets",
-            "items": [
-                {
-                    "description": "Via [net_238] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 135.6,
-                        "y": 93.0
-                    },
-                    "uuid": "2a77c2f5-15a7-5b47-84e0-8493f8b70eaa"
-                },
-                {
-                    "description": "Pad 2 [DIMM_SMBCLK_PCH] of Q1 on B.Cu",
-                    "pos": {
-                        "x": 135.0625,
-                        "y": 93.05
-                    },
-                    "uuid": "f149f9dc-13f9-51d2-adb2-06ae3bed22ce"
-                }
-            ],
-            "severity": "error",
-            "type": "solder_mask_bridge"
-        },
-        {
-            "description": "Rear solder mask aperture bridges items with different nets",
-            "items": [
-                {
-                    "description": "Via [net_249] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 135.0,
-                        "y": 95.4
-                    },
-                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
-                },
-                {
-                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
-                    "pos": {
-                        "x": 135.0625,
-                        "y": 94.95
-                    },
-                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
-                }
-            ],
-            "severity": "error",
-            "type": "solder_mask_bridge"
-        },
-        {
             "description": "Thermal relief connection to zone incomplete (layer F.Cu; 1 spokes connected to isolated island)",
             "items": [
                 {
@@ -213,29 +260,6 @@
                         "y": 60.0
                     },
                     "uuid": "295698c8-9129-5333-a788-025dd10fb95f"
-                }
-            ],
-            "severity": "error",
-            "type": "starved_thermal"
-        },
-        {
-            "description": "Thermal relief connection to zone incomplete (layer F.Cu; 3 spokes connected to isolated island)",
-            "items": [
-                {
-                    "description": "Zone [GND] on F.Cu, priority 1",
-                    "pos": {
-                        "x": 0.5,
-                        "y": 0.5
-                    },
-                    "uuid": "9678fced-78dc-5e15-9724-90339c92e54e"
-                },
-                {
-                    "description": "PTH pad 4 [GND] of J10",
-                    "pos": {
-                        "x": 87.6,
-                        "y": 60.0
-                    },
-                    "uuid": "98aafb34-fefe-5595-89a9-9f761a223ac9"
                 }
             ],
             "severity": "error",
@@ -341,61 +365,15 @@
             "type": "courtyards_overlap"
         },
         {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0865 mm)",
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0561 mm)",
             "items": [
                 {
-                    "description": "Via [net_44] on F.Cu - B.Cu",
+                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 9.1924 mm",
                     "pos": {
-                        "x": 103.5,
-                        "y": 104.7
+                        "x": 17.5,
+                        "y": 35.5
                     },
-                    "uuid": "7d65eece-2636-50ff-8308-b89dd97d3685"
-                },
-                {
-                    "description": "Track [net_176] on B.Cu, length 8.6000 mm",
-                    "pos": {
-                        "x": 103.0,
-                        "y": 104.4
-                    },
-                    "uuid": "d322592f-61fd-52f9-830d-0cea623769a5"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0410 mm)",
-            "items": [
-                {
-                    "description": "Via [net_44] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 103.5,
-                        "y": 104.7
-                    },
-                    "uuid": "7d65eece-2636-50ff-8308-b89dd97d3685"
-                },
-                {
-                    "description": "Track [net_253] on In4.Cu, length 42.5502 mm",
-                    "pos": {
-                        "x": 76.0,
-                        "y": 131.8592
-                    },
-                    "uuid": "c12c9516-50dc-5513-baff-13bdf0795ab4"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0618 mm)",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 11.0,
-                        "y": 29.0
-                    },
-                    "uuid": "22a58179-ea5a-591c-a2b6-5422430c2515"
+                    "uuid": "473888b2-41c0-5d62-a57e-a53cd1aa0392"
                 },
                 {
                     "description": "Pad 12 [net_365] of J14 on F.Cu",
@@ -413,35 +391,12 @@
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0618 mm)",
             "items": [
                 {
-                    "description": "Pad 14 [<no net>] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 28.25
-                    },
-                    "uuid": "4fb487ef-966e-54ae-ad86-462df58882c7"
-                },
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 0.2828 mm",
+                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 1.0000 mm",
                     "pos": {
                         "x": 11.0,
-                        "y": 28.0
+                        "y": 29.0
                     },
-                    "uuid": "71e9d1cf-3ab0-5944-a47e-09909c4d9195"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0561 mm)",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 9.1924 mm",
-                    "pos": {
-                        "x": 17.5,
-                        "y": 35.5
-                    },
-                    "uuid": "473888b2-41c0-5d62-a57e-a53cd1aa0392"
+                    "uuid": "22a58179-ea5a-591c-a2b6-5422430c2515"
                 },
                 {
                     "description": "Pad 12 [net_365] of J14 on F.Cu",
@@ -479,29 +434,6 @@
             "type": "clearance"
         },
         {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0875 mm)",
-            "items": [
-                {
-                    "description": "Pad BD49 [VCCRTC] of U2 on F.Cu",
-                    "pos": {
-                        "x": 135.925,
-                        "y": 177.675
-                    },
-                    "uuid": "66fdde73-5dc3-5511-b7f4-15b270860061"
-                },
-                {
-                    "description": "Track [PCH_PWROK] on F.Cu, length 0.1414 mm",
-                    "pos": {
-                        "x": 135.6,
-                        "y": 177.3
-                    },
-                    "uuid": "7b7dacb6-fcee-5765-8d74-82853493195c"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0415 mm)",
             "items": [
                 {
@@ -519,6 +451,29 @@
                         "y": 177.4
                     },
                     "uuid": "a9fa79f7-4eb7-5540-8275-f2c659d3488d"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0875 mm)",
+            "items": [
+                {
+                    "description": "Pad BD49 [VCCRTC] of U2 on F.Cu",
+                    "pos": {
+                        "x": 135.925,
+                        "y": 177.675
+                    },
+                    "uuid": "66fdde73-5dc3-5511-b7f4-15b270860061"
+                },
+                {
+                    "description": "Track [PCH_PWROK] on F.Cu, length 0.1414 mm",
+                    "pos": {
+                        "x": 135.6,
+                        "y": 177.3
+                    },
+                    "uuid": "7b7dacb6-fcee-5765-8d74-82853493195c"
                 }
             ],
             "severity": "error",
@@ -548,50 +503,27 @@
             "type": "clearance"
         },
         {
-            "description": "Items shorting two nets (nets net_363 and net_150)",
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0761 mm)",
             "items": [
                 {
-                    "description": "Via [net_363] on F.Cu - B.Cu",
+                    "description": "Pad 4 [<no net>] of U24 on B.Cu",
                     "pos": {
-                        "x": 104.3,
-                        "y": 108.3
+                        "x": 133.35,
+                        "y": 178.095
                     },
-                    "uuid": "35df927d-eec1-54fd-832a-4f21912c18e2"
+                    "uuid": "60882d07-d6b7-5e8b-9ad0-cc729c56c588"
                 },
                 {
-                    "description": "Track [net_150] on In3.Cu, length 4.8083 mm",
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 102.9,
-                        "y": 109.7
+                        "x": 134.1,
+                        "y": 177.5
                     },
-                    "uuid": "d583cc4a-8782-59c2-bb1c-1ce21f414a5f"
+                    "uuid": "de74c475-f8b8-599d-b907-a1b2342e5bd8"
                 }
             ],
             "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets net_363 and net_360)",
-            "items": [
-                {
-                    "description": "Via [net_363] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 104.3,
-                        "y": 108.3
-                    },
-                    "uuid": "35df927d-eec1-54fd-832a-4f21912c18e2"
-                },
-                {
-                    "description": "Track [net_360] on In10.Cu, length 11.5966 mm",
-                    "pos": {
-                        "x": 96.9,
-                        "y": 101.0
-                    },
-                    "uuid": "5bc3f394-e3b7-50a7-b43e-09f2193ca5cf"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
+            "type": "clearance"
         },
         {
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0812 mm)",
@@ -640,69 +572,23 @@
             "type": "clearance"
         },
         {
-            "description": "Items shorting two nets (nets net_275 and net_68)",
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0618 mm)",
             "items": [
                 {
-                    "description": "Track [net_275] on In4.Cu, length 51.7602 mm",
+                    "description": "Pad 14 [<no net>] of J14 on F.Cu",
                     "pos": {
-                        "x": 115.4,
-                        "y": 98.5
+                        "x": 10.0,
+                        "y": 28.25
                     },
-                    "uuid": "dc100361-ab76-5108-9df7-5a0d2df90f76"
+                    "uuid": "4fb487ef-966e-54ae-ad86-462df58882c7"
                 },
                 {
-                    "description": "Via [net_68] on F.Cu - B.Cu",
+                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 0.2828 mm",
                     "pos": {
-                        "x": 104.5,
-                        "y": 109.3
+                        "x": 11.0,
+                        "y": 28.0
                     },
-                    "uuid": "e26df982-a0a3-54b7-b144-8bc529f0f5ee"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0865 mm)",
-            "items": [
-                {
-                    "description": "Track [net_269] on In9.Cu, length 12.9000 mm",
-                    "pos": {
-                        "x": 118.8,
-                        "y": 114.0
-                    },
-                    "uuid": "39791b01-b35b-5b31-8fb5-b30adf62ddb2"
-                },
-                {
-                    "description": "Via [net_154] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 119.1,
-                        "y": 123.9
-                    },
-                    "uuid": "4ddaa935-7660-53d3-bbc7-a7b0ee6e19f2"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0761 mm)",
-            "items": [
-                {
-                    "description": "Pad 4 [<no net>] of U24 on B.Cu",
-                    "pos": {
-                        "x": 133.35,
-                        "y": 178.095
-                    },
-                    "uuid": "60882d07-d6b7-5e8b-9ad0-cc729c56c588"
-                },
-                {
-                    "description": "Via [+3V3] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 134.1,
-                        "y": 177.5
-                    },
-                    "uuid": "de74c475-f8b8-599d-b907-a1b2342e5bd8"
+                    "uuid": "71e9d1cf-3ab0-5944-a47e-09909c4d9195"
                 }
             ],
             "severity": "error",
@@ -732,282 +618,6 @@
             "type": "clearance"
         },
         {
-            "description": "Items shorting two nets (nets net_243 and net_363)",
-            "items": [
-                {
-                    "description": "Track [net_243] on In2.Cu, length 98.2878 mm",
-                    "pos": {
-                        "x": 116.9,
-                        "y": 95.5
-                    },
-                    "uuid": "2f87558f-8152-5011-b47d-0b117d671d77"
-                },
-                {
-                    "description": "Via [net_363] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 104.3,
-                        "y": 108.3
-                    },
-                    "uuid": "35df927d-eec1-54fd-832a-4f21912c18e2"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets net_238 and DIMM_SMBCLK_PCH)",
-            "items": [
-                {
-                    "description": "Via [net_238] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 135.6,
-                        "y": 93.0
-                    },
-                    "uuid": "2a77c2f5-15a7-5b47-84e0-8493f8b70eaa"
-                },
-                {
-                    "description": "Pad 2 [DIMM_SMBCLK_PCH] of Q1 on B.Cu",
-                    "pos": {
-                        "x": 135.0625,
-                        "y": 93.05
-                    },
-                    "uuid": "f149f9dc-13f9-51d2-adb2-06ae3bed22ce"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0865 mm)",
-            "items": [
-                {
-                    "description": "Track [net_193] on In9.Cu, length 13.4000 mm",
-                    "pos": {
-                        "x": 119.4,
-                        "y": 112.85
-                    },
-                    "uuid": "336a67cc-e51d-5e4c-90d7-a04174d742c2"
-                },
-                {
-                    "description": "Via [net_154] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 119.1,
-                        "y": 123.9
-                    },
-                    "uuid": "4ddaa935-7660-53d3-bbc7-a7b0ee6e19f2"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Items shorting two nets (nets net_174 and net_206)",
-            "items": [
-                {
-                    "description": "Via [net_174] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 112.7,
-                        "y": 125.7
-                    },
-                    "uuid": "1ee5aab3-d2b6-5f81-b43a-360fe8bccb13"
-                },
-                {
-                    "description": "Track [net_206] on In3.Cu, length 5.2000 mm",
-                    "pos": {
-                        "x": 112.55,
-                        "y": 128.45
-                    },
-                    "uuid": "331d6d8d-a71d-5718-8947-040a5106d0b1"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets net_174 and net_207)",
-            "items": [
-                {
-                    "description": "Via [net_174] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 112.7,
-                        "y": 125.7
-                    },
-                    "uuid": "1ee5aab3-d2b6-5f81-b43a-360fe8bccb13"
-                },
-                {
-                    "description": "Track [net_207] on In4.Cu, length 8.0610 mm",
-                    "pos": {
-                        "x": 115.1,
-                        "y": 127.8
-                    },
-                    "uuid": "ad7af12c-4034-5063-bb2e-e4e18c148207"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0101 mm)",
-            "items": [
-                {
-                    "description": "Via [net_174] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 112.7,
-                        "y": 125.7
-                    },
-                    "uuid": "1ee5aab3-d2b6-5f81-b43a-360fe8bccb13"
-                },
-                {
-                    "description": "Track [net_195] on In6.Cu, length 1.5556 mm",
-                    "pos": {
-                        "x": 111.4,
-                        "y": 126.9
-                    },
-                    "uuid": "922d2ee6-8118-5148-9aa7-f3859c8a2355"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Items shorting two nets (nets net_174 and net_263)",
-            "items": [
-                {
-                    "description": "Via [net_174] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 112.7,
-                        "y": 125.7
-                    },
-                    "uuid": "1ee5aab3-d2b6-5f81-b43a-360fe8bccb13"
-                },
-                {
-                    "description": "Track [net_263] on In7.Cu, length 41.2000 mm",
-                    "pos": {
-                        "x": 112.6,
-                        "y": 97.3
-                    },
-                    "uuid": "ccbf054a-e8ec-5f60-8d28-604dc0b54025"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0693 mm)",
-            "items": [
-                {
-                    "description": "Via [net_154] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 119.1,
-                        "y": 123.9
-                    },
-                    "uuid": "4ddaa935-7660-53d3-bbc7-a7b0ee6e19f2"
-                },
-                {
-                    "description": "Track [net_177] on In4.Cu, length 6.2225 mm",
-                    "pos": {
-                        "x": 121.7,
-                        "y": 126.1
-                    },
-                    "uuid": "6478a3b9-faba-5c22-a84c-5d1be74ac62b"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Items shorting two nets (nets net_154 and net_165)",
-            "items": [
-                {
-                    "description": "Via [net_154] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 119.1,
-                        "y": 123.9
-                    },
-                    "uuid": "4ddaa935-7660-53d3-bbc7-a7b0ee6e19f2"
-                },
-                {
-                    "description": "Track [net_165] on In7.Cu, length 8.2731 mm",
-                    "pos": {
-                        "x": 118.0,
-                        "y": 124.9
-                    },
-                    "uuid": "8a5aa9af-ab89-5574-acc7-d47e890a1b5a"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets net_112 and net_82)",
-            "items": [
-                {
-                    "description": "Track [net_112] on In8.Cu, length 19.2333 mm",
-                    "pos": {
-                        "x": 94.8,
-                        "y": 103.05
-                    },
-                    "uuid": "409c938f-7c70-55b7-85df-8c63850d566a"
-                },
-                {
-                    "description": "Via [net_82] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 103.5,
-                        "y": 112.0
-                    },
-                    "uuid": "552f5068-8e6d-5128-8714-6fad1801b6a6"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets net_82 and net_358)",
-            "items": [
-                {
-                    "description": "Via [net_82] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 103.5,
-                        "y": 112.0
-                    },
-                    "uuid": "552f5068-8e6d-5128-8714-6fad1801b6a6"
-                },
-                {
-                    "description": "Track [net_358] on In7.Cu, length 5.2000 mm",
-                    "pos": {
-                        "x": 99.3,
-                        "y": 111.9
-                    },
-                    "uuid": "fdf757c8-6460-5d91-9992-8aef5955b706"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets net_82 and net_111)",
-            "items": [
-                {
-                    "description": "Via [net_82] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 103.5,
-                        "y": 112.0
-                    },
-                    "uuid": "552f5068-8e6d-5128-8714-6fad1801b6a6"
-                },
-                {
-                    "description": "Track [net_111] on In8.Cu, length 21.3546 mm",
-                    "pos": {
-                        "x": 91.9,
-                        "y": 100.6
-                    },
-                    "uuid": "dd824fbd-d162-5f90-966f-4a3c64ceb7bf"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0121 mm)",
             "items": [
                 {
@@ -1031,96 +641,50 @@
             "type": "clearance"
         },
         {
-            "description": "Items shorting two nets (nets net_63 and net_68)",
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0865 mm)",
             "items": [
                 {
-                    "description": "Via [net_63] on F.Cu - B.Cu",
+                    "description": "Via [net_44] on F.Cu - B.Cu",
                     "pos": {
                         "x": 103.5,
-                        "y": 108.3
+                        "y": 104.7
                     },
-                    "uuid": "931f3c39-5c6c-5180-8b54-0d5537f6e82b"
+                    "uuid": "7d65eece-2636-50ff-8308-b89dd97d3685"
                 },
                 {
-                    "description": "Track [net_68] on In12.Cu, length 11.7380 mm",
+                    "description": "Track [net_176] on B.Cu, length 8.6000 mm",
                     "pos": {
-                        "x": 105.0,
-                        "y": 109.6
+                        "x": 103.0,
+                        "y": 104.4
                     },
-                    "uuid": "93f5d179-6d6a-5a3b-916b-6396a6f6be7d"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets net_31 and net_2)",
-            "items": [
-                {
-                    "description": "Via [net_31] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 108.1,
-                        "y": 101.9
-                    },
-                    "uuid": "0ff754b9-e5b3-5e54-907e-73d2fb620cb7"
-                },
-                {
-                    "description": "Track [net_2] on B.Cu, length 14.2000 mm",
-                    "pos": {
-                        "x": 117.5,
-                        "y": 102.0
-                    },
-                    "uuid": "286d58e6-ae1d-5a83-9f88-cdfd61a1aa6b"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0121 mm)",
-            "items": [
-                {
-                    "description": "Via [net_31] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 108.1,
-                        "y": 101.9
-                    },
-                    "uuid": "0ff754b9-e5b3-5e54-907e-73d2fb620cb7"
-                },
-                {
-                    "description": "Track [net_276] on In5.Cu, length 32.8098 mm",
-                    "pos": {
-                        "x": 111.8,
-                        "y": 98.5
-                    },
-                    "uuid": "5f0ba006-0909-5fdf-b9b0-ac6956adad84"
+                    "uuid": "d322592f-61fd-52f9-830d-0cea623769a5"
                 }
             ],
             "severity": "error",
             "type": "clearance"
         },
         {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.0000 mm)",
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0410 mm)",
             "items": [
                 {
-                    "description": "Pad 2 [PCH_VCCPRIM_1P05] of L10 on B.Cu",
+                    "description": "Via [net_44] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 144.075,
-                        "y": 185.0
+                        "x": 103.5,
+                        "y": 104.7
                     },
-                    "uuid": "97db734d-c02f-5e5c-871f-75d881fe2ff7"
+                    "uuid": "7d65eece-2636-50ff-8308-b89dd97d3685"
                 },
                 {
-                    "description": "Via [PCH_RTCX2] on F.Cu - B.Cu",
+                    "description": "Track [net_253] on In4.Cu, length 42.5502 mm",
                     "pos": {
-                        "x": 144.8,
-                        "y": 185.1
+                        "x": 76.0,
+                        "y": 131.8592
                     },
-                    "uuid": "3bb14d22-c17c-5c2b-bbb7-812f43878f7a"
+                    "uuid": "c12c9516-50dc-5513-baff-13bdf0795ab4"
                 }
             ],
             "severity": "error",
-            "type": "hole_clearance"
+            "type": "clearance"
         },
         {
             "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.1000 mm)",
@@ -1149,20 +713,20 @@
             "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.0000 mm)",
             "items": [
                 {
-                    "description": "Pad 2 [DIMM_SMBCLK_PCH] of Q1 on B.Cu",
+                    "description": "Pad 2 [PCH_VCCPRIM_1P05] of L10 on B.Cu",
                     "pos": {
-                        "x": 135.0625,
-                        "y": 93.05
+                        "x": 144.075,
+                        "y": 185.0
                     },
-                    "uuid": "f149f9dc-13f9-51d2-adb2-06ae3bed22ce"
+                    "uuid": "97db734d-c02f-5e5c-871f-75d881fe2ff7"
                 },
                 {
-                    "description": "Via [net_238] on F.Cu - B.Cu",
+                    "description": "Via [PCH_RTCX2] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 135.6,
-                        "y": 93.0
+                        "x": 144.8,
+                        "y": 185.1
                     },
-                    "uuid": "2a77c2f5-15a7-5b47-84e0-8493f8b70eaa"
+                    "uuid": "3bb14d22-c17c-5c2b-bbb7-812f43878f7a"
                 }
             ],
             "severity": "error",
@@ -1871,6 +1435,21 @@
             ],
             "severity": "warning",
             "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [net_4] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 48.7,
+                        "y": 36.4
+                    },
+                    "uuid": "417dd4ed-7e35-5ad6-b42f-544d5f33dfd5"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
         },
         {
             "description": "Track has unconnected end",
