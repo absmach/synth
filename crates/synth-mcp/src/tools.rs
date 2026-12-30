@@ -139,7 +139,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_record_datasheet_evidence".into(),
-            description: "Record part scope or datasheet review. Reviews need exact part identity, source revision, pages, facts, decisions, pin map, and reviewer. Optional files are hashed; retrieval alone is not review.".into(),
+            description: "Record part scope or datasheet review. For each required part, look up its exact MPN in synth_get_part_web or synth_search_registry_web, prefer the manufacturer datasheet (supplier datasheet links are acceptable), retrieve it through the host or a supplied file, inspect it, then record exact identity, source revision, pages, facts, decisions, pin map, and reviewer. Use status=retrieved until review is complete; retrieval alone blocks fabrication. Optional local files are hashed.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -2107,9 +2107,22 @@ fn execute_record_datasheet_evidence(
     .map_err(|error| format!("invalid datasheet evidence record: {error}"))?;
     if let Some(document_path) = args["document_path"].as_str() {
         use sha2::Digest as _;
-        let bytes = std::fs::read(document_path)
-            .map_err(|error| format!("cannot read supplied document '{document_path}': {error}"))?;
-        let digest = sha2::Sha256::digest(bytes)
+        use std::io::Read as _;
+        let mut file = std::fs::File::open(document_path)
+            .map_err(|error| format!("cannot open supplied document '{document_path}': {error}"))?;
+        let mut hasher = sha2::Sha256::new();
+        let mut buffer = [0_u8; 64 * 1024];
+        loop {
+            let count = file.read(&mut buffer).map_err(|error| {
+                format!("cannot read supplied document '{document_path}': {error}")
+            })?;
+            if count == 0 {
+                break;
+            }
+            hasher.update(&buffer[..count]);
+        }
+        let digest = hasher
+            .finalize()
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
@@ -14158,7 +14171,7 @@ mod gate_outcome_tests {
         )
         .unwrap();
         let retrieved = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
-        assert_eq!(datasheet_gate_status(&retrieved), "fail", "{retrieved}");
+        assert_eq!(datasheet_gate_status(&retrieved), "blocked", "{retrieved}");
         assert!(
             retrieved["datasheet_findings"]
                 .to_string()

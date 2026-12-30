@@ -307,7 +307,7 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
         }
         if item.status == ReviewStatus::Retrieved {
             findings.push(format!("{}: retrieval_not_review (review sections/pages and record checked facts and design decisions)", component.refdes));
-            failed = true;
+            incomplete = true;
             continue;
         }
         let expected_pin_map: BTreeMap<String, String> = part
