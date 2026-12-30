@@ -147766,14 +147766,6 @@
 		(uuid "0c9a08a5-2ca3-5f2b-868a-e0910776142a")
 	)
 	(segment
-		(start 11.15 26.4)
-		(end 11.15 26.05)
-		(width 0.2)
-		(layer "F.Cu")
-		(net "GND")
-		(uuid "0e293d47-34fe-53f2-98c3-1f26909655c0")
-	)
-	(segment
 		(start 148.65 48.9)
 		(end 148.6 48.9)
 		(width 0.2)
@@ -148326,14 +148318,6 @@
 		(uuid "5c101bbb-7bf1-56b2-b010-dd5c5280ff2f")
 	)
 	(segment
-		(start 10.8 26.75)
-		(end 11.15 26.4)
-		(width 0.2)
-		(layer "F.Cu")
-		(net "GND")
-		(uuid "5eb6b991-526b-5e4c-888d-0639da0f10c1")
-	)
-	(segment
 		(start 18.7 35)
 		(end 18.8 34.9)
 		(width 0.127)
@@ -148540,14 +148524,6 @@
 		(layer "F.Cu")
 		(net "GND")
 		(uuid "7b77ab2d-7f02-5ec5-a87b-f5efe4c08ddc")
-	)
-	(segment
-		(start 11.05 31.05)
-		(end 11.05 30.65)
-		(width 0.2)
-		(layer "F.Cu")
-		(net "GND")
-		(uuid "7ca11fe3-da2f-53a9-848e-6afd1b82d62b")
 	)
 	(segment
 		(start 19 31)
@@ -148780,14 +148756,6 @@
 		(layer "F.Cu")
 		(net "GND")
 		(uuid "9e577e95-6b7b-5c5d-901a-8b215f664731")
-	)
-	(segment
-		(start 11.05 30.65)
-		(end 11.15 30.55)
-		(width 0.2)
-		(layer "F.Cu")
-		(net "GND")
-		(uuid "9f277b86-b372-55c2-9822-ea1e04f2abae")
 	)
 	(segment
 		(start 9.75 31.25)
@@ -149108,14 +149076,6 @@
 		(layer "F.Cu")
 		(net "GND")
 		(uuid "de0d4fa4-f07f-52f6-bdfa-0b8c5d4a6d61")
-	)
-	(segment
-		(start 10.85 31.25)
-		(end 11.05 31.05)
-		(width 0.2)
-		(layer "F.Cu")
-		(net "GND")
-		(uuid "de613f60-785a-5327-a3e0-7eae0e850c3c")
 	)
 	(segment
 		(start 18.7 35)
@@ -149534,14 +149494,6 @@
 		(uuid "439265d0-e078-5650-8b36-8e137f706ede")
 	)
 	(via
-		(at 11.15 26.05)
-		(size 0.46)
-		(drill 0.2)
-		(layers "F.Cu" "B.Cu")
-		(net "GND")
-		(uuid "464d92ff-9ee0-52e8-9a91-f26260fb83b6")
-	)
-	(via
 		(at 71.4 43.1)
 		(size 0.46)
 		(drill 0.2)
@@ -149692,14 +149644,6 @@
 		(layers "F.Cu" "B.Cu")
 		(net "GND")
 		(uuid "7295b2a4-794b-53b0-97d5-d8ac9caf8234")
-	)
-	(via
-		(at 11.15 30.55)
-		(size 0.46)
-		(drill 0.2)
-		(layers "F.Cu" "B.Cu")
-		(net "GND")
-		(uuid "73d89952-7fb6-50fb-b5b9-8bc15f48ce97")
 	)
 	(via
 		(at 122 242.5)
