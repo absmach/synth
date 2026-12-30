@@ -1155,6 +1155,7 @@ mod tests {
             .map(|(code, parts)| crate::contract::OverriddenFinding {
                 code: (*code).to_string(),
                 parts: parts.iter().map(|p| (*p).to_string()).collect(),
+                at_least_nm: None,
             })
             .collect();
         let finding = |kind: &str, items: &[&str]| DrcFinding {
