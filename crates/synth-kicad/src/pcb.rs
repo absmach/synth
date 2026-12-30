@@ -7965,7 +7965,7 @@ mod tests {
                 ("F.Fab", 49, 33),
                 ("B.Fab", 48, 35),
             ];
-            if let Sexp::List { children, .. } = build_layers(layer_count, &[]) {
+            if let Sexp::List { children, .. } = build_layers(layer_count, &[], false) {
                 for (name, legacy_id, modern_id) in expected_technical_ids {
                     let id = if layer_count == 2 {
                         legacy_id
