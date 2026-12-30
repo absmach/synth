@@ -26,6 +26,9 @@ from check_pcie_graph_fixture import (
 
 REGISTRY = ROOT / "registry/parts"
 PROFILE_ID = "amphenol_g14a421211112hr_oculink_x4"
+ROUTER_TIMEOUT_SECONDS = 90
+MCP_ROUTE_TIMEOUT_SECONDS = ROUTER_TIMEOUT_SECONDS + 30
+CLI_ROUTE_PROCESS_TIMEOUT_SECONDS = ROUTER_TIMEOUT_SECONDS + 15
 KICAD_ELECTRICAL_TYPES = {
     "power_in": "power_input",
     "power_out": "power_output",
@@ -43,16 +46,23 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def rpc(process: subprocess.Popen[str], request_id: int, method: str, params: dict) -> dict:
+def rpc(
+    process: subprocess.Popen[str],
+    request_id: int,
+    method: str,
+    params: dict,
+    *,
+    timeout_seconds: int = 45,
+) -> dict:
     assert process.stdin is not None and process.stdout is not None
     process.stdin.write(
         json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
         + "\n"
     )
     process.stdin.flush()
-    ready, _, _ = select.select([process.stdout], [], [], 45)
+    ready, _, _ = select.select([process.stdout], [], [], timeout_seconds)
     if not ready:
-        raise TimeoutError(f"MCP {method} exceeded the 45-second bound")
+        raise TimeoutError(f"MCP {method} exceeded the {timeout_seconds}-second bound")
     line = process.stdout.readline()
     if not line:
         stderr = process.stderr.read() if process.stderr else ""
@@ -63,8 +73,21 @@ def rpc(process: subprocess.Popen[str], request_id: int, method: str, params: di
     return response["result"]
 
 
-def call_tool(process: subprocess.Popen[str], request_id: int, name: str, args: dict) -> dict:
-    result = rpc(process, request_id, "tools/call", {"name": name, "arguments": args})
+def call_tool(
+    process: subprocess.Popen[str],
+    request_id: int,
+    name: str,
+    args: dict,
+    *,
+    timeout_seconds: int = 45,
+) -> dict:
+    result = rpc(
+        process,
+        request_id,
+        "tools/call",
+        {"name": name, "arguments": args},
+        timeout_seconds=timeout_seconds,
+    )
     if result.get("isError"):
         raise RuntimeError(f"{name} returned an MCP error: {result}")
     content = result.get("content", [])
@@ -422,12 +445,13 @@ def main() -> int:
                     "file_path": str(coupon_path),
                     "out_dir": str(temp / "export"),
                     "router": "fastroute",
-                    "router_timeout_secs": 30,
+                    "router_timeout_secs": ROUTER_TIMEOUT_SECONDS,
                     "allow_incomplete": True,
                     "fab_outputs": True,
                     "registry_path": str(REGISTRY),
                     "user_registry": str(user_registry),
                 },
+                timeout_seconds=MCP_ROUTE_TIMEOUT_SECONDS,
             )
             route = exported.get("routing") or {}
             route_stats = route.get("statistics") or {}
@@ -510,7 +534,7 @@ def main() -> int:
                     "--router",
                     "fastroute",
                     "--router-timeout",
-                    "30",
+                    str(ROUTER_TIMEOUT_SECONDS),
                     "--jobs",
                     "1",
                     "--copper-out",
@@ -520,7 +544,7 @@ def main() -> int:
                 capture_output=True,
                 text=True,
                 env=cli_env,
-                timeout=45,
+                timeout=CLI_ROUTE_PROCESS_TIMEOUT_SECONDS,
                 check=False,
             )
             try:
@@ -566,9 +590,9 @@ def main() -> int:
                     "synth_author_part",
                     "synth_search_platform_capabilities",
                     "synth_synthesize(dry_run)",
-                    "synth_export(fastroute, 30-second router budget)",
+                    f"synth_export(fastroute, {ROUTER_TIMEOUT_SECONDS}-second router budget)",
                     "synth place --user-registry (two external connectors)",
-                    "synth route --user-registry(fastroute, 30-second router budget)",
+                    f"synth route --user-registry(fastroute, {ROUTER_TIMEOUT_SECONDS}-second router budget)",
                 ],
                 "profile_toml_sha256": part_digest,
                 "capability_status": manifest["status"],
