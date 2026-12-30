@@ -7814,6 +7814,33 @@ fn export_kicad(
         }
         None => board,
     };
+    let design_hash = synth_mcp::tools::design_hash_for(
+        &serde_json::json!({ "file_path": file }),
+        &file,
+        &source,
+        Some(board),
+    );
+    let (datasheet_gate, datasheet_findings) = synth_mcp::datasheet::gate(
+        board,
+        &synth_mcp::datasheet::evidence_path(&file),
+        &design_hash.sha256,
+    );
+    if !matches!(
+        datasheet_gate.status,
+        synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+    ) && !allow_incomplete
+    {
+        error!(
+            "[E-SYNTH-EXPORT-DATASHEET-001] datasheet evidence is incomplete; export stopped before writing fabrication files"
+        );
+        for finding in datasheet_findings {
+            error!("{finding}");
+        }
+        error!(
+            "record required/exempt classifications and current reviewed evidence with synth_record_datasheet_evidence, or export a non-fabrication draft with --allow-incomplete"
+        );
+        return Ok(1);
+    }
     // No named router: the design selects (Tau by default, FastRoute when
     // Tau is unavailable, or KiCadRoutingTools
     // for an escape request).
@@ -8239,6 +8266,24 @@ fn export_kicad(
 
     let production = !fab.is_empty();
     let mut native = Vec::new();
+    let mut datasheet_native = NativeCheckEvidence::concluded(
+        "datasheet_evidence",
+        "Synth MCP evidence gate",
+        Vec::new(),
+        usize::from(datasheet_gate.status != synth_diagnostics::GateStatus::Pass),
+    );
+    datasheet_native.status = match datasheet_gate.status {
+        synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty => {
+            NativeCheckStatus::Pass
+        }
+        synth_diagnostics::GateStatus::Fail => NativeCheckStatus::Fail,
+        synth_diagnostics::GateStatus::Warn | synth_diagnostics::GateStatus::Blocked => {
+            NativeCheckStatus::Unknown
+        }
+    };
+    datasheet_native.detail = datasheet_gate.reason.clone();
+    datasheet_native.findings = datasheet_findings;
+    native.push(datasheet_native);
     if let Some(evidence) = fab_evidence {
         if !evidence.is_trusted() {
             report_unavailable_check(&evidence);

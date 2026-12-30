@@ -727,6 +727,37 @@ Material targets that read as real hardware: deep royal-blue LPI soldermask (mod
 
 ---
 
+## Datasheet evidence gate
+
+Every component needs an explicit datasheet scope record before a board can pass the MCP release gate. The default is `required`; an `exempt` classification must include a reason. ICs, modules, power and protection devices, clocks, batteries, chargers, and connectors are always required and cannot be exempted. Registry presence, a URL, or a successful download does not count as review.
+
+Use an authoritative manufacturer document, a supplied document, or a supported supplier result. Record the exact MPN and package, source URL, document identity and revision or SHA-256, reviewed sections/pages, extracted facts, the design decisions those facts support, and reviewer. Example MCP call:
+
+```json
+{
+  "file_path": "board.synth",
+  "record": {
+    "refdes": "U1",
+    "classification": "required",
+    "status": "reviewed",
+    "mpn": "EXACT-MPN",
+    "package": "QFN-32",
+    "source_url": "https://manufacturer.example/datasheet.pdf",
+    "document_id": "manufacturer document number",
+    "document_revision": "Rev. C",
+    "reviewed_sections": ["pin description, pp. 8-10", "recommended layout, p. 32"],
+    "extracted_facts": ["Pin 1 is ...", "Operating supply is ..."],
+    "reviewed_pin_map": {"VDD": "1", "GND": "2"},
+    "design_decisions": ["Verified pin map and supply decoupling against ..."],
+    "reviewer": "reviewer name"
+  }
+}
+```
+
+`synth_record_datasheet_evidence` stores this agent-supplied record beside the design in `<design>.synth.datasheet-evidence.json` and binds it to the compiled design hash. Pass `document_path` for a supplied local document and Synth records its SHA-256; Synth does not fetch or interpret document contents. Use supported supplier lookups such as `synth_get_part_web` or an authoritative manufacturer source to locate a document, then review it and enter the facts and decisions. Retrieval alone never counts as review. The structured pin map is compared with the current registry part so pin-number conflicts are reported explicitly. `synth_validate` reports the `datasheet_evidence` gate and stable findings for missing classification, retrieval without review, stale design hash, MPN/package mismatch, pin-map conflict, incomplete review, or unavailable source. Update a record after changing a component or design revision.
+
+`synth_export`, `synth_build`, and `synth_synthesize` use the same gate. A missing or failing record refuses a release export before creating output files. `allow_incomplete=true` may create an explicitly labelled draft; drafts never receive Gerbers or drill files. Electrical, placement, routing, DRC, and manufacturing gates remain separately visible.
+
 ## 9. Handoff gate (all workflows)
 
 Before declaring any Synth-exported design "ready":
@@ -736,6 +767,7 @@ Before declaring any Synth-exported design "ready":
 - [ ] `kicad-cli pcb drc` (with `--schematic-parity`) — clean
 - [ ] Re-export is byte-identical (determinism intact; no hand-edits lurking in generated files)
 - [ ] Every instance carries `MPN`/`LCSC`; `bom.csv` regenerated, not edited
+- [ ] MCP `datasheet_evidence` gate passes for the current design hash; required parts have reviewed, exact-MPN/package evidence and exemptions have reasons
 - [ ] Visual pass done on the schematic (title block, field collisions, power-symbol orientation) and on Gerber/board renders
 - [ ] Liberties taken (value substitutions, footprint substitutions, unreviewed parts) reported explicitly to the engineer
 

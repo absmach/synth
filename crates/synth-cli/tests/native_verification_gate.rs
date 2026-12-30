@@ -125,6 +125,30 @@ fn run_export(
     command.output().expect("run synth export-kicad")
 }
 
+#[test]
+fn export_refuses_a_board_without_datasheet_scope_before_writing_outputs() {
+    let dir = scratch("datasheet_scope_missing");
+    let cli = stub(&dir, "exit 0");
+    let input = dir.join("design.synth");
+    std::fs::write(
+        &input,
+        "board \"datasheet_gate\" { layers 2 component R1: resistor \"r_generic_0603\" }",
+    )
+    .unwrap();
+    let output = run_export(&dir, &cli, &[], &input, &[]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("E-SYNTH-EXPORT-DATASHEET-001")
+            && stderr.contains("missing_classification"),
+        "unexpected refusal: {stderr}"
+    );
+    assert!(
+        !dir.join("out").join("hello.kicad_pcb").exists(),
+        "blocked datasheet gate wrote a PCB"
+    );
+}
+
 fn export(label: &str, stub_script: &str, extra: &[&str]) -> Outcome {
     export_design(label, stub_script, extra, &design(), &[])
 }

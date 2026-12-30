@@ -11,6 +11,7 @@
 pub mod audit;
 pub mod call_log;
 pub mod cloud_endpoint;
+pub mod datasheet;
 pub mod evidence;
 mod findings;
 pub mod outcome;
