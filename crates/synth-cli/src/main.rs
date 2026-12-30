@@ -8281,7 +8281,7 @@ fn export_kicad(
             NativeCheckStatus::Unknown
         }
     };
-    datasheet_native.detail = datasheet_gate.reason.clone();
+    datasheet_native.detail.clone_from(&datasheet_gate.reason);
     datasheet_native.findings = datasheet_findings;
     native.push(datasheet_native);
     if let Some(evidence) = fab_evidence {
