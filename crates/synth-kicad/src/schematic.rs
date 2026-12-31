@@ -4259,7 +4259,7 @@ mod tests {
         let project = crate::uuid_v5::project_namespace(&board.name);
         let text = build_schematic(&board, &project).to_string_pretty();
         // Sanity: the styled forms are present before we ask KiCad.
-        assert!(text.contains("(type solid)"), "solid stroke");
+        assert!(text.contains("(type dot)"), "dotted stroke");
         assert!(text.contains("(polyline"), "outline line");
         assert!(text.contains("bold"), "bold caption");
         assert!(text.contains("Keep leads short."), "in-box note line");
