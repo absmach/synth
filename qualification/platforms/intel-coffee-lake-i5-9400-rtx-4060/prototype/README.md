@@ -10,6 +10,7 @@ boards, without an assembly or fabrication package.
 - [Placement sidecar](i5_9400_b360_microatx_ddr4_pinmap_candidate.placement.layout.toml)
 - [Routed KiCad PCB](kicad/i5_9400_b360_ddr_signal_150_217.kicad_pcb)
 - [Top render](images/top.png), [bottom render](images/bottom.png), [angled render](images/angled.png), and copper views
+- [Render hash manifest](evidence/rendering.json), bound to the accepted PCB SHA-256
 - [Parity, DRC, exported schematic, and ERC evidence](evidence/)
 - [Review status](review-rework-evidence.md)
 
