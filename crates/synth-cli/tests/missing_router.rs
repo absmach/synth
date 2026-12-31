@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An export whose router is not installed says so before it places the board,
-//! and places the board once: no other board size brings the router.
+//! A draft export whose router is not installed says so before it places the
+//! board, and places the board once: no other board size brings the router.
 
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
 
 #[test]
-fn a_missing_router_is_reported_first_and_the_board_is_placed_once() {
+fn a_missing_router_is_reported_first_and_the_draft_is_preserved() {
     let dir = std::env::temp_dir().join(format!("synth_missing_router_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch");
@@ -23,6 +23,7 @@ fn a_missing_router_is_reported_first_and_the_board_is_placed_once() {
         .arg(&input)
         .arg("--out")
         .arg(&out)
+        .arg("--allow-incomplete")
         .args(["--router", "kicad-routing-tools"])
         .args(["--kicad-routing-tools-repo", "/nonexistent/krt"])
         .output()
@@ -36,7 +37,11 @@ fn a_missing_router_is_reported_first_and_the_board_is_placed_once() {
         !stderr.contains("placement: size"),
         "no size is tried: {stderr}"
     );
-    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        output.status.success(),
+        "explicit draft export should finish: {stderr}"
+    );
+    assert!(stderr.contains("DRAFT / NOT FOR FABRICATION"), "{stderr}");
     let report = std::fs::read_to_string(out.join("divider.routing.json")).expect("report");
     assert!(report.contains("router_unavailable"), "{report}");
     assert!(
