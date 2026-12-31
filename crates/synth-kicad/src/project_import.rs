@@ -1357,6 +1357,7 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     };
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
     let body = strip_pad_nets(&body)?;
+    let body = with_closed_courtyards(&with_welded_courtyards(&body));
     Some(format!(
         "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
         escape(name),
@@ -1400,6 +1401,300 @@ fn leave_boundary_to_the_board(board: &mut PcbBoard) {
         }
     }
     board.edge_cuts.retain(|edge| !kept.contains(edge));
+}
+
+/// How near two ends of courtyard lines must be to count as joined, in
+/// hundredths of a millimetre: KiCad's own tolerance for chaining an outline.
+const COURTYARD_JOIN: f64 = 100.0;
+
+/// A courtyard line or arc: where its text begins and ends, and its two ends
+/// in hundredths of a millimetre.
+type Stroke = (usize, usize, (i32, i32), (i32, i32));
+
+/// Corners of a courtyard that miss each other by less than this are one
+/// corner, in millimetres.
+const COURTYARD_WELD_MM: f64 = 0.02;
+
+/// A footprint with the near-misses of its courtyard welded: two line ends a
+/// few microns apart become one point, and a line shorter than that is taken
+/// out. Drawn that way the outline looks closed and is not: KiCad reports it
+/// as self-intersecting, because the stray ends cross the side they miss.
+fn with_welded_courtyards(body: &str) -> String {
+    type Ends = [(f64, f64); 2];
+    let mut body = body.to_string();
+    for layer in ["F.CrtYd", "B.CrtYd"] {
+        let marks = [format!("(layer \"{layer}\")"), format!("(layer {layer})")];
+        // Each courtyard line: where its text is, and its two ends as written.
+        let mut lines: Vec<(usize, usize, Ends)> = Vec::new();
+        let mut pos = 0;
+        while let Some(found) = body[pos..].find("(fp_line") {
+            let start = pos + found;
+            let Some(end) = list_end(&body, start) else {
+                break;
+            };
+            pos = end;
+            let drawing = &body[start..end];
+            if !marks.iter().any(|mark| drawing.contains(mark.as_str())) {
+                continue;
+            }
+            let point = |key: &str| -> Option<(f64, f64)> {
+                let rest = &drawing[drawing.find(key)? + key.len()..];
+                let mut numbers = rest
+                    .split(')')
+                    .next()?
+                    .split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok());
+                Some((numbers.next()?, numbers.next()?))
+            };
+            if let (Some(a), Some(b)) = (point("(start "), point("(end ")) {
+                lines.push((start, end, [a, b]));
+            }
+        }
+        // Only an end that meets no other is welded, and only to another
+        // such end: where lines already meet, the corner is as drawn, and two
+        // drawings that pass close by each other stay two drawings.
+        let all: Vec<(f64, f64)> = lines.iter().flat_map(|(_, _, ends)| *ends).collect();
+        let loose = |p: (f64, f64)| all.iter().filter(|q| **q == p).count() % 2 == 1;
+        // The corner a loose end belongs to: the first one written within reach.
+        let mut corners: Vec<(f64, f64)> = Vec::new();
+        let mut corner_of = |p: (f64, f64)| -> (f64, f64) {
+            if !loose(p) {
+                return p;
+            }
+            let near = |c: &&(f64, f64)| (c.0 - p.0).hypot(c.1 - p.1) <= COURTYARD_WELD_MM;
+            if let Some(corner) = corners.iter().find(near) {
+                return *corner;
+            }
+            corners.push(p);
+            p
+        };
+        let welded: Vec<Ends> = lines
+            .iter()
+            .map(|(_, _, ends)| [corner_of(ends[0]), corner_of(ends[1])])
+            .collect();
+        // A line drawn again over one already there adds no side.
+        let again = |index: usize| {
+            let to = welded[index];
+            welded[..index]
+                .iter()
+                .any(|was| *was == to || *was == [to[1], to[0]])
+        };
+        for (index, ((start, end, ends), to)) in lines.iter().zip(&welded).enumerate().rev() {
+            if to[0] == to[1] || again(index) {
+                let from = body[..*start].trim_end().len();
+                body.replace_range(from..*end, "");
+            } else if ends != to {
+                let mut drawing = body[*start..*end].to_string();
+                for (key, point) in [("(start ", to[0]), ("(end ", to[1])] {
+                    if let Some(at) = drawing.find(key) {
+                        let close = at + drawing[at..].find(')').unwrap_or(0);
+                        drawing.replace_range(at..close, &format!("{key}{} {}", point.0, point.1));
+                    }
+                }
+                body.replace_range(*start..*end, &drawing);
+            }
+        }
+    }
+    body
+}
+
+/// `body` with its courtyards made into closed outlines.
+///
+/// A courtyard is the closed outline a part keeps other parts out of. Old
+/// and home-made footprints often draw it some other way: three sides of a
+/// module with the fourth undrawn, corners that stop short of each other,
+/// or a closed box with a cross through it to mark an antenna's keep-out.
+/// KiCad reports each placed copy of such a footprint as an error, on a board
+/// that has nothing wrong with it. The copy Synth keeps is put right:
+///
+/// - lines that run from one loose end to another across an outline that is
+///   closed without them (the cross) are left out;
+/// - otherwise each loose end is joined to the loose end nearest to it with
+///   a straight line, which is the side the drawing left out.
+///
+/// A loose end is a point where an odd number of lines end. Nothing is done
+/// for a layer with none, with an odd number of them, or with lines that
+/// span no area; and arcs written the old way, by centre and angle, are not
+/// followed.
+fn with_closed_courtyards(body: &str) -> String {
+    let mut body = body.trim_end().to_string();
+    for layer in ["F.CrtYd", "B.CrtYd"] {
+        let marks = [format!("(layer \"{layer}\")"), format!("(layer {layer})")];
+        // Each courtyard line or arc: where its text is, and its two ends.
+        let mut strokes: Vec<Stroke> = Vec::new();
+        let mut template = None;
+        let mut followed = true;
+        let mut pos = 0;
+        while let Some(found) = body[pos..].find("(fp_") {
+            let start = pos + found;
+            let Some(end) = list_end(&body, start) else {
+                break;
+            };
+            pos = end;
+            let drawing = &body[start..end];
+            let (line, arc) = (
+                drawing.starts_with("(fp_line"),
+                drawing.starts_with("(fp_arc"),
+            );
+            if !(line || arc) || !marks.iter().any(|mark| drawing.contains(mark.as_str())) {
+                continue;
+            }
+            let point = |key: &str| -> Option<(i32, i32)> {
+                let rest = &drawing[drawing.find(key)? + key.len()..];
+                let mut numbers = rest
+                    .split(')')
+                    .next()?
+                    .split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok());
+                let (x, y) = (numbers.next()?, numbers.next()?);
+                Some((
+                    (x * COURTYARD_JOIN).round() as i32,
+                    (y * COURTYARD_JOIN).round() as i32,
+                ))
+            };
+            let (Some(a), Some(b)) = (point("(start "), point("(end ")) else {
+                followed = false;
+                continue;
+            };
+            if arc && drawing.contains("(angle ") {
+                followed = false;
+            }
+            if line && template.is_none() {
+                template = Some(drawing.to_string());
+            }
+            strokes.push((start, end, a, b));
+        }
+        let Some(template) = template.filter(|_| followed) else {
+            continue;
+        };
+        let loose_of = |strokes: &[Stroke]| {
+            let mut ends: Vec<(i32, i32)> = strokes.iter().flat_map(|s| [s.2, s.3]).collect();
+            ends.sort_unstable();
+            let odd = ends
+                .chunk_by(|a, b| a == b)
+                .filter(|group| group.len() % 2 == 1);
+            odd.map(|group| group[0]).collect::<Vec<_>>()
+        };
+        let span = |pick: fn(&(i32, i32)) -> i32| {
+            let all = strokes.iter().flat_map(|s| [pick(&s.2), pick(&s.3)]);
+            all.clone().max().unwrap_or(0) - all.min().unwrap_or(0)
+        };
+        let mut loose = loose_of(&strokes);
+        // Strokes that all lie on one line, or a single stroke, bound no
+        // area: a mark left on the layer, not an outline. KiCad reports it as
+        // a courtyard that is not closed; without it the part has none.
+        let flat = span(|p| p.0) == 0 || span(|p| p.1) == 0 || strokes.len() < 2;
+        if flat && !loose.is_empty() {
+            for stroke in strokes.iter().rev() {
+                let from = body[..stroke.0].trim_end().len();
+                body.replace_range(from..stroke.1, "");
+            }
+            continue;
+        }
+        if loose.is_empty() || loose.len() % 2 == 1 {
+            continue;
+        }
+        // Lines from loose end to loose end: without them, is it closed?
+        let (across, rest): (Vec<Stroke>, Vec<Stroke>) = strokes
+            .iter()
+            .copied()
+            .partition(|s| loose.contains(&s.2) && loose.contains(&s.3));
+        // Where the sides themselves run between loose ends (a box with both
+        // diagonals), the lines to leave out are those that cut through
+        // another: a side meets its neighbours only at its ends.
+        let (cutting, kept): (Vec<Stroke>, Vec<Stroke>) = strokes.iter().copied().partition(|s| {
+            loose.contains(&s.2)
+                && loose.contains(&s.3)
+                && strokes
+                    .iter()
+                    .any(|other| cuts((s.2, s.3), (other.2, other.3)))
+        });
+        let closed = |left: &[Stroke]| left.len() >= 3 && loose_of(left).is_empty();
+        // Lines that end in the open, taken off one after another: a sketch
+        // drawn on the courtyard layer beside the outline (a keep-out box
+        // left open, a cross). If a closed outline is what remains, they
+        // were never part of it.
+        let (dangling, outline) = {
+            let mut outline = strokes.clone();
+            let mut dangling: Vec<Stroke> = Vec::new();
+            loop {
+                let ends: Vec<(i32, i32)> = outline.iter().flat_map(|s| [s.2, s.3]).collect();
+                let alone = |p: &(i32, i32)| ends.iter().filter(|e| *e == p).count() == 1;
+                let (off, on): (Vec<Stroke>, Vec<Stroke>) = outline
+                    .iter()
+                    .copied()
+                    .partition(|s| alone(&s.2) || alone(&s.3));
+                if off.is_empty() {
+                    break;
+                }
+                dangling.extend(off);
+                outline = on;
+            }
+            dangling.sort_unstable();
+            (dangling, outline)
+        };
+        let extra = if !dangling.is_empty() && closed(&outline) {
+            dangling
+        } else if !across.is_empty() && closed(&rest) {
+            across
+        } else if !cutting.is_empty() && closed(&kept) {
+            cutting
+        } else {
+            Vec::new()
+        };
+        if !extra.is_empty() {
+            for (start, end, ..) in extra.iter().rev() {
+                let from = body[..*start].trim_end().len();
+                body.replace_range(from..*end, "");
+            }
+            continue;
+        }
+        while let Some(from) = loose.pop() {
+            let far =
+                |p: &(i32, i32)| i64::from(p.0 - from.0).pow(2) + i64::from(p.1 - from.1).pow(2);
+            let Some(nearest) = (0..loose.len()).min_by_key(|&i| far(&loose[i])) else {
+                break;
+            };
+            let to = loose.swap_remove(nearest);
+            let mm = |v: i32| f64::from(v) / COURTYARD_JOIN;
+            let side = with_list(
+                &template,
+                "(start ",
+                &format!("(start {} {})", mm(from.0), mm(from.1)),
+            );
+            let side = with_list(&side, "(end ", &format!("(end {} {})", mm(to.0), mm(to.1)));
+            let side = without_list(&without_list(&side, "(uuid "), "(tstamp ");
+            body.push_str("\n\t");
+            body.push_str(&side);
+        }
+    }
+    body
+}
+
+/// Whether two straight lines cross at a point inside both of them.
+fn cuts(a: ((i32, i32), (i32, i32)), b: ((i32, i32), (i32, i32))) -> bool {
+    let side = |p: (i32, i32), q: (i32, i32), r: (i32, i32)| {
+        let turn = i64::from(q.0 - p.0) * i64::from(r.1 - p.1)
+            - i64::from(q.1 - p.1) * i64::from(r.0 - p.0);
+        turn.signum()
+    };
+    side(a.0, a.1, b.0) * side(a.0, a.1, b.1) < 0 && side(b.0, b.1, a.0) * side(b.0, b.1, a.1) < 0
+}
+
+/// `text` with its first list that begins with `head` replaced by `new`.
+fn with_list(text: &str, head: &str, new: &str) -> String {
+    let Some(start) = text.find(head) else {
+        return text.to_string();
+    };
+    let Some(end) = list_end(text, start) else {
+        return text.to_string();
+    };
+    format!("{}{new}{}", &text[..start], &text[end..])
+}
+
+/// `text` without its first list that begins with `head`.
+fn without_list(text: &str, head: &str) -> String {
+    with_list(text, head, "")
 }
 
 /// `body` less every drawing (`fp_line`, `fp_arc`, …) on Edge.Cuts.
@@ -4121,6 +4416,156 @@ mod tests {
             &format!("{small} {large}"),
             &format!("{large} {small}")
         ));
+    }
+
+    /// A closed courtyard with a sketch drawn beside it on the same layer
+    /// (an antenna keep-out left open, with a cross through it) keeps its
+    /// outline and loses the sketch: nothing is joined.
+    #[test]
+    fn a_sketch_on_the_courtyard_layer_leaves_a_closed_outline() {
+        let line = |a: (f64, f64), b: (f64, f64)| {
+            format!(
+                "  (fp_line (start {} {}) (end {} {}) (layer \"F.CrtYd\") (width 0.05))\n",
+                a.0, a.1, b.0, b.1
+            )
+        };
+        let mut body = String::from("(footprint \"M\"\n");
+        let outline = [(-2.0, -8.0), (16.0, -8.0), (16.0, 16.0), (-2.0, 16.0)];
+        for i in 0..4 {
+            body.push_str(&line(outline[i], outline[(i + 1) % 4]));
+        }
+        // The sketch: three sides of a box and both of its diagonals.
+        body.push_str(&line((-1.0, -7.5), (15.0, -7.5)));
+        body.push_str(&line((-1.0, -7.5), (-1.0, -1.0)));
+        body.push_str(&line((15.0, -7.5), (15.0, -1.0)));
+        body.push_str(&line((-1.01, -7.6), (15.01, -2.6)));
+        body.push_str(&line((15.01, -7.6), (-1.01, -2.6)));
+        body.push(')');
+        let repaired = super::with_closed_courtyards(&body);
+        assert_eq!(repaired.matches("F.CrtYd").count(), 4, "{repaired}");
+        for corner in [
+            "(start -2 -8)",
+            "(start 16 -8)",
+            "(start 16 16)",
+            "(start -2 16)",
+        ] {
+            assert!(repaired.contains(corner), "{corner} in {repaired}");
+        }
+    }
+
+    /// One line on the courtyard layer bounds nothing: it is taken out.
+    #[test]
+    fn a_lone_line_on_the_courtyard_layer_is_no_courtyard() {
+        let body = "(footprint \"J\"\n  (fp_line (start 15.74 6.32) (end 15.74 -3.78) (layer \"B.CrtYd\") (width 0.05))\n  (fp_line (start 0 0) (end 1 0) (layer \"B.SilkS\") (width 0.1))\n)";
+        let cleared = super::with_closed_courtyards(body);
+        assert!(!cleared.contains("CrtYd"), "{cleared}");
+        assert!(cleared.contains("B.SilkS"), "{cleared}");
+    }
+
+    /// Corners a few microns apart, and a stub between them, are one corner.
+    #[test]
+    fn courtyard_corners_that_miss_by_microns_are_welded() {
+        let line = |a: (f64, f64), b: (f64, f64)| {
+            format!(
+                "  (fp_line (start {} {}) (end {} {}) (layer \"F.CrtYd\") (width 0.05))\n",
+                a.0, a.1, b.0, b.1
+            )
+        };
+        let body = String::from("(footprint \"J\"\n")
+            + &line((-3.3, 4.3), (3.3, 4.3))
+            + &line((3.3, -1.74), (3.3, -1.75))
+            + &line((-3.3, -1.75), (-3.3, 4.3))
+            + &line((-3.3, -1.75), (3.3, -1.74244))
+            + &line((3.3, -1.75), (3.3, 4.3))
+            + ")";
+        let welded = super::with_welded_courtyards(&body);
+        // The two ends that met nothing now meet each other; the corners
+        // that were drawn true are as drawn.
+        assert_eq!(welded.matches("F.CrtYd").count(), 5, "{welded}");
+        assert!(!welded.contains("-1.74244"), "{welded}");
+        for side in [
+            "(start -3.3 -1.75) (end 3.3 -1.74)",
+            "(start 3.3 -1.74) (end 3.3 -1.75)",
+            "(start 3.3 -1.75) (end 3.3 4.3)",
+        ] {
+            assert!(welded.contains(side), "{side}: {welded}");
+        }
+        // Two drawings whose corners pass within the weld of each other, each
+        // closed on its own, are left as two.
+        let near = String::from("(footprint \"U\"\n")
+            + &line((-1.016, -8.382), (14.986, -8.382))
+            + &line((14.986, -8.382), (-1.016, -1.0))
+            + &line((-1.016, -1.0), (-1.016, -8.382))
+            + &line((-1.008, -8.4), (14.992, -2.6))
+            + &line((14.992, -2.6), (-1.008, -2.6))
+            + &line((-1.008, -2.6), (-1.008, -8.4))
+            + ")";
+        assert_eq!(super::with_welded_courtyards(&near), near);
+        // A side drawn four times over is one side.
+        let side = line((0.0, 0.0), (1.0, 0.0));
+        let back = line((1.0, 0.0), (0.0, 0.0));
+        let twice = format!("(footprint \"L\"\n{side}{side}{back}{side})");
+        assert_eq!(
+            super::with_welded_courtyards(&twice)
+                .matches("F.CrtYd")
+                .count(),
+            1
+        );
+        // An outline drawn true is left as written.
+        let exact = String::from("(footprint \"K\"\n")
+            + &line((0.0, 0.0), (1.0, 0.0))
+            + &line((1.0, 0.0), (0.0, 1.0))
+            + &line((0.0, 1.0), (0.0, 0.0))
+            + ")";
+        assert_eq!(super::with_welded_courtyards(&exact), exact);
+    }
+
+    #[test]
+    fn an_open_courtyard_gets_its_missing_sides() {
+        let line = |a: (f64, f64), b: (f64, f64), layer: &str| {
+            format!(
+                "(fp_line (start {} {}) (end {} {}) (stroke (width 0.05) (type solid)) \
+                 (layer \"{layer}\") (uuid \"u\"))\n",
+                a.0, a.1, b.0, b.1
+            )
+        };
+        // A module drawn on three sides, the antenna end left open; and a
+        // second gap where two corners stop short of each other.
+        let open = line((-8.0, -6.0), (-8.0, 6.0), "F.CrtYd")
+            + &line((-8.0, 6.0), (8.0, 6.0), "F.CrtYd")
+            + &line((8.0, 6.0), (8.0, 0.5), "F.CrtYd")
+            + &line((8.0, -0.5), (8.0, -6.0), "F.CrtYd")
+            + &line((-8.0, -6.0), (-7.0, -6.0), "F.SilkS");
+        let closed = super::with_closed_courtyards(&open);
+        // Two sides added: across the open end, and over the short gap.
+        assert_eq!(closed.matches("\"F.CrtYd\"").count(), 6, "{closed}");
+        assert!(
+            closed.contains("(start 8 -6) (end -8 -6)")
+                || closed.contains("(start -8 -6) (end 8 -6)")
+        );
+        assert!(
+            closed.contains("(start 8 -0.5) (end 8 0.5)")
+                || closed.contains("(start 8 0.5) (end 8 -0.5)")
+        );
+        // The added sides carry no identity of the line they were modelled on.
+        assert_eq!(closed.matches("(uuid").count(), 5);
+        // A box with a cross through it, as a module marks its antenna's
+        // keep-out: the box is the courtyard, and the cross goes.
+        let crossed = line((0.0, -8.4), (16.0, -8.4), "F.CrtYd")
+            + &line((16.0, -8.4), (16.0, -2.6), "F.CrtYd")
+            + &line((16.0, -2.6), (0.0, -2.6), "F.CrtYd")
+            + &line((0.0, -2.6), (0.0, -8.4), "F.CrtYd")
+            + &line((0.0, -8.4), (16.0, -2.6), "F.CrtYd")
+            + &line((16.0, -8.4), (0.0, -2.6), "F.CrtYd");
+        let boxed = super::with_closed_courtyards(&crossed);
+        assert_eq!(boxed.matches("\"F.CrtYd\"").count(), 4, "{boxed}");
+        assert!(!boxed.contains("(start 0 -8.4) (end 16 -2.6)"), "{boxed}");
+        assert!(!boxed.contains("(start 16 -8.4) (end 0 -2.6)"), "{boxed}");
+        // Closed already, it is left as it is. A lone line, which no side
+        // can make into an area, is taken out.
+        assert_eq!(super::with_closed_courtyards(&closed), closed.trim_end());
+        let single = line((0.0, 0.0), (5.0, 0.0), "F.CrtYd");
+        assert_eq!(super::with_closed_courtyards(&single), "");
     }
 
     #[test]
