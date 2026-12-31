@@ -819,8 +819,8 @@ impl Follow {
     }
 }
 
-/// Whether this Tau reports its progress and can be told to end a search.
-fn reports_progress(bin: &Path) -> bool {
+/// Whether this Tau's help names all of `options`.
+fn takes(bin: &Path, options: &[&str]) -> bool {
     crate::process::run(
         bin,
         &["--help".to_string()],
@@ -829,8 +829,16 @@ fn reports_progress(bin: &Path) -> bool {
     )
     .is_ok_and(|run| {
         let help = run.combined_output();
-        help.contains("--progress") && help.contains("--stop-file")
+        options.iter().all(|option| help.contains(option))
     })
+}
+
+/// Whether Tau is to close the last gaps of a board it routed before.
+///
+/// The copper of that route is Tau's own. Kept as it lies, it is often what
+/// shuts the last connections in, so Tau may move it to close them.
+fn finishes(bin: &Path, carried: &crate::tau_resume::Carried) -> bool {
+    carried.items > 0 && takes(bin, &["--finish"])
 }
 
 /// Pick the limit used by the stale-search cutoff.
@@ -855,7 +863,7 @@ fn follow(
         limit: follow_limit(&args, timeout),
         ..Follow::default()
     };
-    if !reports_progress(bin) {
+    if !takes(bin, &["--progress", "--stop-file"]) {
         return Ok((spawn(request, bin, &args, timeout, &mut |_| {})?, follow));
     }
     let stop = work.join("stop");
@@ -1062,20 +1070,20 @@ fn board(
     let decisions = plan(request, &nets);
     let plan_path = work.join("plan.json");
     crate::write_artifact(&plan_path, &decisions).map_err(io)?;
-    let name = baseline.file_name().expect("baseline filename");
-    let routed = work.join(name);
+    let routed = work.join(baseline.file_name().expect("baseline filename"));
     let (input, removed, carried) = write_input(request, &source, &work)?;
     let search = search_secs(request.limits.wall_clock);
-    let args = vec![
-        "autoroute".to_string(),
-        input.display().to_string(),
-        "--output".into(),
-        routed.display().to_string(),
-        "--plan".into(),
-        plan_path.display().to_string(),
-        "--timeout-s".into(),
-        search.to_string(),
-    ];
+    let mut args: Vec<String> = ["autoroute", &input.display().to_string()]
+        .map(String::from)
+        .to_vec();
+    for (option, value) in [
+        ("--output", routed.display().to_string()),
+        ("--plan", plan_path.display().to_string()),
+        ("--timeout-s", search.to_string()),
+    ] {
+        args.extend([option.to_string(), value]);
+    }
+    args.extend(finishes(&bin, &carried).then(|| "--finish".to_string()));
     let start = std::time::Instant::now();
     let (run, follow) = follow(request, &bin, args, &work, request.limits.wall_clock)?;
     let duration_ms = start.elapsed().as_millis() as u64;
@@ -1237,6 +1245,32 @@ pub(crate) fn route(
 
 #[cfg(test)]
 mod tests {
+    /// Routed on with its copper fixed, a board kept the last few connections
+    /// open however often Tau was asked. Moving that copper closed them.
+    #[cfg(unix)]
+    #[test]
+    fn tau_may_move_the_copper_of_an_earlier_route_to_finish_it() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let tau = |name: &str, help: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, format!("#!/bin/sh\necho '{help}'\n")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        let new = tau("new", "tau autoroute [--fresh] [--finish] [--progress]");
+        let old = tau("old", "tau autoroute [--fresh] [--progress]");
+        let carried = crate::tau_resume::Carried {
+            nets: 1,
+            items: 3,
+            reopened: 0,
+        };
+        assert!(finishes(&new, &carried));
+        assert!(!finishes(&old, &carried), "an older Tau has no such option");
+        let nothing = crate::tau_resume::Carried::default();
+        assert!(!finishes(&new, &nothing), "a first route is a whole search");
+    }
+
     #[test]
     fn tau_is_told_to_finish_while_there_is_time_to_write_its_board() {
         let secs = std::time::Duration::from_secs;
