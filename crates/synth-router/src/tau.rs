@@ -1000,12 +1000,12 @@ fn retain_partial(
     mut failure: RouterFailure,
 ) -> RouterFailure {
     let partial = request.partial_candidate_path();
-    // The copper it has gets the same finishing a whole route gets, so that
-    // what the board check then reports is what is really left to do.
-    if routed.is_file() {
-        crate::finish_copper(request, routed);
-    }
     let saved = routed.is_file() && fs::copy(routed, &partial).is_ok();
+    if saved {
+        // The copper it has gets the same finishing a whole route gets, so
+        // that what the board check then reports is what is really left to do.
+        crate::finish_partial(request, &partial);
+    }
     failure.detail = match (&followed.ended, saved) {
         (Some(why), true) => format!(
             "{} (search ended early: {why}; partial board saved to {})",
@@ -1262,6 +1262,45 @@ mod tests {
             }
         })).unwrap());
         req
+    }
+
+    /// A board kept with joins still open is finished by the limits the
+    /// export wrote, which stand beside the export and not beside the copy.
+    #[test]
+    fn a_partial_board_is_finished_by_the_exports_own_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path();
+        let req = RouteRequest::new(&out.join("b.kicad_pcb"), out, ENGINE);
+        fs::write(
+            out.join(format!("{}.kicad_pro", req.stem)),
+            r#"{"board":{"design_settings":{"rules":{"min_via_diameter":0.6}}}}"#,
+        )
+        .unwrap();
+        fs::write(out.join(format!("{}.kicad_dru", req.stem)), "(version 1)\n").unwrap();
+        fs::create_dir_all(req.work_dir()).unwrap();
+        let routed = out.join("routed.kicad_pcb");
+        let small = r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "SIG")
+  (gr_rect (start 0 0) (end 20 20) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+  (via (at 10 10) (size 0.45) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1)))
+"#;
+        fs::write(&routed, small).unwrap();
+        let failure =
+            RouterFailure::for_stage(ENGINE, RouterStage::Route, Reason::ValidationFailed, "open");
+        let kept = retain_partial(&req, &routed, &Follow::default(), failure);
+        assert!(
+            kept.detail.contains("partial board saved"),
+            "{}",
+            kept.detail
+        );
+        let partial = req.partial_candidate_path();
+        let text = fs::read_to_string(&partial).unwrap();
+        assert!(text.contains("(size 0.6)"), "{text}");
+        // Tau's own board is left as it wrote it, and the borrowed project
+        // files do not stay behind.
+        assert_eq!(fs::read_to_string(&routed).unwrap(), small);
+        assert!(!partial.with_extension("kicad_pro").exists());
     }
 
     /// Tau's process block carries the board's own limits, the ones a
