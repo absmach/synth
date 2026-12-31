@@ -1,0 +1,28 @@
+{
+  "kicad_version": "10.0.9",
+  "date": "2026-12-30T21:12:13",
+  "source_file": "i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
+  "source_sha256": "8bdb7dff397cf3a2bcc5979eccf13a38c6ba047224ed55ae1fd06adc444fa2d2",
+  "schematic_file": "source-export.kicad_sch",
+  "schematic_sha256": "0735396b81964eea10dfac1ce872e2c098ae42ded2d842debccc309941f91610",
+  "erc_report_sha256": "704ec785c3ae4c5c46c9c9bcc731c6b7ee92f540f80cdf42333194d8b1d2d08e",
+  "error_count": 0,
+  "warning_count": 2,
+  "violations": [
+    {
+      "severity": "warning",
+      "type": "lib_symbol_mismatch",
+      "description": "Symbol 'BSS138' doesn't match copy in library 'Transistor_FET'"
+    },
+    {
+      "severity": "warning",
+      "type": "lib_symbol_mismatch",
+      "description": "Symbol 'BSS138' doesn't match copy in library 'Transistor_FET'"
+    }
+  ],
+  "notes": [
+    "The schematic was exported by Synth; after the source made unused ATX \u221212 V pin J9.14 explicitly not connected, the equivalent KiCad no-connect marker was added to the schematic before ERC.",
+    "The project-local footprint table resolves the platform libraries.",
+    "Two BSS138 library symbol mismatches remain open; no clean ERC claim is made."
+  ]
+}

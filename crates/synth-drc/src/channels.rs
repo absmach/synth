@@ -281,6 +281,7 @@ fn stackup_from_entries(entries: &[crate::pcb_read::StackupEntry]) -> Option<Sta
                     thickness: Length(*thickness_nm),
                     er: DielectricConstant(er_millionths),
                     material: material.clone(),
+                    loss_tangent: None,
                     source_span: synth_diagnostics::Span::new(0, 0),
                 })
             }

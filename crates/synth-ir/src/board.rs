@@ -37,10 +37,24 @@ pub struct DesignMinimum {
     pub trace_width: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clearance: Option<Length>,
+    /// Minimum copper-to-drilled-hole spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole_clearance: Option<Length>,
+    /// Minimum copper-to-board-edge spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_clearance: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_diameter: Option<Length>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_drill: Option<Length>,
+    /// Minimum copper ring around a drilled via.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annular_ring: Option<Length>,
+    /// Minimum finished microvia diameter and drill, if the process uses them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_diameter: Option<Length>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_drill: Option<Length>,
 }
 
 impl DesignMinimum {
@@ -879,6 +893,11 @@ pub struct PlacementConstraint {
     pub edge: Option<PlacementEdge>,
     pub near: Option<String>,
     pub side: Option<PlacementSide>,
+    /// Advisory KiCad footprint-origin target in board millimetres, converted
+    /// by the placer to its courtyard-centre coordinate space. This remains a
+    /// soft objective; it never pins a component or bypasses legalization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_origin_mm: Option<[f64; 2]>,
     pub priority: PlacementPriority,
 }
 
@@ -889,6 +908,7 @@ impl Default for PlacementConstraint {
             edge: None,
             near: None,
             side: None,
+            target_origin_mm: None,
             priority: PlacementPriority::Soft,
         }
     }
@@ -1136,6 +1156,9 @@ pub enum StackupLayer {
         er: DielectricConstant,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         material: Option<String>,
+        /// Dielectric loss tangent retained from the fabrication stackup.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loss_tangent: Option<f64>,
         source_span: Span,
     },
 }

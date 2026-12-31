@@ -1,0 +1,937 @@
+id = "intel_b360_pch_prototype"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "Intel B360 PCH prototype with source-backed active ball names and ball IDs, including SMBCLK/SMBDATA at BE26/BF26 from the Intel 300-series PCH EDS; unmodeled positions are F.Fab-only; package pitch/outline are approximate."
+kicad_footprint = "DesktopProto:B360_FCBGA645_Prototype"
+mpn = "FH82B360"
+
+[footprint_dimensions]
+width_mm = 32.85
+height_mm = 31.55
+courtyard_margin_mm = 0.5
+
+[[pins]]
+name = "VCCPRIM_1P05_AA23"
+number = "AA23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB20"
+number = "AB20"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB22"
+number = "AB22"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB23"
+number = "AB23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB27"
+number = "AB27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB28"
+number = "AB28"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AB30"
+number = "AB30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD20"
+number = "AD20"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD23"
+number = "AD23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD27"
+number = "AD27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD28"
+number = "AD28"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD30"
+number = "AD30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AD31"
+number = "AD31"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AE17"
+number = "AE17"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AF23"
+number = "AF23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AF27"
+number = "AF27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AF30"
+number = "AF30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AG31"
+number = "AG31"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_U26"
+number = "U26"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_U29"
+number = "U29"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V25"
+number = "V25"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V27"
+number = "V27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V28"
+number = "V28"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V30"
+number = "V30"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_V31"
+number = "V31"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AG19"
+number = "AG19"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AG20"
+number = "AG20"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AN15"
+number = "AN15"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_AR15"
+number = "AR15"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P8_BB11"
+number = "BB11"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_AT44"
+number = "AT44"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_AW9"
+number = "AW9"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_AY8"
+number = "AY8"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_BB7"
+number = "BB7"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCPRIM_3P3_V23"
+number = "V23"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCDSW_3P3_BE49"
+number = "BE49"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCRTC_BD49"
+number = "BD49"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VCCSPI_AN44"
+number = "AN44"
+electrical_type = "power_input"
+required = false
+
+[provenance]
+source = "authored"
+generator = "tools/generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "Intel 300-series PCH EDS rev 009 ballout; package remains prototype and not manufacturing-qualified"
+
+[[pins]]
+name = "PCIE1_TXN"
+number = "A17"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "VSS"
+number = "A2"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "PCIE5_TXP"
+number = "A22"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA4_TXN"
+number = "A42"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CLKOUT_CPUPCIBCLK_P"
+number = "A6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "VCCPRIM_1P05_AA22"
+number = "AA22"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "PLTRST_CPUN"
+number = "AG5"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SPI0_MOSI"
+number = "AU41"
+electrical_type = "bidirectional"
+voltage_max_v = 3.3
+capabilities = ["spi_mosi"]
+required = false
+
+[[pins]]
+name = "SPI0_CLK"
+number = "AW47"
+electrical_type = "bidirectional"
+voltage_max_v = 3.3
+capabilities = ["spi_sck"]
+required = false
+
+[[pins]]
+name = "SPI0_CS0N"
+number = "AY47"
+electrical_type = "bidirectional"
+voltage_max_v = 3.3
+capabilities = ["spi_cs"]
+required = false
+
+[[pins]]
+name = "SPI0_IO2"
+number = "AY48"
+electrical_type = "bidirectional"
+voltage_max_v = 3.3
+capabilities = ["spi_mosi", "spi_miso"]
+required = false
+
+[[pins]]
+name = "USB31_3_RXN"
+number = "B10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE1_TXP"
+number = "B17"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE2_TXN"
+number = "B18"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE3_TXN"
+number = "B19"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE5_TXN"
+number = "B21"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_TXP"
+number = "B33"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA0A_TXN"
+number = "B36"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA2_TXN"
+number = "B40"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SMBCLK"
+number = "BE26"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SMBDATA"
+number = "BF26"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA3_TXN"
+number = "B41"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA4_TXP"
+number = "B42"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CLKOUT_CPUPCIBCLK_N"
+number = "B6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_2_RXN"
+number = "B9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SPI0_MISO"
+number = "BA45"
+electrical_type = "bidirectional"
+voltage_max_v = 3.3
+capabilities = ["spi_miso"]
+required = false
+
+[[pins]]
+name = "SPI0_IO3"
+number = "BA46"
+electrical_type = "bidirectional"
+voltage_max_v = 3.3
+capabilities = ["spi_mosi", "spi_miso"]
+required = false
+
+[[pins]]
+name = "VCCRTC_BC49"
+number = "BC49"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "HDA_BCLK"
+number = "BD11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_RSTN"
+number = "BE10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SDIO"
+number = "BE11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SDI1"
+number = "BF10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SDO"
+number = "BF12"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "HDA_SYNC"
+number = "BG13"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "VCCDSW_3P3_BE48"
+number = "BE48"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "USB31_3_RXP"
+number = "C10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_RXP"
+number = "C11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_6_TXP"
+number = "C16"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE3_TXP"
+number = "C19"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE4_TXP"
+number = "C20"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_2_TXN"
+number = "C3"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_TXN"
+number = "C33"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA0A_TXP"
+number = "C36"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA1B_TXN"
+number = "C39"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA2_TXP"
+number = "C40"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA3_TXP"
+number = "C41"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA5_TXN"
+number = "C42"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_2_RXP"
+number = "C9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_RXN"
+number = "D11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE4_TXN"
+number = "D20"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA1B_TXP"
+number = "D39"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_2_TXP"
+number = "D4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA5_TXP"
+number = "D42"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA2_RXP"
+number = "E45"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_3_TXN"
+number = "F11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE1_RXP"
+number = "F16"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE5_RXN"
+number = "F20"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI1_RXP"
+number = "F34"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA0A_RXP"
+number = "F39"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA2_RXN"
+number = "F44"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_14"
+number = "F6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_TXP"
+number = "F7"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_1_TXN"
+number = "F9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB31_3_TXP"
+number = "G12"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE1_RXN"
+number = "G17"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_12"
+number = "G2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE5_RXP"
+number = "G20"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI1_RXN"
+number = "G33"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA0A_RXN"
+number = "G38"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_8"
+number = "G4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_8"
+number = "G5"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_10"
+number = "H2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA1A_RXN"
+number = "H42"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE3_RXP"
+number = "J18"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_1"
+number = "J2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_1"
+number = "J3"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_2"
+number = "N13"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_3"
+number = "K4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_4"
+number = "M10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_5"
+number = "M1"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_6"
+number = "K7"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_7"
+number = "L4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_RXP"
+number = "J35"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE3_RXN"
+number = "K18"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_3"
+number = "K3"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_RXN"
+number = "K34"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA4_RXN"
+number = "K43"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA4_RXP"
+number = "K44"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_6"
+number = "K6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_5"
+number = "L2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_7"
+number = "L3"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA3_RXN"
+number = "L41"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_4"
+number = "L9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA3_RXP"
+number = "M40"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2N_9"
+number = "M6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_2"
+number = "N15"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE4_RXN"
+number = "N18"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_13"
+number = "N2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_9"
+number = "N8"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE2_RXP"
+number = "P21"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA5_RXN"
+number = "P41"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "USB2P_11"
+number = "P9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE4_RXP"
+number = "R18"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCIE2_RXN"
+number = "R21"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SATA5_RXP"
+number = "R40"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PCH_PWROK"
+number = "AY42"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "DSW_PWROK"
+number = "AW41"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "RSMRST_N"
+number = "BA47"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "SLP_S3_N"
+number = "BF42"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "SLP_S5_N"
+number = "BC42"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PWRBTN_N"
+number = "BE46"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "RTCX1"
+number = "BA49"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "RTCX2"
+number = "BA48"
+electrical_type = "bidirectional"
+required = false

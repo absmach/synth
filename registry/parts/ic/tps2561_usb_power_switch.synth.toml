@@ -1,0 +1,90 @@
+id = "tps2561_usb_power_switch"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "TPS2561 dual-channel, current-limited USB power-distribution switch"
+mpn = "TPS2561DRCR"
+kicad_symbol = "Interface_USB:TPS2561"
+kicad_footprint = "Package_SON:VSON-10-1EP_3x3mm_P0.5mm_EP1.65x2.4mm_ThermalVias"
+
+[footprint_dimensions]
+width_mm = 3.0
+height_mm = 3.0
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+min_voltage_v = 4.5
+max_voltage_v = 5.5
+max_current_ma = 2500.0
+
+[provenance]
+source = "authored"
+generator = "agent"
+license = "NOASSERTION"
+reviewed_by = ""
+
+[[pins]]
+name = "GND"
+number = "1"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "IN1"
+number = "2"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "IN2"
+number = "3"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "EN1"
+number = "4"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "EN2"
+number = "5"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "FAULT2"
+number = "6"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "ILM"
+number = "7"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "OUT2"
+number = "8"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "OUT1"
+number = "9"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "FAULT1"
+number = "10"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "PAD"
+number = "11"
+electrical_type = "ground_reference"
+required = true

@@ -1256,7 +1256,10 @@ pub const MOUNTING_REGION: &str = "MOUNTING";
 /// alike.
 #[must_use]
 pub fn is_board_feature_kind(kind: &str) -> bool {
-    matches!(kind, "mounting_hole" | "testpoint" | "fiducial")
+    matches!(
+        kind,
+        "mounting_hole" | "mechanical" | "testpoint" | "fiducial"
+    )
 }
 
 /// The region a component belongs to: its declared `group`, else the
@@ -3872,7 +3875,10 @@ pub fn pcb_courtyard_geometry_for_part(part: &synth_registry::Part) -> ((f64, f6
         // another part inside that rim when KiCad is not installed.
         let margin = dim.courtyard_margin_mm.unwrap_or(0.0);
         return (
-            (0.0, 0.0),
+            (
+                dim.center_offset_x_mm.unwrap_or(0.0),
+                dim.center_offset_y_mm.unwrap_or(0.0),
+            ),
             (dim.width_mm + 2.0 * margin, dim.height_mm + 2.0 * margin),
         );
     }

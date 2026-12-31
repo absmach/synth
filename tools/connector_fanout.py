@@ -24,10 +24,15 @@ non-plated hole, existing tracks and vias, and the Edge.Cuts outline (at
 name; nothing is dropped silently. The board is written only when every pad
 escaped.
 
-With `--under-pad` (absmach/synth#432) the helper escapes the connector the
-other way: one via at the centre of every netted pad, with no stub, blind from
-the pad's layer to the deepest declared layer on that side of the board
-(F.Cu to In3.Cu for `layers "In2.Cu", "In3.Cu"`). That is via-in-pad, so the
+With `--under-pad` (absmach/synth#432) the helper escapes pads through a
+via-in-pad: one via at the centre of every netted signal pad, with no stub.
+For a single declared face it keeps the deepest requested inner landing layer
+(F.Cu to In3.Cu for `layers "In2.Cu", "In3.Cu"`). When both faces are
+declared, it chooses the nearest requested inner layer for each pad's face,
+so the blind via avoids the board core (F.Cu to In1.Cu and B.Cu to the nearest
+inner layer above B.Cu). This supports connectors with signal pads on both
+outer copper layers while still checking each via's actual span. That is
+via-in-pad, so the
 via is written filled and capped, and locked so the general router cannot move
 it. It is a stack of laser microvias, one per dielectric it crosses, so the
 board's own stackup must keep every one of those dielectrics no thicker than
@@ -271,29 +276,45 @@ def poured_nets(text: str, layer: str) -> set[str]:
     return nets
 
 
-def plan_under_pad(fp: Footprint, span: tuple[str, ...], via_size: float, via_drill: float,
-                   clearance: float, poured: frozenset[str] = frozenset()
+def plan_under_pad(fp: Footprint, declared: list[str], stack: list[str], text: str,
+                   via_size: float, via_drill: float, clearance: float,
+                   selected_nets: set[str] | None = None
                    ) -> tuple[list[Escape], list[str]]:
-    """One via at the centre of every netted pad, spanning `span`.
+    """One via at the centre of each netted pad to its selected inner layer.
 
     A pad on a net poured on its own layer (GND under the connector) is
     connected by the pour, so it gets no via: #432 asks for one via per
     signal pad, and a via in a ground pad only drills the pour.
     """
-    pads = [p for p in fp.pads if p.net_name not in poured]
-    if not pads:
+    escapes: list[Escape] = []
+    bad: list[str] = []
+    for pad in fp.pads:
+        if selected_nets is not None and pad.net_name not in selected_nets:
+            continue
+        if pad.net_name in poured_nets(text, pad.layer):
+            continue
+        span = pad_blind_span(pad.layer, declared, stack)
+        if span is None:
+            bad.append(f"{pad.name}: no declared inner landing layer from {pad.layer}")
+            continue
+        bad.extend(f"{pad.name}: {reason}"
+                   for reason in aspect_violations(text, span, via_drill))
+        if abs(pad.angle - round(pad.angle / 90.0) * 90.0) > 0.01:
+            bad.append(f"{pad.name}: pad is not at a right angle to the footprint")
+            continue
+        escapes.append(Escape(pad, (pad.x, pad.y), span[-1], span, under_pad=True))
+    if bad:
+        return [], sorted(set(bad))
+    if not escapes:
         return [], ["(no netted SMD pads)"]
-    skewed = [p.name for p in pads if abs(p.angle - round(p.angle / 90.0) * 90.0) > 0.01]
-    if skewed:
-        return [], [f"{name}: pad is not at a right angle to the footprint" for name in skewed]
-    escapes = [Escape(p, (p.x, p.y), span[-1], span, under_pad=True) for p in pads]
     return escapes, check(fp, escapes, via_size, via_drill, 0.0, clearance)
 
 
 def plan(fp: Footprint, target: str, via_size: float, via_drill: float,
-         stub_width: float, clearance: float) -> tuple[list[Escape], list[str]]:
+         stub_width: float, clearance: float,
+         selected_nets: set[str] | None = None) -> tuple[list[Escape], list[str]]:
     """Place each pad's via; return the escapes and the pads that cannot be."""
-    pads = fp.pads
+    pads = [p for p in fp.pads if selected_nets is None or p.net_name in selected_nets]
     if len(pads) < 4:
         return [], [p.name for p in pads] or ["(no netted SMD pads)"]
     skewed = [p.name for p in pads if abs(p.angle - round(p.angle / 90.0) * 90.0) > 0.01]
@@ -397,6 +418,31 @@ def blind_span(pad_layer: str, declared: list[str], stack: list[str]) -> tuple[s
         return tuple(stack[:deepest + 1])
     deepest = min(stack.index(l) for l in reachable)
     return tuple(reversed(stack[deepest:]))
+
+
+def pad_blind_span(pad_layer: str, declared: list[str], stack: list[str]) -> tuple[str, ...] | None:
+    """Choose per-face landing layers when both board faces are declared.
+
+    With targets on both faces, use the nearest declared inner layer so the
+    via does not cross the core. A single-sided declaration keeps the existing
+    deepest-target behavior for designs that intentionally request it.
+    """
+    inner = stack[1:-1]
+    split = (len(inner) + 1) // 2
+    top, bottom = inner[:split], inner[split:]
+    both_faces = any(layer in declared for layer in top) and any(
+        layer in declared for layer in bottom
+    )
+    if not both_faces or pad_layer not in {"F.Cu", "B.Cu"}:
+        return blind_span(pad_layer, declared, stack)
+    candidates = top if pad_layer == "F.Cu" else bottom
+    reachable = [layer for layer in declared if layer in candidates]
+    if not reachable:
+        return None
+    target = min(reachable, key=stack.index) if pad_layer == "F.Cu" else max(
+        reachable, key=stack.index
+    )
+    return blind_span(pad_layer, [target], stack)
 
 
 def dielectrics(text: str) -> list[tuple[str, str, float]] | None:
@@ -631,13 +677,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("board", type=Path)
     parser.add_argument("--component", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--layers", nargs="+", default=["F.Cu", "In1.Cu", "In2.Cu"])
+    parser.add_argument(
+        "--layers", nargs="+", default=None,
+        help="escape landing layers; under-pad defaults to the inner layer next to each face",
+    )
     parser.add_argument("--via-size", type=float, default=0.25)
     parser.add_argument("--via-drill", type=float, default=0.1)
     parser.add_argument("--stub-width", type=float, default=0.15)
     parser.add_argument("--clearance", type=float, default=0.1)
     parser.add_argument("--edge-clearance", type=float, default=0.3,
                         help="copper to Edge.Cuts, mm")
+    parser.add_argument("--nets", nargs="+", default=None,
+                        help="escape only these nets; other pads remain clearance obstacles")
     parser.add_argument("--under-pad", action="store_true",
                         help="a filled, capped blind via at each pad centre, down to "
                         "the deepest declared layer, instead of a dogbone")
@@ -659,33 +710,51 @@ def main(argv: list[str] | None = None) -> int:
         summary(0, 0, [args.component])
         return ESCAPE_FAILED
     start, end, fp = found[0]
+    selected_nets = set(args.nets) if args.nets else None
+    if selected_nets is not None:
+        available_nets = {pad.net_name for pad in fp.pads}
+        missing_nets = sorted(selected_nets - available_nets)
+        if missing_nets:
+            print(f"error: {args.component} has no pads on requested net(s): "
+                  f"{', '.join(missing_nets)}", file=sys.stderr)
+            summary(len(selected_nets), 0, missing_nets)
+            return ESCAPE_FAILED
+    selected_pads = [p for p in fp.pads if selected_nets is None or p.net_name in selected_nets]
+    requested_pads = len(selected_pads)
     outer = sorted({p.layer for p in fp.pads})
-    if len(outer) != 1:
+    if not args.under_pad and len(outer) != 1:
         print(f"error: {args.component} has pads on {', '.join(outer) or 'no copper'}; "
               "the escape handles a one-sided connector", file=sys.stderr)
-        summary(len(fp.pads), 0, [p.net_name for p in fp.pads] or [args.component])
+        summary(requested_pads, 0, [p.net_name for p in selected_pads] or [args.component])
         return ESCAPE_FAILED
     # The board's own stack decides the neighbour. A board file without a
     # layer table can only be read as F.Cu over In1.Cu.
     stack = copper_stack(text) or ["F.Cu", "In1.Cu"]
+    if args.layers is None:
+        if args.under_pad and len(stack) >= 4:
+            # A laser microvia is a one-dielectric escape. Going to a deeper
+            # default layer can cross a thick core the fab cannot laser drill,
+            # even though the adjacent surface-to-inner span is valid. For a
+            # two-sided board name the nearest inner layer on both faces;
+            # pad_blind_span selects the right one for each pad.
+            args.layers = list(dict.fromkeys((stack[1], stack[-2])))
+        elif args.under_pad:
+            args.layers = stack[1:-1]
+        else:
+            args.layers = ["F.Cu", "In1.Cu", "In2.Cu"]
     if args.under_pad:
-        span = blind_span(outer[0], args.layers, stack)
-        if span is None:
+        if not outer or any(layer not in {"F.Cu", "B.Cu"} for layer in outer):
+            print(f"error: cannot escape {args.component} under-pad: unsupported pad layers "
+                  f"({', '.join(outer) or 'none'})", file=sys.stderr)
+            summary(requested_pads, 0, [args.component])
+            return ESCAPE_FAILED
+        if not any(layer in stack[1:-1] for layer in args.layers):
             print(f"error: cannot escape {args.component} under-pad: none of the escape's "
-                  f"layers ({', '.join(args.layers)}) is an inner layer a blind via from "
-                  f"{outer[0]} can reach", file=sys.stderr)
-            summary(len(fp.pads), 0, [p.net_name for p in fp.pads] or [args.component])
+                  f"layers ({', '.join(args.layers)}) is an inner copper layer", file=sys.stderr)
+            summary(requested_pads, 0, [p.net_name for p in selected_pads] or [args.component])
             return ESCAPE_FAILED
-        thick = aspect_violations(text, span, args.via_drill)
-        if thick:
-            for reason in thick:
-                print(f"error: cannot escape {args.component} under-pad: {reason}",
-                      file=sys.stderr)
-            summary(len(fp.pads), 0, [p.net_name for p in fp.pads])
-            return ESCAPE_FAILED
-        poured = frozenset(poured_nets(text, outer[0]))
-        escapes, bad = plan_under_pad(fp, span, args.via_size, args.via_drill, args.clearance,
-                                      poured)
+        escapes, bad = plan_under_pad(fp, args.layers, stack, text, args.via_size,
+                                      args.via_drill, args.clearance, selected_nets)
         if escapes and not bad:
             bad = check_board(fp, escapes, board_obstacles(text, (start, end)), args.via_size,
                               0.0, args.clearance, args.edge_clearance)
@@ -693,7 +762,7 @@ def main(argv: list[str] | None = None) -> int:
             for reason in bad:
                 print(f"error: cannot escape {args.component} pad {reason}", file=sys.stderr)
             failed_pads = sorted({reason.split(":")[0] for reason in bad}) or [args.component]
-            summary(len(fp.pads), 0, [
+            summary(len(selected_nets) if selected_nets is not None else len(fp.pads), 0, [
                 next((p.net_name for p in fp.pads if p.name == name), name)
                 for name in failed_pads
             ])
@@ -702,9 +771,12 @@ def main(argv: list[str] | None = None) -> int:
         close = text.rstrip().rfind(")")
         args.output.write_text(text[:close].rstrip() + "\n" + body + "\n)\n")
         nets = len({e.pad.net_name for e in escapes})
-        skipped = sorted({p.net_name for p in fp.pads if p.net_name in poured})
-        print(f"under-pad escape placed {len(escapes)} blind via(s) {span[0]}-{span[-1]} "
-              f"in the pads of {args.component} ({nets} net(s)); poured on {outer[0]}, "
+        skipped = sorted({p.net_name for p in fp.pads
+                          if p.net_name in poured_nets(text, p.layer)})
+        spans = sorted({e.span for e in escapes})
+        span_text = ", ".join(f"{span[0]}-{span[-1]}" for span in spans)
+        print(f"under-pad escape placed {len(escapes)} blind via(s) ({span_text}) "
+              f"in the pads of {args.component} ({nets} net(s)); poured on pad layers, "
               f"no via: {', '.join(skipped) or 'none'}")
         # The ledger counts nets, the unit the routing helper checks the
         # board's new copper against: a net on two pads gains copper once.
@@ -722,10 +794,10 @@ def main(argv: list[str] | None = None) -> int:
             if target else f"the board has no copper layer next to {outer[0]} for a microvia"
         )
         print(f"error: cannot escape {args.component}: {reason}", file=sys.stderr)
-        summary(len(fp.pads), 0, [p.net_name for p in fp.pads] or [args.component])
+        summary(requested_pads, 0, [p.net_name for p in selected_pads] or [args.component])
         return ESCAPE_FAILED
     escapes, bad = plan(fp, target, args.via_size, args.via_drill, args.stub_width,
-                        args.clearance)
+                        args.clearance, selected_nets)
     if escapes and not bad:
         bad = check_board(fp, escapes, board_obstacles(text, (start, end)), args.via_size,
                           args.stub_width, args.clearance, args.edge_clearance)
@@ -733,7 +805,7 @@ def main(argv: list[str] | None = None) -> int:
         for reason in bad:
             print(f"error: cannot escape {args.component} pad {reason}", file=sys.stderr)
         failed_pads = sorted({reason.split(":")[0] for reason in bad}) or [args.component]
-        summary(len(fp.pads), 0, [
+        summary(requested_pads, 0, [
             next((p.net_name for p in fp.pads if p.name == name), name) for name in failed_pads
         ])
         return ESCAPE_FAILED
@@ -741,7 +813,7 @@ def main(argv: list[str] | None = None) -> int:
     close = text.rstrip().rfind(")")
     args.output.write_text(text[:close].rstrip() + "\n" + body + "\n)\n")
     print(f"connector dogbone escaped {len(escapes)} pad(s) of {args.component}")
-    summary(len(escapes), len(escapes), [])
+    summary(requested_pads, len(escapes), [])
     return 0
 
 

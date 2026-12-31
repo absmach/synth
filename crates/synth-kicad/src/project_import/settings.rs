@@ -815,6 +815,38 @@ fn limits(project: &Value, file: &str, report: &mut ImportReport) -> Vec<(&'stat
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn board_edge_clearance_is_retained_from_project_rules() {
+        let project = serde_json::json!({
+            "board": { "design_settings": { "rules": {
+                "min_copper_edge_clearance": 0.5,
+                "min_hole_clearance": 0.3,
+                "min_through_hole_diameter": 0.1,
+                "min_microvia_diameter": 0.2,
+                "min_microvia_drill": 0.1
+            }}}
+        });
+        let mut report = crate::project_import::ImportReport::empty(
+            std::path::Path::new("board.kicad_pcb"),
+            "board",
+        );
+        let limits = super::limits(&project, "board.kicad_pro", &mut report);
+        assert_eq!(
+            limits,
+            [
+                ("min_drill", 0.1),
+                ("min_hole_clearance", 0.3),
+                ("min_edge_clearance", 0.5),
+            ]
+        );
+        assert_eq!(report.diagnostics.len(), 1);
+        assert!(
+            report.diagnostics[0]
+                .title
+                .contains("min_microvia_diameter")
+        );
+    }
+
     fn classes_with(limits: Vec<(&'static str, f64)>) -> super::NetClasses {
         super::NetClasses {
             limits,

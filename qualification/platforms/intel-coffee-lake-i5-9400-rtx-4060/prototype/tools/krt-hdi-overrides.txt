@@ -1,0 +1,6 @@
+# Prototype HDI microvia process for populated LGA/BGA via-in-pad escapes.
+# Filled and capped 0.40 mm microvia pad, 0.10 mm laser drill, F.Cu-to-In1.Cu.
+via_diameter = 0.3000
+via_drill = 0.1000
+track_width = 0.1000
+clearance = 0.1000

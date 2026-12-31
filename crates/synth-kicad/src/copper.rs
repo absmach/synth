@@ -82,6 +82,11 @@ pub struct CopperSidecar {
     pub parts: Vec<CopperPart>,
     #[serde(default)]
     pub items: Vec<CopperItem>,
+    /// KiCad rule areas whose restrictions the Synth source model cannot
+    /// express. Kept verbatim so an unchanged import/export does not drop
+    /// active keepouts or silently weaken them.
+    #[serde(default)]
+    pub rule_areas: Vec<String>,
 }
 
 /// Why a sidecar cannot be read or used.
@@ -178,10 +183,10 @@ impl CopperSidecar {
             });
         }
         for zone in &board.zones {
-            // A rule area is not copper for a net: the import already wrote
-            // it as a Synth keepout, and the export writes it again as a rule
-            // area. Carrying it here would duplicate it.
-            if zone.rule_area || zone.net.is_none() && zone.net_name.is_none() {
+            if zone.rule_area {
+                continue;
+            }
+            if zone.net.is_none() && zone.net_name.is_none() {
                 continue;
             }
             items.push(CopperItem {
@@ -195,6 +200,14 @@ impl CopperSidecar {
             version: COPPER_SIDECAR_VERSION,
             parts,
             items,
+            rule_areas: board
+                .zones
+                .iter()
+                .filter(|zone| {
+                    zone.rule_area && !crate::project_import::rule_area_is_representable(zone)
+                })
+                .map(|zone| zone.source.clone())
+                .collect(),
         }
     }
 
@@ -331,7 +344,7 @@ impl CopperSidecar {
             .flat_map(|(net, layers)| layers.into_iter().map(move |layer| (net.clone(), layer)))
             .collect();
 
-        let mut blocks: Vec<String> = Vec::new();
+        let mut blocks: Vec<String> = self.rule_areas.clone();
         for item in &self.items {
             let kept = !item.net.is_empty()
                 && codes.contains_key(item.net.as_str())

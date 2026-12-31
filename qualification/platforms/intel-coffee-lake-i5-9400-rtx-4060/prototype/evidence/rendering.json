@@ -1,0 +1,13 @@
+{
+  "board_file": "kicad/i5_9400_b360_ddr_signal_150_217.kicad_pcb",
+  "board_sha256": "ff07f246e989f0b35a3363826cabbb4c8b7cf902138a5fa49840224e69419695",
+  "kicad_version": "10.0.9",
+  "renderer": "kicad-cli pcb render / export svg with zone check",
+  "images": {
+    "top.png": "5eda543f2d43e48724bf248f2b8ffbbe04455ec71bfd2d7faec05e2b8f100661",
+    "bottom.png": "0448d628103b825a4d94b436d2616926847ccd8a2e35a4b3c3248de86c5d81b8",
+    "angled.png": "05f1c7d4e0372cf67705ff1b7348e9923a5ee4bd22bc9ef35d7798bf154fdb00",
+    "layer-top-copper.png": "8ccb6ad6ad7ab8e7a4188e53ccd3ce0ed77c2b9bd485088070bcf6fd4852c524",
+    "layer-bottom-copper.png": "3a09eece3f0311a0321367c22f7f09b2a01cffecfc23c67147506daf8b69804c"
+  }
+}

@@ -379,12 +379,21 @@ pub fn build_pcb_with(
         .collect();
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
-        if imported.is_some() {
-            break;
+        let layers = declared_plane_layers(board, *net_id).unwrap_or_else(|| gnd_layers.clone());
+        if imported.is_some_and(|zones| {
+            layers
+                .iter()
+                .all(|layer| zones.contains(&(net_name.to_string(), (*layer).to_string())))
+        }) {
+            continue;
         }
         let region = ground_zone_region(board, placement, board_edge, *net_id, &plane_nets);
-        let layers = declared_plane_layers(board, *net_id).unwrap_or_else(|| gnd_layers.clone());
         for layer in &layers {
+            if imported
+                .is_some_and(|zones| zones.contains(&(net_name.to_string(), (*layer).to_string())))
+            {
+                continue;
+            }
             // The first plane keeps the layer-only key so single-ground uuids stay unchanged.
             let zone_key = if plane_index == 0 {
                 (*layer).to_string()
@@ -414,7 +423,9 @@ pub fn build_pcb_with(
         // Each ground fences only the corners inside its own pour region: a corner via
         // in another split ground's half is a dangling island of the wrong net.
         // One layer of ground has nothing to be tied to.
-        if board.layers >= 4 && layers.len() > 1 {
+        let imported_ground_zone =
+            imported.is_some_and(|zones| zones.iter().any(|(name, _)| name == net_name));
+        if board.layers >= 4 && layers.len() > 1 && !imported_ground_zone {
             let inset = mm_to_nm(1.5);
             let holes: Vec<(Point, i64)> = board
                 .components
@@ -952,12 +963,20 @@ fn ground_plane_layers(layer_count: u32, hdi: bool) -> Vec<&'static str> {
         // are the ground planes. Flooding all four inner layers would leave the
         // fine-pitch escapes nowhere to go. Any other 6-layer board keeps the
         // established behaviour: ground on every layer.
-        6 | 8 if hdi => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
+        6 if hdi => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
         6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
         // An HDI 8-layer board (absmach/synth#432) shares the 6-layer split
         // above: In1/In4 are ground, and In2/In3/In5/In6 stay free for
-        // signals. Any other 8-layer board floods every layer, as a 6-layer
-        // one does.
+        // signals. Larger HDI stacks keep the faces, In1 and the central inner
+        // layer as reference planes, leaving the other inners free for dense
+        // signal routing. A non-HDI stack still floods every layer.
+        8..=32 if hdi => {
+            let center = Layer::INNER
+                .get((layer_count.saturating_sub(2) / 2) as usize)
+                .copied()
+                .map_or("In1.Cu", Layer::name);
+            vec!["F.Cu", "In1.Cu", center, "B.Cu"]
+        }
         8..=32 => copper_layers(layer_count),
         _ => vec!["F.Cu", "B.Cu"],
     }
@@ -3866,8 +3885,9 @@ fn pour_zones(
                 &format!("pour/{index}/{}/{layer}", net.name),
                 POUR_ZONE_PRIORITY,
                 Some(&region),
-                // Asked for by name to carry heat or current: no spokes.
-                ZoneJoins::Solid,
+                // A named region uses the same solderable pad joins as the
+                // automatic plane on its net: solid SMD pads, spokes on PTH.
+                plane_joins(board, net.id),
             ));
         }
     }
@@ -3968,16 +3988,14 @@ const SPOKE_MM: (f64, f64) = (0.5, 1.0);
 /// How a zone meets the pads on its own net.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ZoneJoins {
-    /// Solid copper on every pad.
-    Solid,
-    /// Solid on surface-mount pads, four spokes of this width on plated holes.
+    /// Thermal spoke width for plated holes; SMD pads connect solidly.
     HoleSpokes(f64),
 }
 
-/// How a plane meets its pads. A pin in a plated hole is soldered by hand or
-/// by wave, and a solid plane on every layer draws the heat away before the
-/// solder fills the hole. A spoke is half as wide as the net's own tracks, so
-/// the two KiCad asks for on each plane carry what one track does.
+/// How a plane meets its pads. KiCad's `thru_hole_only` uses thermal spokes on
+/// plated holes and solid connections on SMD pads, keeping headers solderable
+/// without stranding decouplers or IC ground connections. A spoke is half as
+/// wide as the net's own tracks, clamped so it fits between connector pins.
 fn plane_joins(board: &Board, net: synth_ir::NetId) -> ZoneJoins {
     let width = board
         .net(net)
@@ -4046,10 +4064,7 @@ fn build_zone(
                 // to those pads, so use a fabrication-safe but QFN-aware
                 // clearance for the generated ground plane.
                 vec![
-                    Sexp::atom(match joins {
-                        ZoneJoins::Solid => "yes",
-                        ZoneJoins::HoleSpokes(_) => "thru_hole_only",
-                    }),
+                    Sexp::atom("thru_hole_only"),
                     Sexp::list("clearance", vec![num(POUR_PAD_CLEARANCE_MM)]),
                 ],
             ),
@@ -4061,7 +4076,6 @@ fn build_zone(
                     Sexp::list(
                         "thermal_bridge_width",
                         vec![num(match joins {
-                            ZoneJoins::Solid => 0.25,
                             ZoneJoins::HoleSpokes(width_mm) => width_mm,
                         })],
                     ),
@@ -4125,6 +4139,17 @@ fn written_net_name(net_table: &[(u32, String)], pcb_net: u32) -> Option<&str> {
         .map(|(_, name)| name.as_str())
 }
 
+/// Legacy connector pin numbers can be written as p1 or Pin1 in the registry.
+/// A single uppercase letter followed by digits is a literal grid coordinate.
+fn legacy_numeric_pin(number: &str) -> Option<&str> {
+    let digits = number
+        .strip_prefix("pin")
+        .or_else(|| number.strip_prefix("Pin"))
+        .or_else(|| number.strip_prefix("PIN"))
+        .or_else(|| number.strip_prefix('p'))?;
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(digits)
+}
+
 /// Both outputs are deterministic — net id assignment follows
 /// IR net declaration order.
 fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
@@ -4157,11 +4182,13 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
                 (component.id, pin_raw.clone()),
                 (pcb_net_id, net_name.clone()),
             );
-            let pin_norm = pin_raw
-                .trim_start_matches(['p', 'P', 'i', 'N', 'I', 'N'])
-                .to_string();
-            if !pin_norm.is_empty() && pin_norm != pin_raw {
-                lookup.insert((component.id, pin_norm), (pcb_net_id, net_name.clone()));
+            if let Some(number) = legacy_numeric_pin(&pin_raw)
+                && !part.pins.iter().any(|pin| pin.number.0 == number)
+            {
+                lookup.insert(
+                    (component.id, number.to_string()),
+                    (pcb_net_id, net_name.clone()),
+                );
             }
         }
     }
@@ -4320,11 +4347,12 @@ fn build_layers(layer_count: u32, power_layers: &[&str], declared: bool) -> Sexp
     }
     let bottom = if layer_count == 2 { 31 } else { 2 };
     layers.push(layer(bottom, "B.Cu", "signal", None));
-    // Preserve shallow project bytes. For deeper stacks legacy technical
-    // IDs starting at 32 would collide with In15.Cu and later layers.
+    // KiCad 10 uses the odd technical-layer IDs on multilayer stacks. A
+    // two-layer board still assigns ID 31 to B.Cu, which conflicts with the
+    // modern B.CrtYd ID, so retain the legacy technical IDs for that format.
     let technical = |legacy: i32, modern: i32, name, alias| {
         layer(
-            if layer_count > 8 { modern } else { legacy },
+            if layer_count == 2 { legacy } else { modern },
             name,
             "user",
             alias,
@@ -4451,6 +4479,7 @@ fn build_stackup(stackup: &Stackup) -> Sexp {
                 thickness,
                 er,
                 material,
+                loss_tangent,
                 ..
             } => {
                 dielectric_seen += 1;
@@ -4461,6 +4490,12 @@ fn build_stackup(stackup: &Stackup) -> Sexp {
                 ];
                 children.extend(material.as_ref().map(|m| str_pair("material", m.as_str())));
                 children.push(Sexp::list("epsilon_r", vec![Sexp::atom(fixed_6(er.0))]));
+                if let Some(loss_tangent) = loss_tangent {
+                    children.push(Sexp::list(
+                        "loss_tangent",
+                        vec![Sexp::atom(format!("{loss_tangent}"))],
+                    ));
+                }
                 Sexp::list("layer", children)
             }
         })
@@ -5303,6 +5338,13 @@ fn build_footprint_instance(
         // (e.g. a user-generated `<id>.pretty`), which is not registered in the
         // project's fp-lib-table and produces a spurious DRC error.
         let body = strip_footprint_head(body);
+        let body = replace_embedded_footprint_text(&body, "reference", &component.refdes);
+        let footprint_value = component
+            .value
+            .as_deref()
+            .or_else(|| component.part.as_ref().and_then(|p| p.mpn.as_deref()))
+            .unwrap_or("(no value)");
+        let body = replace_embedded_footprint_text(&body, "value", footprint_value);
         let body = if bottom {
             flip_footprint_body(&body)
         } else {
@@ -5560,7 +5602,7 @@ fn ensure_level(
     seen: &mut std::collections::HashMap<String, usize>,
     nested: bool,
 ) -> String {
-    // `point` blocks only ever occur nested (fp_text designator locks).
+    // `point` graphics may occur directly in a footprint or nested under text.
     const NESTED_UUID_HEADS: &[&str] = &["point"];
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len() + 256);
@@ -5590,6 +5632,15 @@ fn ensure_level(
         let key = first_quoted_after(block, head).unwrap_or("").to_string();
         let full_path = format!("{path}/{head}:{key}");
         let mut block = block.to_string();
+        // KiCad's `(point ...)` graphic uses a two-coordinate `(at x y)`.
+        // Some imported bottom-side footprint bodies carry the parent
+        // footprint's rotation as a third coordinate. Unlike pads and text,
+        // a point has no angle field; leaving it in the board makes KiCad
+        // reject the entire PCB even though the router's permissive parser
+        // accepts it.
+        if head == "point" {
+            block = normalize_point_at(&block);
+        }
         // NB: only a *direct* `(uuid ...)` child counts — a nested one
         // (e.g. an fp_text whose `point` child already has one) must not
         // suppress the parent's own UUID.
@@ -5627,6 +5678,34 @@ fn ensure_level(
     }
     out.push_str(&text[seg_start..]);
     out
+}
+
+/// KiCad footprint graphic points have `(at x y)` only. Normalize point
+/// blocks copied from imported boards that append the footprint angle.
+fn normalize_point_at(block: &str) -> String {
+    let Some(at_start) = block.find("(at ") else {
+        return block.to_string();
+    };
+    let args_start = at_start + "(at ".len();
+    let Some(relative_end) = block[args_start..].find(')') else {
+        return block.to_string();
+    };
+    let args_end = args_start + relative_end;
+    let words: Vec<&str> = block[args_start..args_end].split_whitespace().collect();
+    if words.len() != 3
+        || words[0].parse::<f64>().is_err()
+        || words[1].parse::<f64>().is_err()
+        || words[2].parse::<f64>().is_err()
+    {
+        return block.to_string();
+    }
+    let mut normalized = String::with_capacity(block.len());
+    normalized.push_str(&block[..args_start]);
+    normalized.push_str(words[0]);
+    normalized.push(' ');
+    normalized.push_str(words[1]);
+    normalized.push_str(&block[args_end..]);
+    normalized
 }
 
 /// Set the value of the block's direct `(uuid "...")` child, adding one
@@ -5794,6 +5873,24 @@ pub(crate) fn strip_footprint_head(body: &str) -> String {
     interior.to_string()
 }
 
+/// Replace the library placeholder labels in an inlined footprint instance.
+/// The instance's KiCad `property` fields already carry the real refdes and
+/// value; leaving the footprint's own `REF**` / `PROTO` fp_text labels stale
+/// creates duplicate placeholder references in PCB readers and autorouters.
+fn replace_embedded_footprint_text(body: &str, kind: &str, value: &str) -> String {
+    let marker = format!("(fp_text {kind} \"");
+    let Some(start) = body.find(&marker) else {
+        return body.to_string();
+    };
+    let value_start = start + marker.len();
+    let Some(relative_end) = body[value_start..].find('"') else {
+        return body.to_string();
+    };
+    let value_end = value_start + relative_end;
+    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("{}{}{}", &body[..value_start], escaped, &body[value_end..])
+}
+
 /// Read the next s-expression token from the front of `s`: a quoted string
 /// (respecting backslash escapes) or a whitespace/paren-delimited atom.
 fn next_token(s: &str) -> &str {
@@ -5878,8 +5975,10 @@ fn mirror_number(value: f64) -> String {
 /// double-transform the STEP body.
 pub(crate) fn flip_footprint_body(body: &str) -> String {
     // An `(at …)` can belong to a pad or to a text item; they use different
-    // angle transforms, so record which byte ranges are pads first.
+    // angle transforms. Graphic points have only x/y coordinates, so record
+    // text and pad ranges and leave other `(at …)` forms at their native arity.
     let mut pad_ranges = Vec::new();
+    let mut text_ranges = Vec::new();
     let mut scan = 0;
     while let Some(rel) = body[scan..].find("(pad ") {
         let pad_start = scan + rel;
@@ -5888,6 +5987,19 @@ pub(crate) fn flip_footprint_body(body: &str) -> String {
         };
         pad_ranges.push((pad_start, pad_end));
         scan = pad_end;
+    }
+    for head in ["(fp_text ", "(property "] {
+        scan = 0;
+        while let Some(rel) = body[scan..].find(head) {
+            let text_start = scan + rel;
+            let Some(text_end) = balanced_close(body, text_start) else {
+                break;
+            };
+            if body[text_start..text_end].contains("(layer ") {
+                text_ranges.push((text_start, text_end));
+            }
+            scan = text_end;
+        }
     }
     let mut out = String::with_capacity(body.len() + 128);
     let mut pos = 0;
@@ -5911,15 +6023,20 @@ pub(crate) fn flip_footprint_body(body: &str) -> String {
             let is_pad = pad_ranges
                 .iter()
                 .any(|(pad_start, pad_end)| *pad_start <= start && start < *pad_end);
+            let is_text = text_ranges
+                .iter()
+                .any(|(text_start, text_end)| *text_start <= start && start < *text_end);
             if words.len() >= 3
                 && let Ok(angle) = words[2].parse::<f64>()
             {
                 words[2] = if is_pad {
                     mirror_number(angle)
-                } else {
+                } else if is_text {
                     format_angle(mirrored_text_angle(angle))
+                } else {
+                    words[2].clone()
                 };
-            } else if !is_pad {
+            } else if is_text {
                 // KiCad writes the half turn even when the source text had no
                 // explicit angle (a missing angle means 0 on load).
                 words.push("180".to_string());
@@ -6345,10 +6462,10 @@ fn inject_pad_nets(body: &str, component: ComponentId, lookup: &PadNetLookup) ->
             return out;
         };
         let block = &body[abs..block_end];
-        let pad_norm = pad_number.trim_start_matches(['p', 'P', 'i', 'n', 'I', 'N']);
-        let matched = lookup
-            .get(&(component, pad_number.clone()))
-            .or_else(|| lookup.get(&(component, pad_norm.to_string())));
+        let matched = lookup.get(&(component, pad_number.clone())).or_else(|| {
+            let number = legacy_numeric_pin(&pad_number)?;
+            lookup.get(&(component, number.to_string()))
+        });
         if let Some((net_id, net_name)) = matched {
             // Strip the closing paren so we can append the net
             // declaration before it, preserving everything else.
@@ -6741,7 +6858,7 @@ mod tests {
             "F.Cu",
             0,
             None,
-            ZoneJoins::Solid,
+            ZoneJoins::HoleSpokes(0.5),
         )
         .to_string_pretty();
         let ys: Vec<f64> = zone
@@ -6812,6 +6929,15 @@ mod tests {
         let flipped = flip_footprint_body(body);
         assert!(flipped.contains("(justify mirror)"), "{flipped}");
         assert!(flipped.contains("\"B.Fab\""));
+    }
+
+    #[test]
+    fn flipped_fp_point_keeps_its_two_coordinate_at_form() {
+        let body = "(point (at 2.625 0.635) (size 0.635) (layer \"F.Fab\"))";
+        let flipped = flip_footprint_body(body);
+        assert!(flipped.contains("(at 2.625 -0.635)"), "{flipped}");
+        assert!(!flipped.contains("(at 2.625 -0.635 180)"), "{flipped}");
+        assert!(flipped.contains("(layer \"B.Fab\")"), "{flipped}");
     }
 
     #[test]
@@ -7088,6 +7214,31 @@ mod tests {
     }
 
     #[test]
+    fn grid_pads_do_not_inherit_another_rows_net() {
+        let body = r#"(pad "N2" thru_hole circle) (pad "P2" thru_hole circle) (pad "p2" thru_hole circle)"#;
+        let component = ComponentId(0);
+        let lookup = HashMap::from([
+            ((component, "N2".to_string()), (1, "CPU_DATA".to_string())),
+            (
+                (component, "2".to_string()),
+                (2, "HEADER_SIGNAL".to_string()),
+            ),
+        ]);
+        let rendered = inject_pad_nets(body, component, &lookup);
+        assert_eq!(legacy_numeric_pin("N2"), None);
+        assert_eq!(legacy_numeric_pin("P2"), None);
+        for (pad, net) in [
+            ("N2", "(net 1 \"CPU_DATA\")"),
+            ("P2", "(net 0 \"\")"),
+            ("p2", "(net 2 \"HEADER_SIGNAL\")"),
+        ] {
+            let start = rendered.find(&format!("(pad \"{pad}\"")).unwrap();
+            let end = balanced_close(&rendered, start).unwrap();
+            assert!(rendered[start..end].contains(net), "{rendered}");
+        }
+    }
+
+    #[test]
     fn cooling_vias_and_rf_grounds_stay_solid_and_pins_get_spokes() {
         let body = r#"(pad "57" smd roundrect (at 0 0) (size 3.2 3.2) (layers "F.Cu" "F.Mask"))
     (pad "57" thru_hole circle (at 1.2 1.2) (size 0.6 0.6) (drill 0.3) (layers "*.Cu"))
@@ -7171,6 +7322,25 @@ mod tests {
             r1,
             super::ensure_body_uuids(body, &project, "lib:part", "R1"),
             "uuid pass must be deterministic"
+        );
+    }
+
+    #[test]
+    fn imported_footprint_point_drops_unsupported_angle() {
+        let project = Uuid::parse_str("3fdfb8c8-a99f-5b2d-bfa7-a8c3023a8f32").unwrap();
+        let body = r#"(point (at 2.625 -0.635 180) (size 0.635) (layer "B.Fab"))
+(fp_line (start 0 0) (end 1 1) (layer "B.Fab"))"#;
+
+        let rendered = super::ensure_body_uuids(body, &project, "switch", "SW1");
+
+        assert!(rendered.contains("(point (at 2.625 -0.635)"), "{rendered}");
+        assert!(
+            !rendered.contains("(point (at 2.625 -0.635 180)"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("(fp_line (start 0 0) (end 1 1)"),
+            "{rendered}"
         );
     }
 
@@ -7775,6 +7945,39 @@ mod tests {
                     "In5/In6 require at least eight copper layers"
                 );
             }
+            let expected_technical_ids = [
+                ("F.Mask", 39, 1),
+                ("B.Mask", 38, 3),
+                ("F.SilkS", 37, 5),
+                ("B.SilkS", 36, 7),
+                ("F.Adhes", 33, 9),
+                ("B.Adhes", 32, 11),
+                ("F.Paste", 35, 13),
+                ("B.Paste", 34, 15),
+                ("Dwgs.User", 40, 17),
+                ("Cmts.User", 41, 19),
+                ("Eco1.User", 42, 21),
+                ("Eco2.User", 43, 23),
+                ("Edge.Cuts", 44, 25),
+                ("Margin", 45, 27),
+                ("F.CrtYd", 47, 29),
+                ("B.CrtYd", 46, 31),
+                ("F.Fab", 49, 33),
+                ("B.Fab", 48, 35),
+            ];
+            if let Sexp::List { children, .. } = build_layers(layer_count, &[], false) {
+                for (name, legacy_id, modern_id) in expected_technical_ids {
+                    let id = if layer_count == 2 {
+                        legacy_id
+                    } else {
+                        modern_id
+                    };
+                    assert!(
+                        children.iter().any(|item| matches!(item, Sexp::List { head, children } if head == &id.to_string() && matches!(children.first(), Some(Sexp::Str(layer_name)) if layer_name == name))),
+                        "KiCad 10 technical layer {name} must use ID {id} on {layer_count}-layer boards"
+                    );
+                }
+            }
             // Every copper layer the helpers name is in the table.
             for copper in copper_layers(layer_count) {
                 assert!(
@@ -7794,6 +7997,15 @@ mod tests {
         assert_eq!(ground_plane_layers(8, false), copper_layers(8));
         assert_eq!(copper_layers(8).len(), 8);
         assert_eq!(inner_plane_layers(8).len(), 6);
+    }
+
+    #[test]
+    fn twelve_layer_hdi_keeps_signal_inners_free() {
+        assert_eq!(
+            ground_plane_layers(12, true),
+            vec!["F.Cu", "In1.Cu", "In6.Cu", "B.Cu"]
+        );
+        assert_eq!(ground_plane_layers(12, false), copper_layers(12));
     }
 
     #[test]
@@ -8219,6 +8431,8 @@ mod tests {
                 part.footprint_dimensions = Some(synth_registry::FootprintDimensions {
                     width_mm: 4.0,
                     height_mm: 4.0,
+                    center_offset_x_mm: None,
+                    center_offset_y_mm: None,
                     courtyard_margin_mm: None,
                     mating_face: None,
                     mating_plane_offset_mm: None,
@@ -8757,6 +8971,8 @@ mod tests {
         part.footprint_dimensions = Some(synth_registry::FootprintDimensions {
             width_mm: 4.0,
             height_mm: 4.0,
+            center_offset_x_mm: None,
+            center_offset_y_mm: None,
             courtyard_margin_mm: None,
             mating_face: None,
             mating_plane_offset_mm: None,

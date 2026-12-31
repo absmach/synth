@@ -852,6 +852,7 @@ mod tests {
             thickness: Length::from_mm(t),
             er: DielectricConstant((er * 1_000_000.0) as i64),
             material: Some("FR4".to_string()),
+            loss_tangent: None,
             source_span: span,
         };
         synth_ir::Stackup {

@@ -87,7 +87,8 @@ for its own reason, the same as it would have without the budget.
 via hole on a multilayer board
 (<https://jlcpcb.com/capabilities/pcb-capabilities>). That is what a pad row at
 0.4 mm pitch needs, such as the inner row of a micro HDMI socket: stagger the
-vias along their pads, so neighbours keep 0.127 mm. Every other via keeps the
+vias along their pads, so neighbours keep the 0.09 mm multilayer clearance.
+Every other via keeps the
 0.2 mm hole. The component must declare `escape { method underpad }` and the
 board `requires via_in_pad`.
 
@@ -97,9 +98,10 @@ board `requires via_in_pad`.
 diameter. That land fits a 0.35 mm ball at 0.8 mm pitch. A tier without a
 microvia keeps the through-via land and is refused, naming the sizes.
 
-It also carries a 0.09 mm (3.5 mil) minimum track, JLCPCB's figure for 4- and
-6-layer boards on standard 1 oz outer copper
-(<https://jlcpcb.com/capabilities/Capabilities>). Clearance stays at 0.127 mm.
+It also carries a 0.09 mm (3.5 mil) minimum track and clearance, JLCPCB's
+figure for multilayer boards on standard 1 oz outer copper
+(<https://jlcpcb.com/capabilities/Capabilities>). The process profile supports
+JLCPCB's even layer counts from 4 through 32.
 
 ## Follow-ups
 

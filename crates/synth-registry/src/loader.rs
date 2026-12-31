@@ -793,8 +793,10 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
         // TOML accepts `nan` and `inf`; neither is a position, and NaN would
         // compare false against every bound and pass every check below.
         let not_finite = dims
-            .mating_plane_offset_mm
+            .center_offset_x_mm
             .into_iter()
+            .chain(dims.center_offset_y_mm)
+            .chain(dims.mating_plane_offset_mm)
             .chain(dims.mating_overhang_mm.into_iter().flatten())
             .chain(dims.mating_seat_mm)
             .find(|v| !v.is_finite());
@@ -1498,6 +1500,8 @@ kind = "ic"
 width_mm = 5.0
 height_mm = 5.0
 courtyard_margin_mm = 0.25
+center_offset_x_mm = 12.5
+center_offset_y_mm = -3.25
 
 [operating_conditions]
 min_voltage_v = 1.8
@@ -1526,6 +1530,8 @@ voltage_max_v = 5.0
         assert_eq!(dims.width_mm, 5.0);
         assert_eq!(dims.height_mm, 5.0);
         assert_eq!(dims.courtyard_margin_mm, Some(0.25));
+        assert_eq!(dims.center_offset_x_mm, Some(12.5));
+        assert_eq!(dims.center_offset_y_mm, Some(-3.25));
 
         let op = part.operating_conditions.as_ref().unwrap();
         assert_eq!(op.min_voltage_v, Some(1.8));

@@ -152,6 +152,7 @@ fn a_hard_near_hint_vetoes_the_replace_solver() {
         edge: None,
         near: Some("U1".into()),
         side: None,
+        target_origin_mm: None,
         priority: synth_ir::PlacementPriority::Hard,
     });
     let (_placement, fell_back) =

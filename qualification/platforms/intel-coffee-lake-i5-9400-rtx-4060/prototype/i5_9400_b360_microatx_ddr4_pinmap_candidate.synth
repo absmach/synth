@@ -1,0 +1,960 @@
+// Single-board Intel i5-9400 / B360 MicroATX prototype.
+// Coffee Lake board-level CPU contact numbering is authored for this
+// electrical graph and is not Intel's land assignment. Do not build.
+board "i5_9400_b360_microatx_prototype" {
+  layers 14
+  outline 244mm x 244mm reason "desktop MicroATX prototype floorplan"
+  manufacturer "jlc-hdi"
+  // Symmetric fourteen-layer FR-4 HDI stack for dense CPU/PCH escape, PCIe, memory and power distribution.
+  // Dense escapes use 0.20/0.10mm laser microvias; 0.46/0.20mm is the ordinary mechanical via.
+  requires via_in_pad
+  stackup {
+    copper 0.035mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.298mm er 4.6 material "core"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.035mm
+  }
+  minimum { trace_width 0.10mm clearance 0.09mm edge_clearance 0.50mm via_diameter 0.20mm via_drill 0.10mm microvia_diameter 0.20mm microvia_drill 0.10mm }
+  netclass "PROTO_SIG" { trace_width 0.10mm clearance 0.09mm via_diameter 0.46mm via_drill 0.20mm edge_rate medium }
+  netclass "PROTO_PWR" { trace_width 0.60mm clearance 0.09mm via_diameter 0.46mm via_drill 0.20mm edge_rate slow }
+  netclass "PROTO_GND" { trace_width 0.60mm clearance 0.09mm via_diameter 0.46mm via_drill 0.20mm edge_rate slow plane }
+  component U1: processor "intel_i5_9400_lga1151_prototype" value "Intel Core i5-9400 (prototype)" { escape { method underpad } placement_hint { region: centre priority: soft } }
+  component U2: ic "intel_b360_pch_prototype" value "Intel B360 PCH (prototype)" { escape { method underpad } placement_hint { region: bottom_right priority: soft } }
+  component J1: connector "ddr4_udimm_288_micron_x64_reference" value "DDR4 UDIMM A" { escape { off } placement_hint { region: top_right priority: soft } }
+  component J2: connector "ddr4_udimm_288_micron_x64_reference" value "DDR4 UDIMM B" { escape { off } placement_hint { region: right_edge priority: soft } }
+  component J3: connector "pcie_x16_slot_prototype" value "PCIe 3.0 x16 GPU slot" { placement_hint { edge: bottom priority: soft } }
+  component J4: connector "m2_key_m_nvme_prototype" value "M.2 Key-M NVMe" { placement_hint { near: "U2" priority: soft } }
+  component J5: connector "sata_7pin_prototype" value "SATA 0" { placement_hint { edge: right priority: soft } }
+  component J6: connector "sata_7pin_prototype" value "SATA 1" { placement_hint { edge: right priority: soft } }
+  component J7: connector "sata_7pin_prototype" value "SATA 2" { placement_hint { edge: right priority: soft } }
+  component J8: connector "sata_7pin_prototype" value "SATA 3" { placement_hint { edge: right priority: soft } }
+  component J9: connector "atx_24pin_prototype" value "ATX 24-pin" { placement_hint { edge: right priority: soft } }
+  component J10: connector "eps12v_8pin_prototype" value "CPU EPS12V 8-pin" { placement_hint { edge: top priority: soft } }
+  component U3: ic "cpu_vrm_6phase_prototype" value "Six-rail CPU VRM prototype" { placement_hint { near: "U1" priority: soft } }
+  component U4: ic "desktop_clock_generator_prototype" value "Desktop clock generator prototype" { placement_hint { near: "U1" priority: soft } }
+  component U5: memory "w25q128_flash" value "W25Q128JV BIOS SPI flash" { placement_hint { near: "U2" priority: soft } }
+  component J11: connector "header_1x4" value "CPU fan" { placement_hint { edge: top priority: soft } }
+  component J12: connector "header_2x10" value "Front panel and USB header" { placement_hint { edge: bottom priority: soft } }
+  component J13: connector "usb_a_stacked_cui_uj2_adh_th" value "Rear USB 2.0" { placement_hint { edge: left priority: hard } }
+  component J14: connector "hdmi_a_receptacle" value "Rear HDMI from UHD 630" { placement_hint { edge: left priority: hard } }
+  component J15: connector "rj45_ude_rb1_125b8g1a" value "Rear 1GbE MagJack" { placement_hint { edge: left priority: hard } }
+  component U6: ic "intel_i210_at" value "Intel I210-AT PCIe Gigabit Ethernet" { placement_hint { near: "J15" priority: soft } }
+  component U7: crystal "osc_smd_25mhz_sit8008ai_33s" value "I210 25 MHz reference oscillator" { placement_hint { near: "U6" priority: soft } }
+  component U8: memory "w25q128_flash" value "I210 configuration flash" { placement_hint { near: "U6" priority: soft } }
+  component U9: ic "pca9306_i2c_level_shifter" value "HDMI DDC 3V3-to-5V level translator" { placement_hint { near: "J14" priority: soft } }
+  component U10: ic "tps2561_usb_power_switch" value "TPS2561 dual USB current-limit switch" { escape { off } placement_hint { near: "J13" priority: soft } }
+  component J16: connector "usb3_a_molex_48406_0001_stacked" value "Rear dual USB 3.1 Gen 1 Type-A" { placement_hint { edge: left priority: soft } }
+  component U11: ic "realtek_alc892_audio_codec" value "Realtek ALC892 HD Audio codec" { placement_hint { near: "J17" priority: soft } }
+  component J17: jack "cui_sj1_3525n_lineout" value "Rear audio line-out / front speakers" { placement_hint { edge: left priority: soft } }
+  component J18: jack "cui_sj1_3525n_linein" value "Rear audio line-in" { placement_hint { edge: left priority: soft } }
+  component J19: jack "cui_sj1_3525n_mic" value "Rear microphone input" { placement_hint { edge: left priority: soft } }
+  component U12: ic "tps2561_usb_power_switch" value "TPS2561 dual USB3 port current-limit switch" { escape { off } placement_hint { near: "J16" priority: soft } }
+  component U13: ic "cpu_drmos_60a_prototype" value "CPU VCORE phase 2 DrMOS power stage" { placement_hint { near: "U1" priority: soft } }
+  component U14: ic "cpu_drmos_60a_prototype" value "CPU VCORE phase 3 DrMOS power stage" { placement_hint { near: "U1" priority: soft } }
+  component U15: ic "cpu_drmos_60a_prototype" value "CPU VCORE phase 4 DrMOS power stage" { placement_hint { near: "U1" priority: soft } }
+  component U16: ic "cpu_drmos_60a_prototype" value "CPU VCORE phase 5 DrMOS power stage" { placement_hint { near: "U1" priority: soft } }
+  component U17: ic "cpu_drmos_60a_prototype" value "CPU VCORE phase 6 DrMOS power stage" { placement_hint { near: "U1" priority: soft } }
+  component U18: ic "cpu_drmos_60a_prototype" value "CPU VCORE phase 7 DrMOS power stage" { placement_hint { near: "U1" priority: soft } }
+  component H1: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount B" { placement_hint { region: top_left priority: hard } }
+  component H2: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount C" { placement_hint { region: top_left priority: hard } }
+  component H3: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount F" { placement_hint { region: top_right priority: hard } }
+  component H4: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount H" { placement_hint { region: centre priority: hard } }
+  component H5: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount J" { placement_hint { region: right_edge priority: hard } }
+  component H6: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount L" { placement_hint { region: bottom_left priority: hard } }
+  component H7: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount M" { placement_hint { region: bottom_right priority: hard } }
+  component H8: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount R" { placement_hint { region: left_edge priority: hard } }
+  component H9: mounting_hole "microatx_mounting_hole_4mm" value "MicroATX mount S" { placement_hint { region: left_edge priority: hard } }
+  component C1: capacitor "c_generic_0603" value "100nF CPU VCORE decoupler" { placement_hint { near: "U1" priority: soft } }
+  component C2: capacitor "c_generic_0603" value "100nF CPU VCCGT decoupler" { placement_hint { near: "U1" priority: soft } }
+  component C3: capacitor "c_generic_0603" value "100nF CPU VCCSA decoupler" { placement_hint { near: "U1" priority: soft } }
+  component C4: capacitor "c_generic_0603" value "100nF CPU VCCIO decoupler" { placement_hint { near: "U1" priority: soft } }
+  component C5: capacitor "c_generic_0603" value "100nF CPU VDDQ decoupler" { placement_hint { near: "U1" priority: soft } }
+  component C6: capacitor "c_generic_0603" value "1uF B360 PCH 3V3 decoupler" { placement_hint { near: "U2" priority: soft } }
+  component C7: capacitor "c_generic_0603" value "100nF B360 PCH VCCSA decoupler" { placement_hint { near: "U2" priority: soft } }
+  component C8: capacitor "c_generic_0603" value "100nF clock generator decoupler" { placement_hint { near: "U4.VCC" priority: soft } }
+  component C9: capacitor "c_generic_0603" value "100nF BIOS flash decoupler" { placement_hint { near: "U5.vcc" priority: soft } }
+  component C10: capacitor "c_generic_0603" value "1uF rear USB VBUS decoupler" { placement_hint { near: "J13.vbus1" priority: soft } }
+  component C11: capacitor "c_generic_0603" value "10uF ATX 12V input bulk capacitor" { placement_hint { near: "U3.VIN12" priority: soft } }
+  component C12: capacitor "c_generic_0603" value "1uF DDR4 1V2 bulk capacitor" { placement_hint { near: "J1.VDD" priority: soft } }
+  component C13: capacitor "c_generic_0603" value "1uF HDMI 5V local decoupling" { placement_hint { near: "J14.vcc_5v" priority: soft } }
+  component C14: capacitor "c_generic_0603" value "100nF I210 3V3 decoupling" { placement_hint { near: "U6.VDD3p3_10" priority: soft } }
+  component C15: capacitor "c_generic_0603" value "1uF I210 3V3 bulk decoupling" { placement_hint { near: "U6.VDD3p3_27" priority: soft } }
+  component C16: capacitor "c_generic_0603" value "100nF I210 0V9 decoupling" { placement_hint { near: "U6.VDD0p9_11" priority: soft } }
+  component C17: capacitor "c_generic_0603" value "100nF I210 1V5 decoupling" { placement_hint { near: "U6.VDD1p5_47" priority: soft } }
+  component C18: capacitor "c_generic_0603" value "100nF I210 transformer-centre-tap bypass" { placement_hint { near: "U6.CTOP" priority: soft } }
+  component C19: capacitor "c_generic_0603" value "100nF I210 oscillator decoupling" { placement_hint { near: "U7.vcc" priority: soft } }
+  component C20: capacitor "c_generic_0603" value "100nF HDMI DDC 3V3 translator bypass" { placement_hint { near: "U9.vref1" priority: soft } }
+  component C21: capacitor "c_generic_0603" value "100nF HDMI DDC 5V translator bypass" { placement_hint { near: "U9.vref2" priority: soft } }
+  component C22: capacitor "c_generic_0603" value "1uF second rear USB VBUS decoupling" { placement_hint { near: "J13.vbus2" priority: soft } }
+  component C23: capacitor "c_generic_0603" value "1uF USB load-switch input bypass" { placement_hint { near: "U10.IN1" priority: soft } }
+  component C24: capacitor "c_generic_0603" value "100nF ALC892 digital bypass" { placement_hint { near: "U11.DVDD" priority: soft } }
+  component C25: capacitor "c_generic_0603" value "100nF ALC892 analog supply bypass" { placement_hint { near: "U11.LDO_IN" priority: soft } }
+  component C26: capacitor "c_generic_0603" value "10uF ALC892 LDO output capacitor" { placement_hint { near: "U11.LDO_OUT1" priority: soft } }
+  component C27: capacitor "c_generic_0603" value "10uF ALC892 analog reference capacitor" { placement_hint { near: "U11.VREF" priority: soft } }
+  component C28: capacitor "c_generic_0603" value "1uF USB3 switch input bypass" { placement_hint { near: "U12.IN1" priority: soft } }
+  component C29: capacitor "c_generic_0603" value "1uF USB3 port 1 VBUS bypass" { placement_hint { near: "J16.vbus1" priority: soft } }
+  component C30: capacitor "c_generic_0603" value "1uF USB3 port 2 VBUS bypass" { placement_hint { near: "J16.vbus2" priority: soft } }
+  component C31: capacitor "c_generic_0603" value "10uF ALC892 second LDO output capacitor" { placement_hint { near: "U11.LDO_OUT2" priority: soft } }
+  component C32: capacitor "c_generic_0603" value "10uF ALC892 regulator reference capacitor" { placement_hint { near: "U11.REGREF" priority: soft } }
+  component C33: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 2 output capacitor" { placement_hint { near: "U1.CPU_VCORE" priority: soft } }
+  component C34: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 3 output capacitor" { placement_hint { near: "U1.CPU_VCORE" priority: soft } }
+  component C35: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 4 output capacitor" { placement_hint { near: "U1.CPU_VCORE" priority: soft } }
+  component C36: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 5 output capacitor" { placement_hint { near: "U1.CPU_VCORE" priority: soft } }
+  component C37: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 6 output capacitor" { placement_hint { near: "U1.CPU_VCORE" priority: soft } }
+  component C38: capacitor "c_samsung_cl31a226kahnnne" value "22uF CPU VCORE phase 7 output capacitor" { placement_hint { near: "U1.CPU_VCORE" priority: soft } }
+  component C39: capacitor "c_generic_0603" value "100nF CPU VCORE phase 2 DrMOS bootstrap capacitor" { placement_hint { near: "U13.BOOT" priority: soft } }
+  component C40: capacitor "c_generic_0603" value "100nF CPU VCORE phase 3 DrMOS bootstrap capacitor" { placement_hint { near: "U14.BOOT" priority: soft } }
+  component C41: capacitor "c_generic_0603" value "100nF CPU VCORE phase 4 DrMOS bootstrap capacitor" { placement_hint { near: "U15.BOOT" priority: soft } }
+  component C42: capacitor "c_generic_0603" value "100nF CPU VCORE phase 5 DrMOS bootstrap capacitor" { placement_hint { near: "U16.BOOT" priority: soft } }
+  component C43: capacitor "c_generic_0603" value "100nF CPU VCORE phase 6 DrMOS bootstrap capacitor" { placement_hint { near: "U17.BOOT" priority: soft } }
+  component C44: capacitor "c_generic_0603" value "100nF CPU VCORE phase 7 DrMOS bootstrap capacitor" { placement_hint { near: "U18.BOOT" priority: soft } }
+  component C45: capacitor "c_electrolytic_smd_8x10" value "470uF CPU VRM 12V input bulk capacitor" { placement_hint { near: "U3.VIN12" priority: soft } }
+  component C46: capacitor "c_electrolytic_smd_8x10" value "470uF CPU VRM 12V input bulk capacitor" { placement_hint { near: "U3.VIN12" priority: soft } }
+  component R1: resistor "r_generic_0603" value "10k BIOS chip-select pull-up" { placement_hint { near: "U5.cs" priority: soft } }
+  component R2: resistor "r_generic_0603" value "10k CPU reset pull-up" { placement_hint { near: "U1.CPU_RESETN" priority: soft } }
+  component R3: resistor "r_generic_0603" value "2.2k HDMI DDC SCL pull-up" { placement_hint { near: "U9.scl1" priority: soft } }
+  component R4: resistor "r_generic_0603" value "2.2k HDMI DDC SDA pull-up" { placement_hint { near: "U9.sda1" priority: soft } }
+  component R5: resistor "r_generic_0603" value "6.04k I210 RSET reference resistor" { placement_hint { near: "U6.RSET" priority: soft } }
+  component R6: resistor "r_generic_0603" value "330R green RJ45 LED current limit" { placement_hint { near: "J15.led1_a" priority: soft } }
+  component R7: resistor "r_generic_0603" value "330R amber RJ45 LED current limit" { placement_hint { near: "J15.led2_a" priority: soft } }
+  component R8: resistor "r_generic_0603" value "2.2k HDMI DDC SCL 5V-side pull-up" { placement_hint { near: "U9.scl2" priority: soft } }
+  component R9: resistor "r_generic_0603" value "2.2k HDMI DDC SDA 5V-side pull-up" { placement_hint { near: "U9.sda2" priority: soft } }
+  component R10: resistor "r_generic_0603" value "24.9k dual USB current-limit set resistor" { placement_hint { near: "U10.ILM" priority: soft } }
+  component R11: resistor "r_generic_0603" value "24.9k USB3 dual-port current-limit set resistor" { placement_hint { near: "U12.ILM" priority: soft } }
+  component L1: inductor "ferrite_bead_0603" value "LAN transformer-centre-tap ferrite bead"
+  component L2: inductor "cpu_vrm_inductor_0p22uh_30a_prototype" value "0.22uH CPU VCORE phase 1 inductor"
+  component L3: inductor "cpu_vrm_inductor_0p22uh_30a_prototype" value "0.22uH CPU VCORE phase 2 inductor"
+  component L4: inductor "cpu_vrm_inductor_0p22uh_30a_prototype" value "0.22uH CPU VCORE phase 3 inductor"
+  component L5: inductor "cpu_vrm_inductor_0p22uh_30a_prototype" value "0.22uH CPU VCORE phase 4 inductor"
+  component L6: inductor "cpu_vrm_inductor_0p22uh_30a_prototype" value "0.22uH CPU VCORE phase 5 inductor"
+  component L7: inductor "cpu_vrm_inductor_0p22uh_30a_prototype" value "0.22uH CPU VCORE phase 6 inductor"
+  component D1: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D2: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D3: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D4: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D5: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D6: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D7: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D8: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D9: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D10: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D11: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component D12: diode "esd_usb" value "5V low-capacitance ESD protection"
+  component F1: fuse "polyfuse_1r5a" value "USB port 1 resettable fuse"
+  component F2: fuse "polyfuse_1r5a" value "USB port 2 resettable fuse"
+  component F3: fuse "polyfuse_1r5a" value "USB3 port 1 resettable fuse"
+  component F4: fuse "polyfuse_1r5a" value "USB3 port 2 resettable fuse"
+  component D13: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D14: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D15: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D16: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D17: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D18: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D19: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D20: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D21: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D22: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D23: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  component D24: diode "esd_usb" value "USB3 low-capacitance ESD protection"
+  connect U1.DDRA_DQ0 -> J1.DQ0 class "PROTO_SIG"
+  connect U1.DDRA_DQ1 -> J1.DQ1 class "PROTO_SIG"
+  connect U1.DDRA_DQ2 -> J1.DQ2 class "PROTO_SIG"
+  connect U1.DDRA_DQ3 -> J1.DQ3 class "PROTO_SIG"
+  connect U1.DDRA_DQ4 -> J1.DQ4 class "PROTO_SIG"
+  connect U1.DDRA_DQ5 -> J1.DQ5 class "PROTO_SIG"
+  connect U1.DDRA_DQ6 -> J1.DQ6 class "PROTO_SIG"
+  connect U1.DDRA_DQ7 -> J1.DQ7 class "PROTO_SIG"
+  connect U1.DDRA_DQ8 -> J1.DQ8 class "PROTO_SIG"
+  connect U1.DDRA_DQ9 -> J1.DQ9 class "PROTO_SIG"
+  connect U1.DDRA_DQ10 -> J1.DQ10 class "PROTO_SIG"
+  connect U1.DDRA_DQ11 -> J1.DQ11 class "PROTO_SIG"
+  connect U1.DDRA_DQ12 -> J1.DQ12 class "PROTO_SIG"
+  connect U1.DDRA_DQ13 -> J1.DQ13 class "PROTO_SIG"
+  connect U1.DDRA_DQ14 -> J1.DQ14 class "PROTO_SIG"
+  connect U1.DDRA_DQ15 -> J1.DQ15 class "PROTO_SIG"
+  connect U1.DDRA_DQ16 -> J1.DQ16 class "PROTO_SIG"
+  connect U1.DDRA_DQ17 -> J1.DQ17 class "PROTO_SIG"
+  connect U1.DDRA_DQ18 -> J1.DQ18 class "PROTO_SIG"
+  connect U1.DDRA_DQ19 -> J1.DQ19 class "PROTO_SIG"
+  connect U1.DDRA_DQ20 -> J1.DQ20 class "PROTO_SIG"
+  connect U1.DDRA_DQ21 -> J1.DQ21 class "PROTO_SIG"
+  connect U1.DDRA_DQ22 -> J1.DQ22 class "PROTO_SIG"
+  connect U1.DDRA_DQ23 -> J1.DQ23 class "PROTO_SIG"
+  connect U1.DDRA_DQ24 -> J1.DQ24 class "PROTO_SIG"
+  connect U1.DDRA_DQ25 -> J1.DQ25 class "PROTO_SIG"
+  connect U1.DDRA_DQ26 -> J1.DQ26 class "PROTO_SIG"
+  connect U1.DDRA_DQ27 -> J1.DQ27 class "PROTO_SIG"
+  connect U1.DDRA_DQ28 -> J1.DQ28 class "PROTO_SIG"
+  connect U1.DDRA_DQ29 -> J1.DQ29 class "PROTO_SIG"
+  connect U1.DDRA_DQ30 -> J1.DQ30 class "PROTO_SIG"
+  connect U1.DDRA_DQ31 -> J1.DQ31 class "PROTO_SIG"
+  connect U1.DDRA_DQ32 -> J1.DQ32 class "PROTO_SIG"
+  connect U1.DDRA_DQ33 -> J1.DQ33 class "PROTO_SIG"
+  connect U1.DDRA_DQ34 -> J1.DQ34 class "PROTO_SIG"
+  connect U1.DDRA_DQ35 -> J1.DQ35 class "PROTO_SIG"
+  connect U1.DDRA_DQ36 -> J1.DQ36 class "PROTO_SIG"
+  connect U1.DDRA_DQ37 -> J1.DQ37 class "PROTO_SIG"
+  connect U1.DDRA_DQ38 -> J1.DQ38 class "PROTO_SIG"
+  connect U1.DDRA_DQ39 -> J1.DQ39 class "PROTO_SIG"
+  connect U1.DDRA_DQ40 -> J1.DQ40 class "PROTO_SIG"
+  connect U1.DDRA_DQ41 -> J1.DQ41 class "PROTO_SIG"
+  connect U1.DDRA_DQ42 -> J1.DQ42 class "PROTO_SIG"
+  connect U1.DDRA_DQ43 -> J1.DQ43 class "PROTO_SIG"
+  connect U1.DDRA_DQ44 -> J1.DQ44 class "PROTO_SIG"
+  connect U1.DDRA_DQ45 -> J1.DQ45 class "PROTO_SIG"
+  connect U1.DDRA_DQ46 -> J1.DQ46 class "PROTO_SIG"
+  connect U1.DDRA_DQ47 -> J1.DQ47 class "PROTO_SIG"
+  connect U1.DDRA_DQ48 -> J1.DQ48 class "PROTO_SIG"
+  connect U1.DDRA_DQ49 -> J1.DQ49 class "PROTO_SIG"
+  connect U1.DDRA_DQ50 -> J1.DQ50 class "PROTO_SIG"
+  connect U1.DDRA_DQ51 -> J1.DQ51 class "PROTO_SIG"
+  connect U1.DDRA_DQ52 -> J1.DQ52 class "PROTO_SIG"
+  connect U1.DDRA_DQ53 -> J1.DQ53 class "PROTO_SIG"
+  connect U1.DDRA_DQ54 -> J1.DQ54 class "PROTO_SIG"
+  connect U1.DDRA_DQ55 -> J1.DQ55 class "PROTO_SIG"
+  connect U1.DDRA_DQ56 -> J1.DQ56 class "PROTO_SIG"
+  connect U1.DDRA_DQ57 -> J1.DQ57 class "PROTO_SIG"
+  connect U1.DDRA_DQ58 -> J1.DQ58 class "PROTO_SIG"
+  connect U1.DDRA_DQ59 -> J1.DQ59 class "PROTO_SIG"
+  connect U1.DDRA_DQ60 -> J1.DQ60 class "PROTO_SIG"
+  connect U1.DDRA_DQ61 -> J1.DQ61 class "PROTO_SIG"
+  connect U1.DDRA_DQ62 -> J1.DQ62 class "PROTO_SIG"
+  connect U1.DDRA_DQ63 -> J1.DQ63 class "PROTO_SIG"
+  connect U1.DDRA_DQS0P -> J1.DQS0P class "PROTO_SIG"
+  connect U1.DDRA_DQS0N -> J1.DQS0N class "PROTO_SIG"
+  connect U1.DDRA_DQS1P -> J1.DQS1P class "PROTO_SIG"
+  connect U1.DDRA_DQS1N -> J1.DQS1N class "PROTO_SIG"
+  connect U1.DDRA_DQS2P -> J1.DQS2P class "PROTO_SIG"
+  connect U1.DDRA_DQS2N -> J1.DQS2N class "PROTO_SIG"
+  connect U1.DDRA_DQS3P -> J1.DQS3P class "PROTO_SIG"
+  connect U1.DDRA_DQS3N -> J1.DQS3N class "PROTO_SIG"
+  connect U1.DDRA_DQS4P -> J1.DQS4P class "PROTO_SIG"
+  connect U1.DDRA_DQS4N -> J1.DQS4N class "PROTO_SIG"
+  connect U1.DDRA_DQS5P -> J1.DQS5P class "PROTO_SIG"
+  connect U1.DDRA_DQS5N -> J1.DQS5N class "PROTO_SIG"
+  connect U1.DDRA_DQS6P -> J1.DQS6P class "PROTO_SIG"
+  connect U1.DDRA_DQS6N -> J1.DQS6N class "PROTO_SIG"
+  connect U1.DDRA_DQS7P -> J1.DQS7P class "PROTO_SIG"
+  connect U1.DDRA_DQS7N -> J1.DQS7N class "PROTO_SIG"
+  connect U1.DDRA_A0 -> J1.A0 class "PROTO_SIG"
+  connect U1.DDRA_A1 -> J1.A1 class "PROTO_SIG"
+  connect U1.DDRA_A2 -> J1.A2 class "PROTO_SIG"
+  connect U1.DDRA_A3 -> J1.A3 class "PROTO_SIG"
+  connect U1.DDRA_A4 -> J1.A4 class "PROTO_SIG"
+  connect U1.DDRA_A5 -> J1.A5 class "PROTO_SIG"
+  connect U1.DDRA_A6 -> J1.A6 class "PROTO_SIG"
+  connect U1.DDRA_A7 -> J1.A7 class "PROTO_SIG"
+  connect U1.DDRA_A8 -> J1.A8 class "PROTO_SIG"
+  connect U1.DDRA_A9 -> J1.A9 class "PROTO_SIG"
+  connect U1.DDRA_A10 -> J1.A10 class "PROTO_SIG"
+  connect U1.DDRA_A11 -> J1.A11 class "PROTO_SIG"
+  connect U1.DDRA_A12 -> J1.A12 class "PROTO_SIG"
+  connect U1.DDRA_A13 -> J1.A13 class "PROTO_SIG"
+  connect U1.DDRA_A14 -> J1.A14 class "PROTO_SIG"
+  connect U1.DDRA_A15 -> J1.A15 class "PROTO_SIG"
+  connect U1.DDRA_A16 -> J1.A16 class "PROTO_SIG"
+  connect U1.DDRA_BA0 -> J1.BA0 class "PROTO_SIG"
+  connect U1.DDRA_BA1 -> J1.BA1 class "PROTO_SIG"
+  connect U1.DDRA_BG0 -> J1.BG0 class "PROTO_SIG"
+  connect U1.DDRA_ACTN -> J1.ACTN class "PROTO_SIG"
+  connect U1.DDRA_CKP -> J1.CKP class "PROTO_SIG"
+  connect U1.DDRA_CKN -> J1.CKN class "PROTO_SIG"
+  connect U1.DDRA_CKE -> J1.CKE class "PROTO_SIG"
+  connect U1.DDRA_CSN -> J1.CSN class "PROTO_SIG"
+  connect U1.DDRA_ODT -> J1.ODT class "PROTO_SIG"
+  connect U1.DDRA_RESETN -> J1.RESETN class "PROTO_SIG"
+  connect U1.DDRA_ALERTN -> J1.ALERTN class "PROTO_SIG"
+  connect U1.DDRA_PARITY -> J1.PARITY class "PROTO_SIG"
+  connect U1.DDRB_DQ0 -> J2.DQ0 class "PROTO_SIG"
+  connect U1.DDRB_DQ1 -> J2.DQ1 class "PROTO_SIG"
+  connect U1.DDRB_DQ2 -> J2.DQ2 class "PROTO_SIG"
+  connect U1.DDRB_DQ3 -> J2.DQ3 class "PROTO_SIG"
+  connect U1.DDRB_DQ4 -> J2.DQ4 class "PROTO_SIG"
+  connect U1.DDRB_DQ5 -> J2.DQ5 class "PROTO_SIG"
+  connect U1.DDRB_DQ6 -> J2.DQ6 class "PROTO_SIG"
+  connect U1.DDRB_DQ7 -> J2.DQ7 class "PROTO_SIG"
+  connect U1.DDRB_DQ8 -> J2.DQ8 class "PROTO_SIG"
+  connect U1.DDRB_DQ9 -> J2.DQ9 class "PROTO_SIG"
+  connect U1.DDRB_DQ10 -> J2.DQ10 class "PROTO_SIG"
+  connect U1.DDRB_DQ11 -> J2.DQ11 class "PROTO_SIG"
+  connect U1.DDRB_DQ12 -> J2.DQ12 class "PROTO_SIG"
+  connect U1.DDRB_DQ13 -> J2.DQ13 class "PROTO_SIG"
+  connect U1.DDRB_DQ14 -> J2.DQ14 class "PROTO_SIG"
+  connect U1.DDRB_DQ15 -> J2.DQ15 class "PROTO_SIG"
+  connect U1.DDRB_DQ16 -> J2.DQ16 class "PROTO_SIG"
+  connect U1.DDRB_DQ17 -> J2.DQ17 class "PROTO_SIG"
+  connect U1.DDRB_DQ18 -> J2.DQ18 class "PROTO_SIG"
+  connect U1.DDRB_DQ19 -> J2.DQ19 class "PROTO_SIG"
+  connect U1.DDRB_DQ20 -> J2.DQ20 class "PROTO_SIG"
+  connect U1.DDRB_DQ21 -> J2.DQ21 class "PROTO_SIG"
+  connect U1.DDRB_DQ22 -> J2.DQ22 class "PROTO_SIG"
+  connect U1.DDRB_DQ23 -> J2.DQ23 class "PROTO_SIG"
+  connect U1.DDRB_DQ24 -> J2.DQ24 class "PROTO_SIG"
+  connect U1.DDRB_DQ25 -> J2.DQ25 class "PROTO_SIG"
+  connect U1.DDRB_DQ26 -> J2.DQ26 class "PROTO_SIG"
+  connect U1.DDRB_DQ27 -> J2.DQ27 class "PROTO_SIG"
+  connect U1.DDRB_DQ28 -> J2.DQ28 class "PROTO_SIG"
+  connect U1.DDRB_DQ29 -> J2.DQ29 class "PROTO_SIG"
+  connect U1.DDRB_DQ30 -> J2.DQ30 class "PROTO_SIG"
+  connect U1.DDRB_DQ31 -> J2.DQ31 class "PROTO_SIG"
+  connect U1.DDRB_DQ32 -> J2.DQ32 class "PROTO_SIG"
+  connect U1.DDRB_DQ33 -> J2.DQ33 class "PROTO_SIG"
+  connect U1.DDRB_DQ34 -> J2.DQ34 class "PROTO_SIG"
+  connect U1.DDRB_DQ35 -> J2.DQ35 class "PROTO_SIG"
+  connect U1.DDRB_DQ36 -> J2.DQ36 class "PROTO_SIG"
+  connect U1.DDRB_DQ37 -> J2.DQ37 class "PROTO_SIG"
+  connect U1.DDRB_DQ38 -> J2.DQ38 class "PROTO_SIG"
+  connect U1.DDRB_DQ39 -> J2.DQ39 class "PROTO_SIG"
+  connect U1.DDRB_DQ40 -> J2.DQ40 class "PROTO_SIG"
+  connect U1.DDRB_DQ41 -> J2.DQ41 class "PROTO_SIG"
+  connect U1.DDRB_DQ42 -> J2.DQ42 class "PROTO_SIG"
+  connect U1.DDRB_DQ43 -> J2.DQ43 class "PROTO_SIG"
+  connect U1.DDRB_DQ44 -> J2.DQ44 class "PROTO_SIG"
+  connect U1.DDRB_DQ45 -> J2.DQ45 class "PROTO_SIG"
+  connect U1.DDRB_DQ46 -> J2.DQ46 class "PROTO_SIG"
+  connect U1.DDRB_DQ47 -> J2.DQ47 class "PROTO_SIG"
+  connect U1.DDRB_DQ48 -> J2.DQ48 class "PROTO_SIG"
+  connect U1.DDRB_DQ49 -> J2.DQ49 class "PROTO_SIG"
+  connect U1.DDRB_DQ50 -> J2.DQ50 class "PROTO_SIG"
+  connect U1.DDRB_DQ51 -> J2.DQ51 class "PROTO_SIG"
+  connect U1.DDRB_DQ52 -> J2.DQ52 class "PROTO_SIG"
+  connect U1.DDRB_DQ53 -> J2.DQ53 class "PROTO_SIG"
+  connect U1.DDRB_DQ54 -> J2.DQ54 class "PROTO_SIG"
+  connect U1.DDRB_DQ55 -> J2.DQ55 class "PROTO_SIG"
+  connect U1.DDRB_DQ56 -> J2.DQ56 class "PROTO_SIG"
+  connect U1.DDRB_DQ57 -> J2.DQ57 class "PROTO_SIG"
+  connect U1.DDRB_DQ58 -> J2.DQ58 class "PROTO_SIG"
+  connect U1.DDRB_DQ59 -> J2.DQ59 class "PROTO_SIG"
+  connect U1.DDRB_DQ60 -> J2.DQ60 class "PROTO_SIG"
+  connect U1.DDRB_DQ61 -> J2.DQ61 class "PROTO_SIG"
+  connect U1.DDRB_DQ62 -> J2.DQ62 class "PROTO_SIG"
+  connect U1.DDRB_DQ63 -> J2.DQ63 class "PROTO_SIG"
+  connect U1.DDRB_DQS0P -> J2.DQS0P class "PROTO_SIG"
+  connect U1.DDRB_DQS0N -> J2.DQS0N class "PROTO_SIG"
+  connect U1.DDRB_DQS1P -> J2.DQS1P class "PROTO_SIG"
+  connect U1.DDRB_DQS1N -> J2.DQS1N class "PROTO_SIG"
+  connect U1.DDRB_DQS2P -> J2.DQS2P class "PROTO_SIG"
+  connect U1.DDRB_DQS2N -> J2.DQS2N class "PROTO_SIG"
+  connect U1.DDRB_DQS3P -> J2.DQS3P class "PROTO_SIG"
+  connect U1.DDRB_DQS3N -> J2.DQS3N class "PROTO_SIG"
+  connect U1.DDRB_DQS4P -> J2.DQS4P class "PROTO_SIG"
+  connect U1.DDRB_DQS4N -> J2.DQS4N class "PROTO_SIG"
+  connect U1.DDRB_DQS5P -> J2.DQS5P class "PROTO_SIG"
+  connect U1.DDRB_DQS5N -> J2.DQS5N class "PROTO_SIG"
+  connect U1.DDRB_DQS6P -> J2.DQS6P class "PROTO_SIG"
+  connect U1.DDRB_DQS6N -> J2.DQS6N class "PROTO_SIG"
+  connect U1.DDRB_DQS7P -> J2.DQS7P class "PROTO_SIG"
+  connect U1.DDRB_DQS7N -> J2.DQS7N class "PROTO_SIG"
+  connect U1.DDRB_A0 -> J2.A0 class "PROTO_SIG"
+  connect U1.DDRB_A1 -> J2.A1 class "PROTO_SIG"
+  connect U1.DDRB_A2 -> J2.A2 class "PROTO_SIG"
+  connect U1.DDRB_A3 -> J2.A3 class "PROTO_SIG"
+  connect U1.DDRB_A4 -> J2.A4 class "PROTO_SIG"
+  connect U1.DDRB_A5 -> J2.A5 class "PROTO_SIG"
+  connect U1.DDRB_A6 -> J2.A6 class "PROTO_SIG"
+  connect U1.DDRB_A7 -> J2.A7 class "PROTO_SIG"
+  connect U1.DDRB_A8 -> J2.A8 class "PROTO_SIG"
+  connect U1.DDRB_A9 -> J2.A9 class "PROTO_SIG"
+  connect U1.DDRB_A10 -> J2.A10 class "PROTO_SIG"
+  connect U1.DDRB_A11 -> J2.A11 class "PROTO_SIG"
+  connect U1.DDRB_A12 -> J2.A12 class "PROTO_SIG"
+  connect U1.DDRB_A13 -> J2.A13 class "PROTO_SIG"
+  connect U1.DDRB_A14 -> J2.A14 class "PROTO_SIG"
+  connect U1.DDRB_A15 -> J2.A15 class "PROTO_SIG"
+  connect U1.DDRB_A16 -> J2.A16 class "PROTO_SIG"
+  connect U1.DDRB_BA0 -> J2.BA0 class "PROTO_SIG"
+  connect U1.DDRB_BA1 -> J2.BA1 class "PROTO_SIG"
+  connect U1.DDRB_BG0 -> J2.BG0 class "PROTO_SIG"
+  connect U1.DDRB_ACTN -> J2.ACTN class "PROTO_SIG"
+  connect U1.DDRB_CKP -> J2.CKP class "PROTO_SIG"
+  connect U1.DDRB_CKN -> J2.CKN class "PROTO_SIG"
+  connect U1.DDRB_CKE -> J2.CKE class "PROTO_SIG"
+  connect U1.DDRB_CSN -> J2.CSN class "PROTO_SIG"
+  connect U1.DDRB_ODT -> J2.ODT class "PROTO_SIG"
+  connect U1.DDRB_RESETN -> J2.RESETN class "PROTO_SIG"
+  connect U1.DDRB_ALERTN -> J2.ALERTN class "PROTO_SIG"
+  connect U1.DDRB_PARITY -> J2.PARITY class "PROTO_SIG"
+  connect U1.PEG0_TXP -> J3.RX0P class "PROTO_SIG"
+  connect U1.PEG0_RXP -> J3.TX0P class "PROTO_SIG"
+  connect U1.PEG0_TXN -> J3.RX0N class "PROTO_SIG"
+  connect U1.PEG0_RXN -> J3.TX0N class "PROTO_SIG"
+  connect U1.PEG1_TXP -> J3.RX1P class "PROTO_SIG"
+  connect U1.PEG1_RXP -> J3.TX1P class "PROTO_SIG"
+  connect U1.PEG1_TXN -> J3.RX1N class "PROTO_SIG"
+  connect U1.PEG1_RXN -> J3.TX1N class "PROTO_SIG"
+  connect U1.PEG2_TXP -> J3.RX2P class "PROTO_SIG"
+  connect U1.PEG2_RXP -> J3.TX2P class "PROTO_SIG"
+  connect U1.PEG2_TXN -> J3.RX2N class "PROTO_SIG"
+  connect U1.PEG2_RXN -> J3.TX2N class "PROTO_SIG"
+  connect U1.PEG3_TXP -> J3.RX3P class "PROTO_SIG"
+  connect U1.PEG3_RXP -> J3.TX3P class "PROTO_SIG"
+  connect U1.PEG3_TXN -> J3.RX3N class "PROTO_SIG"
+  connect U1.PEG3_RXN -> J3.TX3N class "PROTO_SIG"
+  connect U1.PEG4_TXP -> J3.RX4P class "PROTO_SIG"
+  connect U1.PEG4_RXP -> J3.TX4P class "PROTO_SIG"
+  connect U1.PEG4_TXN -> J3.RX4N class "PROTO_SIG"
+  connect U1.PEG4_RXN -> J3.TX4N class "PROTO_SIG"
+  connect U1.PEG5_TXP -> J3.RX5P class "PROTO_SIG"
+  connect U1.PEG5_RXP -> J3.TX5P class "PROTO_SIG"
+  connect U1.PEG5_TXN -> J3.RX5N class "PROTO_SIG"
+  connect U1.PEG5_RXN -> J3.TX5N class "PROTO_SIG"
+  connect U1.PEG6_TXP -> J3.RX6P class "PROTO_SIG"
+  connect U1.PEG6_RXP -> J3.TX6P class "PROTO_SIG"
+  connect U1.PEG6_TXN -> J3.RX6N class "PROTO_SIG"
+  connect U1.PEG6_RXN -> J3.TX6N class "PROTO_SIG"
+  connect U1.PEG7_TXP -> J3.RX7P class "PROTO_SIG"
+  connect U1.PEG7_RXP -> J3.TX7P class "PROTO_SIG"
+  connect U1.PEG7_TXN -> J3.RX7N class "PROTO_SIG"
+  connect U1.PEG7_RXN -> J3.TX7N class "PROTO_SIG"
+  connect U1.PEG8_TXP -> J3.RX8P class "PROTO_SIG"
+  connect U1.PEG8_RXP -> J3.TX8P class "PROTO_SIG"
+  connect U1.PEG8_TXN -> J3.RX8N class "PROTO_SIG"
+  connect U1.PEG8_RXN -> J3.TX8N class "PROTO_SIG"
+  connect U1.PEG9_TXP -> J3.RX9P class "PROTO_SIG"
+  connect U1.PEG9_RXP -> J3.TX9P class "PROTO_SIG"
+  connect U1.PEG9_TXN -> J3.RX9N class "PROTO_SIG"
+  connect U1.PEG9_RXN -> J3.TX9N class "PROTO_SIG"
+  connect U1.PEG10_TXP -> J3.RX10P class "PROTO_SIG"
+  connect U1.PEG10_RXP -> J3.TX10P class "PROTO_SIG"
+  connect U1.PEG10_TXN -> J3.RX10N class "PROTO_SIG"
+  connect U1.PEG10_RXN -> J3.TX10N class "PROTO_SIG"
+  connect U1.PEG11_TXP -> J3.RX11P class "PROTO_SIG"
+  connect U1.PEG11_RXP -> J3.TX11P class "PROTO_SIG"
+  connect U1.PEG11_TXN -> J3.RX11N class "PROTO_SIG"
+  connect U1.PEG11_RXN -> J3.TX11N class "PROTO_SIG"
+  connect U1.PEG12_TXP -> J3.RX12P class "PROTO_SIG"
+  connect U1.PEG12_RXP -> J3.TX12P class "PROTO_SIG"
+  connect U1.PEG12_TXN -> J3.RX12N class "PROTO_SIG"
+  connect U1.PEG12_RXN -> J3.TX12N class "PROTO_SIG"
+  connect U1.PEG13_TXP -> J3.RX13P class "PROTO_SIG"
+  connect U1.PEG13_RXP -> J3.TX13P class "PROTO_SIG"
+  connect U1.PEG13_TXN -> J3.RX13N class "PROTO_SIG"
+  connect U1.PEG13_RXN -> J3.TX13N class "PROTO_SIG"
+  connect U1.PEG14_TXP -> J3.RX14P class "PROTO_SIG"
+  connect U1.PEG14_RXP -> J3.TX14P class "PROTO_SIG"
+  connect U1.PEG14_TXN -> J3.RX14N class "PROTO_SIG"
+  connect U1.PEG14_RXN -> J3.TX14N class "PROTO_SIG"
+  connect U1.PEG15_TXP -> J3.RX15P class "PROTO_SIG"
+  connect U1.PEG15_RXP -> J3.TX15P class "PROTO_SIG"
+  connect U1.PEG15_TXN -> J3.RX15N class "PROTO_SIG"
+  connect U1.PEG15_RXN -> J3.TX15N class "PROTO_SIG"
+  connect U1.CPU_CLKP -> U4.CPUCLKP class "PROTO_SIG"
+  connect U1.CPU_CLKN -> U4.CPUCLKN class "PROTO_SIG"
+  connect U2.CLKOUT_CPUPCIBCLK_P -> U4.PCHCLK class "PROTO_SIG"
+  connect U4.PCIECLKP -> J3.REFCLKP class "PROTO_SIG"
+  connect U4.PCIECLKN -> J3.REFCLKN class "PROTO_SIG"
+  connect U1.CPU_RESETN -> J3.PERSTN class "PROTO_SIG"
+  connect U1.CPU_RESETN -> U2.PLTRST_CPUN class "PROTO_SIG"
+  connect U1.DMI0_TXP -> U2.DMI0_RXP class "PROTO_SIG"
+  connect U1.DMI0_RXP -> U2.DMI0_TXP class "PROTO_SIG"
+  connect U2.PCIE1_TXP -> J4.RX0P class "PROTO_SIG"
+  connect U2.PCIE1_RXP -> J4.TX0P class "PROTO_SIG"
+  connect U1.DMI0_TXN -> U2.DMI0_RXN class "PROTO_SIG"
+  connect U1.DMI0_RXN -> U2.DMI0_TXN class "PROTO_SIG"
+  connect U2.PCIE1_TXN -> J4.RX0N class "PROTO_SIG"
+  connect U2.PCIE1_RXN -> J4.TX0N class "PROTO_SIG"
+  connect U2.SATA0A_TXP -> C76.p1 as "S0_PCH_TXP" class "PROTO_SIG"
+  connect C76.p2 -> J5.p2 as "S0_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA0A_TXN -> C77.p1 as "S0_PCH_TXN" class "PROTO_SIG"
+  connect C77.p2 -> J5.p3 as "S0_PORT_TXN" class "PROTO_SIG"
+  connect U2.SATA0A_RXN -> J5.p5 class "PROTO_SIG"
+  connect U2.SATA0A_RXP -> J5.p6 class "PROTO_SIG"
+  connect U2.SATA2_TXP -> C78.p1 as "S2_PCH_TXP" class "PROTO_SIG"
+  connect C78.p2 -> J6.p2 as "S2_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA2_TXN -> C79.p1 as "S2_PCH_TXN" class "PROTO_SIG"
+  connect C79.p2 -> J6.p3 as "S2_PORT_TXN" class "PROTO_SIG"
+  connect U2.SATA2_RXN -> J6.p5 class "PROTO_SIG"
+  connect U2.SATA2_RXP -> J6.p6 class "PROTO_SIG"
+  connect U2.SATA3_TXP -> C80.p1 as "S3_PCH_TXP" class "PROTO_SIG"
+  connect C80.p2 -> J7.p2 as "S3_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA3_TXN -> C81.p1 as "S3_PCH_TXN" class "PROTO_SIG"
+  connect C81.p2 -> J7.p3 as "S3_PORT_TXN" class "PROTO_SIG"
+  connect U2.SATA3_RXN -> J7.p5 class "PROTO_SIG"
+  connect U2.SATA3_RXP -> J7.p6 class "PROTO_SIG"
+  connect U2.SATA4_TXP -> C82.p1 as "S4_PCH_TXP" class "PROTO_SIG"
+  connect C82.p2 -> J8.p2 as "S4_PORT_TXP" class "PROTO_SIG"
+  connect U2.SATA4_TXN -> C83.p1 as "S4_PCH_TXN" class "PROTO_SIG"
+  connect C83.p2 -> J8.p3 as "S4_PORT_TXN" class "PROTO_SIG"
+  connect U2.SATA4_RXN -> J8.p5 class "PROTO_SIG"
+  connect U2.SATA4_RXP -> J8.p6 class "PROTO_SIG"
+  connect U2.SPI0_CS0N -> U5.cs class "PROTO_SIG"
+  connect U2.SPI0_CLK -> U5.clk class "PROTO_SIG"
+  connect U2.SPI0_MOSI -> U5.io0 class "PROTO_SIG"
+  connect U2.SPI0_MISO -> U5.io1 class "PROTO_SIG"
+  connect U2.SPI0_IO2 -> U5.io2 class "PROTO_SIG"
+  connect U2.SPI0_IO3 -> U5.io3 class "PROTO_SIG"
+  connect U2.SPI0_CS0N -> R1.p1 class "PROTO_SIG"
+  connect U1.CPU_RESETN -> R2.p1 class "PROTO_SIG"
+  connect U1.SVID_CLK -> U3.SVIDCLK class "PROTO_SIG"
+  connect U1.SVID_DATA -> U3.SVIDDATA class "PROTO_SIG"
+  connect U3.PGOOD -> U1.CPU_PWRGD class "PROTO_SIG"
+  connect U22.CPUFANIN -> J11.p3 class "PROTO_SIG"
+  connect U22.CPUFANOUT -> J11.p4 class "PROTO_SIG"
+  connect U2.USB2P_1 -> J13.d1_plus class "PROTO_SIG"
+  connect U2.USB2N_1 -> J13.d1_minus class "PROTO_SIG"
+  connect U2.USB2P_8 -> J13.d2_plus class "PROTO_SIG"
+  connect U2.USB2N_8 -> J13.d2_minus class "PROTO_SIG"
+  connect U2.USB2P_2 -> J16.d1_plus class "PROTO_SIG"
+  connect U2.USB2N_2 -> J16.d1_minus class "PROTO_SIG"
+  connect U2.USB2P_3 -> J16.d2_plus class "PROTO_SIG"
+  connect U2.USB2N_3 -> J16.d2_minus class "PROTO_SIG"
+  connect U2.USB31_1_TXP -> J16.tx1_plus class "PROTO_SIG"
+  connect U2.USB31_1_TXN -> J16.tx1_minus class "PROTO_SIG"
+  connect U2.USB31_1_RXP -> J16.rx1_plus class "PROTO_SIG"
+  connect U2.USB31_1_RXN -> J16.rx1_minus class "PROTO_SIG"
+  connect U2.USB31_2_TXP -> J16.tx2_plus class "PROTO_SIG"
+  connect U2.USB31_2_TXN -> J16.tx2_minus class "PROTO_SIG"
+  connect U2.USB31_2_RXP -> J16.rx2_plus class "PROTO_SIG"
+  connect U2.USB31_2_RXN -> J16.rx2_minus class "PROTO_SIG"
+  connect U2.HDA_BCLK -> U11.BITCLK class "PROTO_SIG"
+  connect U2.HDA_SYNC -> U11.SYNC class "PROTO_SIG"
+  connect U2.HDA_SDO -> U11.SDATA_OUT class "PROTO_SIG"
+  connect U11.SDATA_IN -> U2.HDA_SDIO class "PROTO_SIG"
+  connect U2.HDA_RSTN -> U11.RESETN class "PROTO_SIG"
+  connect U11.FRONT_L -> J17.tip class "PROTO_SIG"
+  connect U11.FRONT_R -> J17.ring class "PROTO_SIG"
+  connect U11.LINE1_L -> J18.tip class "PROTO_SIG"
+  connect U11.LINE1_R -> J18.ring class "PROTO_SIG"
+  connect U11.MIC1_L -> J19.tip class "PROTO_SIG"
+  connect U11.MIC1_R -> J19.ring class "PROTO_SIG"
+  connect U1.IGD_DDI0_D2P -> J14.d2_p class "PROTO_SIG"
+  connect U1.IGD_DDI0_D2N -> J14.d2_n class "PROTO_SIG"
+  connect U1.IGD_DDI0_D1P -> J14.d1_p class "PROTO_SIG"
+  connect U1.IGD_DDI0_D1N -> J14.d1_n class "PROTO_SIG"
+  connect U1.IGD_DDI0_D0P -> J14.d0_p class "PROTO_SIG"
+  connect U1.IGD_DDI0_D0N -> J14.d0_n class "PROTO_SIG"
+  connect U1.IGD_DDI0_CLKP -> J14.ck_p class "PROTO_SIG"
+  connect U1.IGD_DDI0_CLKN -> J14.ck_n class "PROTO_SIG"
+  connect U1.IGD_HPD -> J14.hpd class "PROTO_SIG"
+  connect U6.PE_Tp -> U2.PCIE5_RXP class "PROTO_SIG"
+  connect U6.PE_Tn -> U2.PCIE5_RXN class "PROTO_SIG"
+  connect U6.PE_Rp -> U2.PCIE5_TXP class "PROTO_SIG"
+  connect U6.PE_Rn -> U2.PCIE5_TXN class "PROTO_SIG"
+  connect U6.PECLKp -> U4.PCIECLKP class "PROTO_SIG"
+  connect U6.PECLKn -> U4.PCIECLKN class "PROTO_SIG"
+  connect U6.PE_RST_N -> U2.PLTRST_CPUN class "PROTO_SIG"
+  connect U6.MDI_PLUS_0_NC -> J15.td1_p class "PROTO_SIG"
+  connect U6.MDI_MINUS_0_SFP_I2C_DATA -> J15.td1_n class "PROTO_SIG"
+  connect U6.MDI_PLUS_1_SFP_I2C_CLK -> J15.td2_p class "PROTO_SIG"
+  connect U6.MDI_MINUS_1_SRDS_SIG_DET -> J15.td2_n class "PROTO_SIG"
+  connect U6.MDI_PLUS_2 -> J15.td3_p class "PROTO_SIG"
+  connect U6.MDI_MINUS_2_SET_N -> J15.td3_n class "PROTO_SIG"
+  connect U6.MDI_PLUS_3_SER_P -> J15.td4_p class "PROTO_SIG"
+  connect U6.MDI_MINUS_3_SER_N -> J15.td4_n class "PROTO_SIG"
+  connect U6.LED0 -> J15.led1_k class "PROTO_SIG"
+  connect U6.LED1 -> J15.led2_k class "PROTO_SIG"
+  connect U6.NVM_CS_N -> U8.cs class "PROTO_SIG"
+  connect U6.NVM_SK -> U8.clk class "PROTO_SIG"
+  connect U6.NVM_SI -> U8.io0 class "PROTO_SIG"
+  connect U6.NVM_SO -> U8.io1 class "PROTO_SIG"
+  connect U6.XTAL1 -> U7.out class "PROTO_SIG"
+  connect U4.REF25 -> U7.out class "PROTO_SIG"
+  connect U6.RSET -> R5.p1 class "PROTO_SIG"
+  connect J15.led1_a -> R6.p2 class "PROTO_SIG"
+  connect J15.led2_a -> R7.p2 class "PROTO_SIG"
+  no_connect J14.cec
+  no_connect J14.utility
+  no_connect U6.XTAL2
+  no_connect U6.PE_WAKE_N
+  no_connect U10.FAULT1
+  no_connect U10.FAULT2
+  no_connect U12.FAULT1
+  no_connect U12.FAULT2
+  no_connect U6.SMB_ALRT_N
+  no_connect U6.SDP0
+  no_connect U6.SDP1
+  no_connect U6.SDP2
+  no_connect U6.SDP3
+  no_connect U6.DEV_OFF_N
+  no_connect U7.oe
+  no_connect U8.io2
+  no_connect U8.io3
+  no_connect U11.MIC2_L
+  no_connect U11.MIC2_R
+  no_connect U11.LINE2_L
+  no_connect U11.LINE2_R
+  no_connect U11.SENSE_A
+  no_connect U11.SENSE_C
+  no_connect U11.SENSE_B
+  no_connect U11.SIDE_L
+  no_connect U11.SIDE_R
+  no_connect U11.SPDIF_IN_EAPD
+  no_connect U11.SPDIF_OUT
+  no_connect U11.GPIO0
+  no_connect U11.GPIO1
+  no_connect U11.PC_BEEP
+  no_connect U11.CD_L
+  no_connect U11.CD_GND
+  no_connect U11.CD_R
+  no_connect U11.MIC1_VREF_L
+  no_connect U11.MIC1_VREF_R
+  no_connect U11.MIC2_VREF
+  no_connect U11.LINE2_VREF
+  no_connect U11.PIN37_VREF
+  no_connect U11.JDREF
+  no_connect J17.tip_sw
+  no_connect J17.ring_sw
+  no_connect J18.tip_sw
+  no_connect J18.ring_sw
+  no_connect J19.tip_sw
+  no_connect J19.ring_sw
+  connect J13.d1_plus -> D1.io class "PROTO_SIG"
+  connect J13.d1_minus -> D2.io class "PROTO_SIG"
+  connect J13.d2_plus -> D3.io class "PROTO_SIG"
+  connect J13.d2_minus -> D4.io class "PROTO_SIG"
+  connect J14.d2_p -> D5.io class "PROTO_SIG"
+  connect J14.d2_n -> D6.io class "PROTO_SIG"
+  connect J14.d1_p -> D7.io class "PROTO_SIG"
+  connect J14.d1_n -> D8.io class "PROTO_SIG"
+  connect J14.d0_p -> D9.io class "PROTO_SIG"
+  connect J14.d0_n -> D10.io class "PROTO_SIG"
+  connect J14.ck_p -> D11.io class "PROTO_SIG"
+  connect J14.ck_n -> D12.io class "PROTO_SIG"
+  connect J16.d1_plus -> D13.io class "PROTO_SIG"
+  connect J16.d1_minus -> D14.io class "PROTO_SIG"
+  connect J16.tx1_plus -> D15.io class "PROTO_SIG"
+  connect J16.tx1_minus -> D16.io class "PROTO_SIG"
+  connect J16.rx1_plus -> D17.io class "PROTO_SIG"
+  connect J16.rx1_minus -> D18.io class "PROTO_SIG"
+  connect J16.d2_plus -> D19.io class "PROTO_SIG"
+  connect J16.d2_minus -> D20.io class "PROTO_SIG"
+  connect J16.tx2_plus -> D21.io class "PROTO_SIG"
+  connect J16.tx2_minus -> D22.io class "PROTO_SIG"
+  connect J16.rx2_plus -> D23.io class "PROTO_SIG"
+  connect J16.rx2_minus -> D24.io class "PROTO_SIG"
+  no_connect U2.CLKOUT_CPUPCIBCLK_N
+  no_connect U2.DMI1_RXN
+  no_connect U2.DMI1_RXP
+  no_connect U2.HDA_SDI1
+  no_connect U2.PCIE2_RXN
+  no_connect U2.PCIE2_RXP
+  no_connect U2.PCIE2_TXN
+  no_connect U2.PCIE3_RXN
+  no_connect U2.PCIE3_RXP
+  no_connect U2.PCIE3_TXN
+  no_connect U2.PCIE3_TXP
+  no_connect U2.PCIE4_RXN
+  no_connect U2.PCIE4_RXP
+  no_connect U2.PCIE4_TXN
+  no_connect U2.PCIE4_TXP
+  no_connect U2.SATA1A_RXN
+  no_connect U2.SATA1B_TXN
+  no_connect U2.SATA1B_TXP
+  no_connect U2.SATA5_RXN
+  no_connect U2.SATA5_RXP
+  no_connect U2.SATA5_TXN
+  no_connect U2.SATA5_TXP
+  no_connect U2.USB2N_4
+  no_connect U2.USB2N_5
+  component U19: regulator "tps51200_ddr_vtt" value "TPS51200 DDR4 VTT and VREFCA" { placement_hint { near: "J1" priority: soft } }
+  component U20: regulator "lmr33640" value "LMR33640 DDR4 1V2 VDDQ buck" { placement_hint { near: "J1" priority: soft } }
+  component U21: regulator "lmr33640" value "LMR33640 DDR4 2V5 VPP/SPD buck" { placement_hint { near: "J2" priority: soft } }
+  component U22: ic "nct6796d_super_io" value "Nuvoton NCT6796D-E Super I/O / hardware monitor" { placement_hint { near: "U2" priority: soft } }
+  component U23: regulator "ams1117_3v3" value "3V3 standby LDO from ATX +5VSB" { placement_hint { near: "J9" priority: soft } }
+  component U24: regulator "lmr33640" value "LMR33640 PCH primary 1V05 buck" { placement_hint { near: "U2" priority: hard } }
+  component U25: regulator "lmr33640" value "LMR33640 PCH primary 1V8 buck" { placement_hint { near: "U2" priority: hard } }
+  component Q1: transistor "bss138_i2c_translator" value "DDR4 SPD SMBus clock level shifter" { placement_hint { near: "J1" priority: hard } }
+  component Q2: transistor "bss138_i2c_translator" value "DDR4 SPD SMBus data level shifter" { placement_hint { near: "J1" priority: hard } }
+  component J20: connector "header_1x2" value "Front panel power switch" { placement_hint { edge: bottom priority: hard } }
+  component J21: connector "coin_cell_keystone_1058" value "CR2032 RTC backup battery" { placement_hint { region: right_edge priority: soft } }
+  component Y4: crystal "xtal_32k768_fc135_7pf" value "PCH RTC 32.768 kHz crystal" { placement_hint { near: "U2" priority: soft } }
+  component C70: capacitor "c_generic_1206" value "10uF +5VSB input bulk for standby LDO" { placement_hint { near: "U23.vin" priority: soft } }
+  component C71: capacitor "c_generic_1206" value "10uF 3V3 standby output bulk" { placement_hint { near: "U23.vout" priority: soft } }
+  component C72: capacitor "c_generic_1206" value "4.7uF NCT6796D internal 1.8V regulator filter" { placement_hint { near: "U22.PAD_CAP" priority: soft } }
+  component C73: capacitor "c_generic_0603" value "10pF PCH RTC crystal load capacitor A" { placement_hint { near: "U2.RTCX1" priority: soft } }
+  component C74: capacitor "c_generic_0603" value "10pF PCH RTC crystal load capacitor B" { placement_hint { near: "U2.RTCX2" priority: soft } }
+  component C75: capacitor "c_generic_0603" value "100nF 3V3 standby local decoupling" { placement_hint { near: "U22.VCC3V3" priority: soft } }
+  component C76: capacitor "c_generic_0402" value "10nF SATA0 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J5.p2" priority: soft } }
+  component C77: capacitor "c_generic_0402" value "10nF SATA0 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J5.p3" priority: soft } }
+  component C78: capacitor "c_generic_0402" value "10nF SATA2 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J6.p2" priority: soft } }
+  component C79: capacitor "c_generic_0402" value "10nF SATA2 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J6.p3" priority: soft } }
+  component C80: capacitor "c_generic_0402" value "10nF SATA3 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J7.p2" priority: soft } }
+  component C81: capacitor "c_generic_0402" value "10nF SATA3 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J7.p3" priority: soft } }
+  component C82: capacitor "c_generic_0402" value "10nF SATA4 TXP AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J8.p2" priority: soft } }
+  component C83: capacitor "c_generic_0402" value "10nF SATA4 TXN AC coupling" dielectric "X7R" voltage "25V" { placement_hint { near: "J8.p3" priority: soft } }
+  component R23: resistor "r_generic_0603" value "47k DDR VDDQ enable pull-up" { placement_hint { near: "U22.VDDQ_EN" priority: soft } }
+  component R24: resistor "r_generic_0603" value "47k DDR VPP enable pull-up" { placement_hint { near: "U22.VPP_EN" priority: soft } }
+  component R25: resistor "r_generic_0603" value "47.4k NCT DDR4_EN strap pull-up" { placement_hint { near: "U22.DDR4_EN" priority: soft } }
+  component R26: resistor "r_generic_0603" value "47.4k NCT eSPI_EN strap pull-down (LPC mode)" { placement_hint { near: "U22.ESPI_EN" priority: soft } }
+  component R27: resistor "r_generic_0603" value "47.4k NCT SIO address strap pull-down" { placement_hint { near: "U22.ADDR_SEL" priority: soft } }
+  component D25: diode "d_schottky" value "RTC battery/3V3SB isolation diode" { placement_hint { near: "U2.VCCRTC" priority: soft } }
+  component D26: diode "d_schottky" value "RTC coin-cell isolation diode" { placement_hint { near: "U2.VCCRTC" priority: soft } }
+  component R28: resistor "r_generic_0603" value "10k front-panel power-button pull-up" { placement_hint { near: "U22.PSIN_N" priority: soft } }
+  component R29: resistor "r_generic_0402" value "499R PCH 1V05 feedback upper 1%" { placement_hint { near: "U24.fb" priority: hard } }
+  component R30: resistor "r_generic_0402" value "10k PCH 1V05 feedback lower 1%" { placement_hint { near: "U24.fb" priority: hard } }
+  component R31: resistor "r_generic_0402" value "8.06k PCH 1V8 feedback upper 1%" { placement_hint { near: "U25.fb" priority: hard } }
+  component R32: resistor "r_generic_0402" value "10k PCH 1V8 feedback lower 1%" { placement_hint { near: "U25.fb" priority: hard } }
+  component R33: resistor "r_generic_0402" value "2.2k PCH-side SPD SMBus clock pull-up" { placement_hint { near: "U2.SMBCLK" priority: hard } }
+  component R34: resistor "r_generic_0402" value "2.2k PCH-side SPD SMBus data pull-up" { placement_hint { near: "U2.SMBDATA" priority: hard } }
+  component R35: resistor "r_generic_0603" value "4.7k CPU fan PWM open-drain pull-up" { placement_hint { near: "J11.p4" priority: hard } }
+  component R36: resistor "r_generic_0603" value "10k CPU fan tach open-collector pull-up to 3V3" { placement_hint { near: "J11.p3" priority: hard } }
+  component C84: capacitor "c_generic_1206" value "10uF PCH 1V05 regulator input bulk" { placement_hint { near: "U24.vin" priority: hard } }
+  component C85: capacitor "c_generic_0603" value "220nF PCH 1V05 regulator input bypass" { placement_hint { near: "U24.vin" priority: hard } }
+  component C86: capacitor "c_generic_0603" value "100nF PCH 1V05 regulator bootstrap" { placement_hint { near: "U24.boot" priority: hard } }
+  component C87: capacitor "c_generic_0603" value "1uF PCH 1V05 regulator internal bias" { placement_hint { near: "U24.vcc" priority: hard } }
+  component C88: capacitor "c_generic_1206" value "22uF PCH 1V05 output bulk A" { placement_hint { near: "U24.sw" priority: hard } }
+  component C89: capacitor "c_generic_1206" value "22uF PCH 1V05 output bulk B" { placement_hint { near: "U24.sw" priority: hard } }
+  component C90: capacitor "c_generic_1206" value "10uF PCH 1V8 regulator input bulk" { placement_hint { near: "U25.vin" priority: hard } }
+  component C91: capacitor "c_generic_0603" value "220nF PCH 1V8 regulator input bypass" { placement_hint { near: "U25.vin" priority: hard } }
+  component C92: capacitor "c_generic_0603" value "100nF PCH 1V8 regulator bootstrap" { placement_hint { near: "U25.boot" priority: hard } }
+  component C93: capacitor "c_generic_0603" value "1uF PCH 1V8 regulator internal bias" { placement_hint { near: "U25.vcc" priority: hard } }
+  component C94: capacitor "c_generic_1206" value "22uF PCH 1V8 output bulk A" { placement_hint { near: "U25.sw" priority: hard } }
+  component C95: capacitor "c_generic_1206" value "22uF PCH 1V8 output bulk B" { placement_hint { near: "U25.sw" priority: hard } }
+  component L10: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH PCH 1V05 buck output" { placement_hint { near: "U24.sw" priority: hard } }
+  component L11: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH PCH 1V8 buck output" { placement_hint { near: "U25.sw" priority: hard } }
+  component C47: capacitor "c_generic_0603" value "1uF TPS51200 VIN decoupling" { placement_hint { near: "U19.vin" priority: soft } }
+  component C48: capacitor "c_generic_1206" value "10uF DDR VTT output capacitor 1" { placement_hint { near: "U19.vo" priority: soft } }
+  component C49: capacitor "c_generic_1206" value "10uF DDR VTT output capacitor 2" { placement_hint { near: "U19.vo" priority: soft } }
+  component C50: capacitor "c_generic_1206" value "10uF DDR VTT output capacitor 3" { placement_hint { near: "U19.vo" priority: soft } }
+  component C51: capacitor "c_generic_0603" value "100nF VREFOUT decoupling" { placement_hint { near: "U19.refout" priority: soft } }
+  component C52: capacitor "c_generic_1206" value "10uF DDR VDDQ buck input" { placement_hint { near: "U20.vin" priority: soft } }
+  component C53: capacitor "c_generic_0603" value "220nF DDR VDDQ buck input" { placement_hint { near: "U20.vin" priority: soft } }
+  component C54: capacitor "c_generic_0603" value "100nF DDR VDDQ bootstrap" { placement_hint { near: "U20.boot" priority: soft } }
+  component C55: capacitor "c_generic_0603" value "1uF DDR VDDQ controller VCC" { placement_hint { near: "U20.vcc" priority: soft } }
+  component C56: capacitor "c_generic_1206" value "22uF DDR VDDQ output 1" { placement_hint { near: "U20.sw" priority: soft } }
+  component C57: capacitor "c_generic_1206" value "22uF DDR VDDQ output 2" { placement_hint { near: "U20.sw" priority: soft } }
+  component C58: capacitor "c_generic_1206" value "22uF DDR VDDQ output 3" { placement_hint { near: "U20.sw" priority: soft } }
+  component C59: capacitor "c_generic_1206" value "10uF DDR VPP buck input" { placement_hint { near: "U21.vin" priority: soft } }
+  component C60: capacitor "c_generic_0603" value "220nF DDR VPP buck input" { placement_hint { near: "U21.vin" priority: soft } }
+  component C61: capacitor "c_generic_0603" value "100nF DDR VPP bootstrap" { placement_hint { near: "U21.boot" priority: soft } }
+  component C62: capacitor "c_generic_0603" value "1uF DDR VPP controller VCC" { placement_hint { near: "U21.vcc" priority: soft } }
+  component C63: capacitor "c_generic_1206" value "22uF DDR VPP output 1" { placement_hint { near: "U21.sw" priority: soft } }
+  component C64: capacitor "c_generic_1206" value "22uF DDR VPP output 2" { placement_hint { near: "U21.sw" priority: soft } }
+  component C65: capacitor "c_generic_1206" value "22uF DDR VPP output 3" { placement_hint { near: "U21.sw" priority: soft } }
+  component C66: capacitor "c_generic_1206" value "22uF DIMM A VDDQ local bulk" { placement_hint { near: "J1.VDD" priority: soft } }
+  component C67: capacitor "c_generic_1206" value "22uF DIMM B VDDQ local bulk" { placement_hint { near: "J2.VDD" priority: soft } }
+  component C68: capacitor "c_generic_0603" value "100nF DIMM A VDDQ local bypass" { placement_hint { near: "J1.VDD" priority: soft } }
+  component C69: capacitor "c_generic_0603" value "100nF DIMM B VDDQ local bypass" { placement_hint { near: "J2.VDD" priority: soft } }
+  component R12: resistor "r_generic_0402" value "10k DDR VREFCA divider upper" { placement_hint { near: "U19.refin" priority: soft } }
+  component R13: resistor "r_generic_0402" value "10k DDR VREFCA divider lower" { placement_hint { near: "U19.refin" priority: soft } }
+  component R14: resistor "r_generic_0402" value "10k TPS51200 PGOOD pull-up" { placement_hint { near: "U19.pgood" priority: soft } }
+  component R15: resistor "r_generic_0402" value "2k" tolerance "1%" { placement_hint { near: "U20.fb" priority: soft } }
+  component R16: resistor "r_generic_0402" value "10k" tolerance "1%" { placement_hint { near: "U20.fb" priority: soft } }
+  component R17: resistor "r_generic_0402" value "15k" tolerance "1%" { placement_hint { near: "U21.fb" priority: soft } }
+  component R18: resistor "r_generic_0402" value "10k" tolerance "1%" { placement_hint { near: "U21.fb" priority: soft } }
+  component R19: resistor "r_generic_0402" value "10k DDR VDDQ buck PGOOD pull-up" { placement_hint { near: "U20.pg" priority: soft } }
+  component R20: resistor "r_generic_0402" value "10k DDR VPP buck PGOOD pull-up" { placement_hint { near: "U21.pg" priority: soft } }
+  component R21: resistor "r_generic_0402" value "2.2k DDR SPD SMBus clock pull-up" { placement_hint { near: "U2.SMBCLK" priority: soft } }
+  component R22: resistor "r_generic_0402" value "2.2k DDR SPD SMBus data pull-up" { placement_hint { near: "U2.SMBDATA" priority: soft } }
+  component L8: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH DDR VDDQ buck inductor" { placement_hint { near: "U20.sw" priority: soft } }
+  component L9: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH DDR VPP buck inductor" { placement_hint { near: "U21.sw" priority: soft } }
+  no_connect U2.USB2N_6
+  no_connect U2.USB2N_7
+  no_connect U2.USB2N_9
+  no_connect U2.USB2P_10
+  no_connect U2.USB2P_11
+  no_connect U2.USB2P_12
+  no_connect U2.USB2P_13
+  no_connect U2.USB2P_14
+  no_connect U2.USB2P_4
+  no_connect U2.USB2P_5
+  no_connect U2.USB2P_6
+  no_connect U2.USB2P_7
+  no_connect U2.USB2P_9
+  no_connect U2.USB31_3_RXN
+  no_connect U2.USB31_3_RXP
+  no_connect U2.USB31_3_TXN
+  no_connect U2.USB31_3_TXP
+  no_connect U2.USB31_6_TXP
+  net "GND" class "PROTO_GND" { U1.CPU_GND U3.GND U4.GND U5.gnd J1.GND J2.GND J1.SA0 J1.SA1 J1.SA2 J2.SA1 J2.SA2 J3.GND J4.GND J5.p1 J5.p4 J5.p7 J6.p1 J6.p4 J6.p7 J7.p1 J7.p4 J7.p7 J8.p1 J8.p4 J8.p7 J9.p3 J9.p5 J9.p7 J9.p15 J9.p17 J9.p18 J9.p19 J9.p24 J10.p1 J10.p2 J10.p3 J10.p4 J11.p1 C1.p2 C2.p2 C3.p2 C4.p2 C5.p2 C6.p2 C7.p2 C8.p2 C9.p2 C10.p2 C11.p2 C12.p2 C13.p2 C14.p2 C15.p2 C16.p2 C17.p2 C18.p2 C19.p2 C20.p2 C21.p2 C22.p2 C23.p2 C24.p2 C25.p2 C26.p2 C27.p2 C28.p2 C29.p2 C30.p2 C31.p2 C32.p2 C33.p2 C34.p2 C35.p2 C36.p2 C37.p2 C38.p2 C45.p2 C46.p2 U13.GND U14.GND U15.GND U16.GND U17.GND U18.GND U2.VSS D1.gnd D2.gnd D3.gnd D4.gnd D5.gnd D6.gnd D7.gnd D8.gnd D9.gnd D10.gnd D11.gnd D12.gnd D13.gnd D14.gnd D15.gnd D16.gnd D17.gnd D18.gnd D19.gnd D20.gnd D21.gnd D22.gnd D23.gnd D24.gnd J13.gnd1 J13.gnd2 J13.shield J14.gnd J14.shield J14.d2_shield J14.d1_shield J14.d0_shield J14.ck_shield J15.gnd J15.shield U6.GND U7.gnd U8.gnd U9.gnd U10.GND U10.PAD U11.DVSS U11.AVSS1 U11.AVSS2 J16.gnd1 J16.gnd1_ss J16.gnd2 J16.gnd2_ss J16.shield J17.sleeve J18.sleeve J19.sleeve U12.GND U12.PAD R5.p2 R10.p2 R11.p2 J1.GND_4 J1.GND_6 J1.GND_9 J1.GND_11 J1.GND_13 J1.GND_15 J1.GND_17 J1.GND_20 J1.GND_22 J1.GND_24 J1.GND_26 J1.GND_28 J1.GND_31 J1.GND_33 J1.GND_35 J1.GND_37 J1.GND_39 J1.GND_42 J1.GND_44 J1.GND_46 J1.GND_48 J1.GND_50 J1.GND_53 J1.GND_55 J1.GND_57 J1.GND_94 J1.GND_96 J1.GND_98 J1.GND_101 J1.GND_103 J1.GND_105 J1.GND_107 J1.GND_109 J1.GND_112 J1.GND_114 J1.GND_116 J1.GND_118 J1.GND_120 J1.GND_123 J1.GND_125 J1.GND_127 J1.GND_129 J1.GND_131 J1.GND_134 J1.GND_136 J1.GND_138 J1.GND_147 J1.GND_149 J1.GND_151 J1.GND_154 J1.GND_156 J1.GND_158 J1.GND_160 J1.GND_162 J1.GND_165 J1.GND_167 J1.GND_169 J1.GND_171 J1.GND_173 J1.GND_176 J1.GND_178 J1.GND_180 J1.GND_182 J1.GND_184 J1.GND_187 J1.GND_189 J1.GND_191 J1.GND_193 J1.GND_195 J1.GND_198 J1.GND_200 J1.GND_202 J1.GND_239 J1.GND_241 J1.GND_243 J1.GND_246 J1.GND_248 J1.GND_250 J1.GND_252 J1.GND_254 J1.GND_257 J1.GND_259 J1.GND_261 J1.GND_263 J1.GND_265 J1.GND_268 J1.GND_270 J1.GND_272 J1.GND_274 J1.GND_276 J1.GND_279 J1.GND_281 J1.GND_283 J2.GND_4 J2.GND_6 J2.GND_9 J2.GND_11 J2.GND_13 J2.GND_15 J2.GND_17 J2.GND_20 J2.GND_22 J2.GND_24 J2.GND_26 J2.GND_28 J2.GND_31 J2.GND_33 J2.GND_35 J2.GND_37 J2.GND_39 J2.GND_42 J2.GND_44 J2.GND_46 J2.GND_48 J2.GND_50 J2.GND_53 J2.GND_55 J2.GND_57 J2.GND_94 J2.GND_96 J2.GND_98 J2.GND_101 J2.GND_103 J2.GND_105 J2.GND_107 J2.GND_109 J2.GND_112 J2.GND_114 J2.GND_116 J2.GND_118 J2.GND_120 J2.GND_123 J2.GND_125 J2.GND_127 J2.GND_129 J2.GND_131 J2.GND_134 J2.GND_136 J2.GND_138 J2.GND_147 J2.GND_149 J2.GND_151 J2.GND_154 J2.GND_156 J2.GND_158 J2.GND_160 J2.GND_162 J2.GND_165 J2.GND_167 J2.GND_169 J2.GND_171 J2.GND_173 J2.GND_176 J2.GND_178 J2.GND_180 J2.GND_182 J2.GND_184 J2.GND_187 J2.GND_189 J2.GND_191 J2.GND_193 J2.GND_195 J2.GND_198 J2.GND_200 J2.GND_202 J2.GND_239 J2.GND_241 J2.GND_243 J2.GND_246 J2.GND_248 J2.GND_250 J2.GND_252 J2.GND_254 J2.GND_257 J2.GND_259 J2.GND_261 J2.GND_263 J2.GND_265 J2.GND_268 J2.GND_270 J2.GND_272 J2.GND_274 J2.GND_276 J2.GND_279 J2.GND_281 J2.GND_283 U19.pgnd U19.gnd U19.pad U20.gnd U21.gnd U20.pad U21.pad C47.p2 C48.p2 C49.p2 C50.p2 C51.p2 C52.p2 C53.p2 C55.p2 C56.p2 C57.p2 C58.p2 C59.p2 C60.p2 C62.p2 C63.p2 C64.p2 C65.p2 C66.p2 C67.p2 C68.p2 C69.p2 R13.p2 R16.p2 R18.p2 U22.VSS_16 U22.VSS_94 U22.AGND U23.gnd U24.gnd U24.pad U25.gnd U25.pad J20.p2 J21.minus C70.p2 C71.p2 C72.p2 C73.p2 C74.p2 C75.p2 C84.p2 C85.p2 C87.p2 C88.p2 C89.p2 C90.p2 C91.p2 C93.p2 C94.p2 C95.p2 R26.p2 R27.p2 R30.p2 R32.p2 }
+  net "+12V" class "PROTO_PWR" { J9.p10 J9.p11 J10.p5 J10.p6 J10.p7 J10.p8 J11.p2 U3.VIN12 C11.p1 C45.p1 C46.p1 U13.VIN U14.VIN U15.VIN U16.VIN U17.VIN U18.VIN U20.vin U21.vin U24.vin C52.p1 C53.p1 C59.p1 C60.p1 C84.p1 C85.p1 }
+  net "+3V3" class "PROTO_PWR" { U2.VCCSPI_AN44 U2.VCCPRIM_3P3_V23 U2.VCCPRIM_3P3_BB7 U2.VCCPRIM_3P3_AY8 U2.VCCPRIM_3P3_AW9 U2.VCCPRIM_3P3_AT44 J9.p1 J9.p2 J9.p12 J9.p13 U4.VCC U4.ENABLE U5.vcc J4.P3V3 C6.p1 C8.p1 C9.p1 R1.p2 U6.VDD3p3_10 U6.VDD3p3_27 U6.VDD3p3_41 U6.VDD3p3_51 U6.VDD3p3_64 U7.vcc U8.vcc U9.vref1 U9.en U10.EN1 U10.EN2 U12.EN1 U12.EN2 U11.DVDD U11.DVDD_IO C14.p1 C15.p1 C19.p1 C20.p1 C24.p1 U6.LAN_PWR_GOOD R3.p2 R4.p2 R6.p1 R7.p1 L1.p1 U19.vin R36.p2 U19.vldoin U19.en C47.p1 R14.p2 R19.p2 R20.p2 J2.SA0 U22.VCC3V3 U22.PAD_VDD }
+  net "VCORE" class "PROTO_PWR" { U3.VCORE U3.FB_VCORE U1.CPU_VCORE C1.p1 L2.p2 C33.p1 L3.p2 C34.p1 L4.p2 C35.p1 L5.p2 C36.p1 L6.p2 C37.p1 L7.p2 C38.p1 }
+  net "VCCGT" class "PROTO_PWR" { U3.VCCGT U1.CPU_VCCGT C2.p1 }
+  net "VCCSA" class "PROTO_PWR" { U3.VCCSA U1.CPU_VCCSA C3.p1 R2.p2 }
+  net "VCCIO" class "PROTO_PWR" { U3.VCCIO U1.CPU_VCCIO C4.p1 U22.VTT }
+  power "PCH_VCCPRIM_1P05" 1.05V class "PROTO_PWR" { U2.VCCPRIM_1P05_V31 U2.VCCPRIM_1P05_V30 U2.VCCPRIM_1P05_V28 U2.VCCPRIM_1P05_V27 U2.VCCPRIM_1P05_V25 U2.VCCPRIM_1P05_U29 U2.VCCPRIM_1P05_U26 U2.VCCPRIM_1P05_AG31 U2.VCCPRIM_1P05_AF30 U2.VCCPRIM_1P05_AF27 U2.VCCPRIM_1P05_AF23 U2.VCCPRIM_1P05_AE17 U2.VCCPRIM_1P05_AD31 U2.VCCPRIM_1P05_AD30 U2.VCCPRIM_1P05_AD28 U2.VCCPRIM_1P05_AD27 U2.VCCPRIM_1P05_AD23 U2.VCCPRIM_1P05_AD20 U2.VCCPRIM_1P05_AB30 U2.VCCPRIM_1P05_AB28 U2.VCCPRIM_1P05_AB27 U2.VCCPRIM_1P05_AB23 U2.VCCPRIM_1P05_AB22 U2.VCCPRIM_1P05_AB20 U2.VCCPRIM_1P05_AA23 U2.VCCPRIM_1P05_AA22 Q1.g Q2.g R33.p2 R34.p2 L10.p2 C88.p1 C89.p1 R29.p1 }
+  power "PCH_VCCPRIM_1P8" 1.8V class "PROTO_PWR" { U2.VCCPRIM_1P8_BB11 U2.VCCPRIM_1P8_AR15 U2.VCCPRIM_1P8_AN15 U2.VCCPRIM_1P8_AG20 U2.VCCPRIM_1P8_AG19 L11.p2 C94.p1 C95.p1 R31.p1 }
+  net "PCH_1V05_SW" class "PROTO_PWR" { U24.sw L10.p1 C86.p2 }
+  net "PCH_1V05_BOOT" class "PROTO_PWR" { U24.boot C86.p1 }
+  net "PCH_1V05_BIAS" class "PROTO_PWR" { U24.vcc C87.p1 }
+  net "PCH_1V05_FB" class "PROTO_SIG" { U24.fb R29.p2 R30.p1 }
+  net "PCH_1V8_SW" class "PROTO_PWR" { U25.sw L11.p1 C92.p2 }
+  net "PCH_1V8_BOOT" class "PROTO_PWR" { U25.boot C92.p1 }
+  net "PCH_1V8_BIAS" class "PROTO_PWR" { U25.vcc C93.p1 }
+  net "PCH_1V8_FB" class "PROTO_SIG" { U25.fb R31.p2 R32.p1 }
+  net "CPU_RESETN" class "PROTO_SIG" { J12.p1 U1.CPU_RESETN U2.PLTRST_CPUN }
+  net "DIMM_SMBCLK_PCH" class "PROTO_SIG" { U2.SMBCLK Q1.s R33.p1 }
+  net "DIMM_SMBCLK_DIMM" class "PROTO_SIG" { Q1.d J1.SCL J2.SCL R21.p1 }
+  net "DIMM_SMBDATA_PCH" class "PROTO_SIG" { U2.SMBDATA Q2.s R34.p1 }
+  net "DIMM_SMBDATA_DIMM" class "PROTO_SIG" { Q2.d J1.SDA J2.SDA R22.p1 }
+  net "ATX_PWR_OK" class "PROTO_SIG" { J9.p8 U22.ATXPGD }
+  net "+5VSB" class "PROTO_PWR" { J9.p9 U23.vin C70.p1 }
+  net "+3V3SB" class "PROTO_PWR" { U2.VCCDSW_3P3_BE49 U2.VCCDSW_3P3_BE48 U24.en U25.en U23.vout C71.p1 C75.p1 R28.p2 U22.VSB_A_3V3 U22.VSB_B_3V3 U22.AVSB U22.PCHVSB R23.p2 R24.p2 R25.p2 D25.anode }
+  net "RTC_BATTERY" class "PROTO_PWR" { J21.plus U22.VBAT D26.anode }
+  net "VCCRTC" class "PROTO_PWR" { U2.VCCRTC_BC49 U2.VCCRTC_BD49 D25.cathode D26.cathode }
+  net "PWRBTN_N" class "PROTO_SIG" { J20.p1 U22.PSIN_N R28.p1 }
+  net "PCH_PWRBTN_N" class "PROTO_SIG" { U22.PSOUT_N U2.PWRBTN_N }
+  net "PCH_SLP_S3_N" class "PROTO_SIG" { U2.SLP_S3_N U22.SLP_S3_N U3.ENABLE }
+  net "PCH_SLP_S5_N" class "PROTO_SIG" { U2.SLP_S5_N U22.SLP_S5_N }
+  net "PCH_PWROK" class "PROTO_SIG" { U22.PWROK U2.PCH_PWROK }
+  net "PCH_DSW_PWROK" class "PROTO_SIG" { U22.DPWROK U2.DSW_PWROK }
+  net "PCH_RSMRST_N" class "PROTO_SIG" { U22.RSMRST_N U2.RSMRST_N }
+  net "DDR_VDDQ_EN" class "PROTO_SIG" { U22.VDDQ_EN U20.en R23.p1 }
+  net "DDR_VPP_EN" class "PROTO_SIG" { U22.VPP_EN U21.en R24.p1 }
+  net "NCT_DDR4_EN" class "PROTO_SIG" { U22.DDR4_EN R25.p1 }
+  net "NCT_LPC_MODE" class "PROTO_SIG" { U22.ESPI_EN R26.p1 }
+  net "NCT_ADDR_SEL" class "PROTO_SIG" { U22.ADDR_SEL R27.p1 }
+  net "PCH_RTCX1" class "PROTO_SIG" { U2.RTCX1 Y4.xtal_a C73.p1 }
+  net "PCH_RTCX2" class "PROTO_SIG" { U2.RTCX2 Y4.xtal_b C74.p1 }
+  net "NCT_PAD_CAP" class "PROTO_SIG" { U22.PAD_CAP C72.p1 }
+  net "PS_ON_N" class "PROTO_SIG" { J9.p16 U22.PSON_N }
+  net "CPU_FAN_PWM" class "PROTO_SIG" { U22.CPUFANOUT J11.p4 R35.p1 }
+  net "CPU_FAN_TACH" class "PROTO_SIG" { U22.CPUFANIN J11.p3 R36.p1 }
+  no_connect J9.p20
+  no_connect J9.p14
+  net "USB_PWR" class "PROTO_PWR" { U10.OUT1 F1.p1 }
+  net "USB2_PWR" class "PROTO_PWR" { U10.OUT2 F2.p1 }
+  net "USB1_VBUS" class "PROTO_PWR" { F1.p2 J13.vbus1 C10.p1 }
+  net "USB2_VBUS" class "PROTO_PWR" { F2.p2 J13.vbus2 C22.p1 }
+  net "USB_ILIM" class "PROTO_SIG" { U10.ILM R10.p1 }
+  net "USB3_PWR" class "PROTO_PWR" { U12.OUT1 F3.p1 }
+  net "USB4_PWR" class "PROTO_PWR" { U12.OUT2 F4.p1 }
+  net "USB3_VBUS" class "PROTO_PWR" { F3.p2 J16.vbus1 C29.p1 }
+  net "USB4_VBUS" class "PROTO_PWR" { F4.p2 J16.vbus2 C30.p1 }
+  net "+5V" class "PROTO_PWR" { J9.p4 J9.p6 J9.p21 J9.p22 J9.p23 U10.IN1 U10.IN2 U12.IN1 U12.IN2 C23.p1 C28.p1 J14.vcc_5v U9.vref2 U11.LDO_IN C13.p1 C21.p1 C25.p1 R8.p2 R9.p2 U13.VCC U14.VCC U15.VCC U16.VCC U17.VCC U18.VCC U25.vin C90.p1 C91.p1 R35.p2 }
+  net "USB3_ILIM" class "PROTO_SIG" { U12.ILM R11.p1 }
+  net "LAN_0V9" class "PROTO_PWR" { U6.VDD0p9_11 U6.VDD0p9_32 U6.VDD0p9_42 U6.VDD0p9_59 U6.VDD0p9_OUT C16.p1 }
+  net "LAN_1V5" class "PROTO_PWR" { U6.VDD1p5_47 U6.VDD1p5_56 U6.VDD1p5_OUT C17.p1 }
+  net "LAN_CT" class "PROTO_PWR" { U6.CBOT U6.CTOP J15.ct C18.p1 L1.p2 }
+  net "HDMI_DDC_LOW_SCL" class "PROTO_SIG" { U1.IGD_DDC_SCL U9.scl1 R3.p1 }
+  net "HDMI_DDC_LOW_SDA" class "PROTO_SIG" { U1.IGD_DDC_SDA U9.sda1 R4.p1 }
+  net "HDMI_DDC_HIGH_SCL" class "PROTO_SIG" { U9.scl2 J14.scl R8.p1 }
+  net "HDMI_DDC_HIGH_SDA" class "PROTO_SIG" { U9.sda2 J14.sda R9.p1 }
+  power "DIMM_1V2" 1.2V class "PROTO_PWR" { U1.CPU_VDDQ U3.VDDQ_SENSE C5.p1 J1.VDD J2.VDD C12.p1 J1.VDD_59 J1.VDD_61 J1.VDD_64 J1.VDD_67 J1.VDD_70 J1.VDD_76 J1.VDD_80 J1.VDD_83 J1.VDD_85 J1.VDD_88 J1.VDD_90 J1.VDD_92 J1.VDD_204 J1.VDD_206 J1.VDD_209 J1.VDD_212 J1.VDD_215 J1.VDD_217 J1.VDD_220 J1.VDD_223 J1.VDD_226 J1.VDD_229 J1.VDD_231 J1.VDD_233 J1.VDD_236 J2.VDD_59 J2.VDD_61 J2.VDD_64 J2.VDD_67 J2.VDD_70 J2.VDD_76 J2.VDD_80 J2.VDD_83 J2.VDD_85 J2.VDD_88 J2.VDD_90 J2.VDD_92 J2.VDD_204 J2.VDD_206 J2.VDD_209 J2.VDD_212 J2.VDD_215 J2.VDD_217 J2.VDD_220 J2.VDD_223 J2.VDD_226 J2.VDD_229 J2.VDD_231 J2.VDD_233 J2.VDD_236 L8.p2 C56.p1 C57.p1 C58.p1 C66.p1 C67.p1 C68.p1 C69.p1 R12.p1 R15.p1 }
+  net "DDR_VPP_VCC" class "PROTO_PWR" { U21.vcc C62.p1 }
+  net "DDR_VDDQ_VCC" class "PROTO_PWR" { U20.vcc C55.p1 }
+  net "DDR_VPP_SW" class "PROTO_PWR" { U21.sw C61.p2 L9.p1 }
+  net "DDR_VPP_BOOT" class "PROTO_PWR" { U21.boot C61.p1 }
+  net "DDR_VDDQ_SW" class "PROTO_PWR" { U20.sw C54.p2 L8.p1 }
+  net "DDR_VDDQ_BOOT" class "PROTO_PWR" { U20.boot C54.p1 }
+  net "DDR_VPP_PGOOD" class "PROTO_SIG" { U21.pg U22.VPP_PG R20.p1 }
+  net "DDR_VDDQ_PGOOD" class "PROTO_SIG" { U20.pg R19.p1 }
+  net "DDR_VTT_PGOOD" class "PROTO_SIG" { U19.pgood R14.p1 }
+  net "DDR_VPP_FB" class "PROTO_SIG" { U21.fb R17.p2 R18.p1 }
+  net "DDR_VDDQ_FB" class "PROTO_SIG" { U20.fb R15.p2 R16.p1 }
+  net "DDR_VREF_HALF" class "PROTO_SIG" { U19.refin R12.p2 R13.p1 }
+  power "DIMM_VREFCA" 0.6V class "PROTO_PWR" { U19.refout C51.p1 J1.VREFCA J2.VREFCA }
+  power "DIMM_VTT" 0.6V class "PROTO_PWR" { U19.vo U19.vosns C48.p1 C49.p1 C50.p1 J1.VTT_77 J1.VTT_221 J2.VTT_77 J2.VTT_221 }
+  power "DIMM_2V5" 2.5V class "PROTO_PWR" { L9.p2 C63.p1 C64.p1 C65.p1 J1.VDDSPD_284 J1.VPP_142 J1.VPP_143 J1.VPP_286 J1.VPP_287 J1.VPP_288 R21.p2 R22.p2 J2.VDDSPD_284 J2.VPP_142 J2.VPP_143 J2.VPP_286 J2.VPP_287 J2.VPP_288 R17.p1 }
+  net "AUDIO_LDO1" class "PROTO_PWR" { U11.LDO_OUT1 C26.p1 }
+  net "AUDIO_LDO2" class "PROTO_PWR" { U11.LDO_OUT2 C31.p1 }
+  net "AUDIO_VREF" class "PROTO_PWR" { U11.VREF C27.p1 }
+  net "AUDIO_REGREF" class "PROTO_PWR" { U11.REGREF C32.p1 }
+  connect U3.PWM1 -> U13.PWM class "PROTO_SIG"
+  net "VRM_PHASE1_BOOT" class "PROTO_PWR" { U13.BOOT C39.p1 }
+  net "VRM_PHASE1_SW" class "PROTO_PWR" { U13.SW L2.p1 C39.p2 }
+  connect U3.PWM2 -> U14.PWM class "PROTO_SIG"
+  net "VRM_PHASE2_BOOT" class "PROTO_PWR" { U14.BOOT C40.p1 }
+  net "VRM_PHASE2_SW" class "PROTO_PWR" { U14.SW L3.p1 C40.p2 }
+  connect U3.PWM3 -> U15.PWM class "PROTO_SIG"
+  net "VRM_PHASE3_BOOT" class "PROTO_PWR" { U15.BOOT C41.p1 }
+  net "VRM_PHASE3_SW" class "PROTO_PWR" { U15.SW L4.p1 C41.p2 }
+  connect U3.PWM4 -> U16.PWM class "PROTO_SIG"
+  net "VRM_PHASE4_BOOT" class "PROTO_PWR" { U16.BOOT C42.p1 }
+  net "VRM_PHASE4_SW" class "PROTO_PWR" { U16.SW L5.p1 C42.p2 }
+  connect U3.PWM5 -> U17.PWM class "PROTO_SIG"
+  net "VRM_PHASE5_BOOT" class "PROTO_PWR" { U17.BOOT C43.p1 }
+  net "VRM_PHASE5_SW" class "PROTO_PWR" { U17.SW L6.p1 C43.p2 }
+  connect U3.PWM6 -> U18.PWM class "PROTO_SIG"
+  net "VRM_PHASE6_BOOT" class "PROTO_PWR" { U18.BOOT C44.p1 }
+  net "VRM_PHASE6_SW" class "PROTO_PWR" { U18.SW L7.p1 C44.p2 }
+  diff_pair U1_PEG0_TXP U1_PEG0_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG0_RXP U1_PEG0_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG1_TXP U1_PEG1_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG1_RXP U1_PEG1_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG2_TXP U1_PEG2_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG2_RXP U1_PEG2_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG3_TXP U1_PEG3_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG3_RXP U1_PEG3_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG4_TXP U1_PEG4_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG4_RXP U1_PEG4_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG5_TXP U1_PEG5_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG5_RXP U1_PEG5_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG6_TXP U1_PEG6_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG6_RXP U1_PEG6_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG7_TXP U1_PEG7_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG7_RXP U1_PEG7_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG8_TXP U1_PEG8_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG8_RXP U1_PEG8_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG9_TXP U1_PEG9_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG9_RXP U1_PEG9_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG10_TXP U1_PEG10_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG10_RXP U1_PEG10_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG11_TXP U1_PEG11_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG11_RXP U1_PEG11_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG12_TXP U1_PEG12_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG12_RXP U1_PEG12_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG13_TXP U1_PEG13_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG13_RXP U1_PEG13_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG14_TXP U1_PEG14_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG14_RXP U1_PEG14_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG15_TXP U1_PEG15_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG15_RXP U1_PEG15_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_DMI0_TXP U1_DMI0_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_DMI0_RXP U1_DMI0_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U2_PCIE1_TXP U2_PCIE1_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U2_PCIE1_RXP U2_PCIE1_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_IGD_DDI0_D2P U1_IGD_DDI0_D2N { impedance 100ohm max_skew 0.15mm }
+  diff_pair U1_IGD_DDI0_D1P U1_IGD_DDI0_D1N { impedance 100ohm max_skew 0.15mm }
+  diff_pair U1_IGD_DDI0_D0P U1_IGD_DDI0_D0N { impedance 100ohm max_skew 0.15mm }
+  diff_pair U1_IGD_DDI0_CLKP U1_IGD_DDI0_CLKN { impedance 100ohm max_skew 0.15mm }
+  diff_pair U2_PCIE5_TXP U2_PCIE5_TXN { impedance 85ohm max_skew 0.5mm }
+  diff_pair U2_PCIE5_RXP U2_PCIE5_RXN { impedance 85ohm max_skew 0.5mm }
+  diff_pair U2_USB31_1_TXP U2_USB31_1_TXN { impedance 90ohm max_skew 0.15mm }
+  diff_pair U2_USB31_1_RXP U2_USB31_1_RXN { impedance 90ohm max_skew 0.15mm }
+  diff_pair U2_USB31_2_TXP U2_USB31_2_TXN { impedance 90ohm max_skew 0.15mm }
+  diff_pair U2_USB31_2_RXP U2_USB31_2_RXN { impedance 90ohm max_skew 0.15mm }
+  diff_pair S0_PCH_TXP S0_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S0_PORT_TXP S0_PORT_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S2_PCH_TXP S2_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S2_PORT_TXP S2_PORT_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S3_PCH_TXP S3_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S3_PORT_TXP S3_PORT_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S4_PCH_TXP S4_PCH_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair S4_PORT_TXP S4_PORT_TXN { impedance 100ohm max_skew 0.5mm }
+  diff_pair U6_MDI_PLUS_0_NC U6_MDI_MINUS_0_SFP_I2C_DATA { impedance 100ohm max_skew 0.5mm }
+  diff_pair U6_MDI_PLUS_1_SFP_I2C_CLK U6_MDI_MINUS_1_SRDS_SIG_DET { impedance 100ohm max_skew 0.5mm }
+  diff_pair U6_MDI_PLUS_2 U6_MDI_MINUS_2_SET_N { impedance 100ohm max_skew 0.5mm }
+  diff_pair U6_MDI_PLUS_3_SER_P U6_MDI_MINUS_3_SER_N { impedance 100ohm max_skew 0.5mm }
+  no_connect U6.NC_SI_CLK_IN
+  no_connect U6.NC_SI_CRS_DV
+  no_connect U6.JTAG_TDO
+  no_connect U6.NC_SI_RXD1
+  no_connect U6.NC_SI_RXD0
+  no_connect U6.NC_SI_TX_EN
+  no_connect U6.NC_SI_TXD1
+  no_connect U6.NC_SI_TXD0
+  no_connect U6.JTAG_TMS
+  no_connect U6.JTAG_CLK
+  no_connect U6.NC_Vext
+  no_connect U6.JTAG_TDI
+  no_connect U6.LED2
+  no_connect U6.SMB_CLK
+  no_connect U6.SMB_DATA
+  no_connect U6.NC_SI_ARB_IN
+  no_connect U6.NC_SI_ARB_OUT
+}

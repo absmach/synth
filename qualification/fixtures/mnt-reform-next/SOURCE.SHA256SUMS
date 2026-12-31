@@ -1,0 +1,12 @@
+d6475a84171f0cf7ff52667dea714df268fc65cea42f0bf328b0b70d4cd0ebab  ./LICENSE-CERN-OHL-S-2.0.txt
+a0258d9144485dfffa312a07afff1c3c9bd32282eac399ad87987da44c4bab8f  ./PROMPT.md
+514557e9a9d0de11aa4c6d12b0e99a6371fcc982770a5925bdc54c6477700393  ./README.md
+2e0a3a2fcda2c4c53d020520fafc365e7e0b422614587e89b33eeeed757d9163  ./UPSTREAM-README.md
+15f355a23a24d6b30880dcea4b8a68569f7429fdb8e11eddf1be63ffdf4a6dd9  ./UPSTREAM-RK3588-MODULE-README.md
+291c65892a63b18ce800212cc2182a3a61f6c84aed89378b6b811aa384ccc994  ./module-source/mnt-rk3588-som.kicad_pcb
+519bd0763107a2c8c476a21ae6dedc726c881b9ee2ebe143bd7e0360104b690f  ./module-source/mnt-rk3588-som.kicad_pro
+48bd6d3dbe95020dd60a578a384a6084cb858f28ba3fbc9d9f159397cb9254d7  ./module-source/mnt-rk3588-som.kicad_sch
+1924afc66cfa6f0e8fabf98408bc5f6a7efca423918b02d63bdadac103e07c7d  ./source/mnt-mainboard.csv
+3c683d59ae346da5dae0527d9e9a2cb8b4b2dbba56564536092a872d6214ea84  ./source/mnt-mainboard.kicad_pcb
+d2c248aa0a43cad199cbf761059ea2d8945f42a99b9ac14e81ec4e6fd1bbebb2  ./source/mnt-mainboard.kicad_pro
+57dd1c990c8fff73fd5a2e4e5c4c7d4456caf5b898437bbe2e6d130a197a3ad6  ./source/mnt-mainboard.kicad_sch

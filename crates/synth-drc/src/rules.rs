@@ -2116,8 +2116,8 @@ mod tests {
         assert_eq!(fine(&board_for(""), on_ball, &advanced), (1, 1));
         assert_eq!(
             fine(&board, on_ball, &ManufacturerProfile::jlc_filled_via()).0,
-            1,
-            "the filled-via option alone buys no finer hole"
+            0,
+            "the filled-via profile declares the 0.15 mm process it permits"
         );
     }
 
