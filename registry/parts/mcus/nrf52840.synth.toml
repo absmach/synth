@@ -24,6 +24,22 @@ max_current_ma = 150.0
 max_power_mw = 200
 thermal_resistance_c_per_w = 40
 
+# Port pin capabilities, from the nRF52840 Product Specification v1.11.
+#
+# Section 6.9 (GPIO): "Any pin can be mapped to a peripheral". SPI, TWI and
+# UART signals are placed with the peripheral's PSEL registers, so every port
+# pin declares all three. USB, the radio and the analog inputs are fixed pins.
+#
+# Caveats the schema cannot express (section 7.1.1, Table 61):
+# - nfc1_p0_09, nfc2_p0_10 are the NFC antenna pins out of reset. They are
+#   GPIOs only with UICR.NFCPINS.PROTECT = Disabled (4.5.1.65, 6.14.3).
+# - AC13 (`reset` below) is P0.18 / nRESET. It is left as the required reset.
+# - `xl1_p0_00`, `xl2_p0_01` are GPIOs when no 32.768 kHz crystal is fitted.
+# - Nordic recommends standard drive and at most 10 kHz, so a slow signal, on
+#   P0.02, P0.03, P0.09, P0.10, P0.28-P0.31, P1.01-P1.07 and P1.10-P1.15.
+# - `ain*` pins are also SAADC inputs. `analog_input` needs electrical_type
+#   "analog", which would take away their digital use, so it is not declared.
+
 # VDD is ball A22. The QIAA's dedicated RESET ball is AC13 (P0.18).
 [[pins]]
 name = "vdd"
@@ -41,25 +57,25 @@ required = true
 name = "p0_06"
 number = "L1"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx", "i2c_sda"]
+capabilities = ["gpio", "uart_tx", "i2c_sda", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_scl", "uart_rx"]
 
 [[pins]]
 name = "p0_08"
 number = "N1"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_rx", "i2c_scl"]
+capabilities = ["gpio", "uart_rx", "i2c_scl", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "uart_tx"]
 
 [[pins]]
 name = "p0_26"
 number = "G1"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "i2c_sda"]
+capabilities = ["gpio", "i2c_sda", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_27"
 number = "H2"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "i2c_scl"]
+capabilities = ["gpio", "i2c_scl", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "ant"
@@ -89,26 +105,31 @@ required = true
 name = "ain7_p0_31"
 number = "A8"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "ain5_p0_29"
 number = "A10"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "ain0_p0_02"
 number = "A12"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_15"
 number = "A14"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_13"
 number = "A16"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "dec2"
@@ -119,6 +140,7 @@ electrical_type = "passive"
 name = "p1_10"
 number = "A20"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "xc2"
@@ -145,31 +167,37 @@ electrical_type = "passive"
 name = "p0_14"
 number = "AC9"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_16"
 number = "AC11"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_19"
 number = "AC15"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_21"
 number = "AC17"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_23"
 number = "AC19"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_25"
 number = "AC21"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "swdio"
@@ -202,16 +230,19 @@ capabilities = ["usb_dp"]
 name = "p0_13"
 number = "AD8"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_15"
 number = "AD10"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_17"
 number = "AD12"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "vdd_2"
@@ -222,21 +253,25 @@ electrical_type = "passive"
 name = "p0_20"
 number = "AD16"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_22"
 number = "AD18"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p0_24"
 number = "AD20"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "tracedata0_p1_00"
 number = "AD22"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "vdd_3"
@@ -262,31 +297,37 @@ electrical_type = "passive"
 name = "ain6_p0_30"
 number = "B9"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "ain4_p0_28"
 number = "B11"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "ain1_p0_03"
 number = "B13"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_14"
 number = "B15"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_12"
 number = "B17"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_11"
 number = "B19"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "xc1"
@@ -302,6 +343,7 @@ electrical_type = "passive"
 name = "xl1_p0_00"
 number = "D2"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "dec3"
@@ -322,6 +364,7 @@ electrical_type = "passive"
 name = "xl2_p0_01"
 number = "F2"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "vss_pa"
@@ -332,26 +375,31 @@ electrical_type = "power_input"
 name = "ain2_p0_04"
 number = "J1"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "nfc2_p0_10"
 number = "J24"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "ain3_p0_05"
 number = "K2"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "nfc1_p0_09"
 number = "L24"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "traceclk_p0_07"
 number = "M2"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "dec5"
@@ -362,46 +410,55 @@ electrical_type = "passive"
 name = "p1_08"
 number = "P2"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_07"
 number = "P23"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "tracedata3_p1_09"
 number = "R1"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_06"
 number = "R24"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "tracedata2_p0_11"
 number = "T2"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_05"
 number = "T23"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "tracedata1_p0_12"
 number = "U1"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_04"
 number = "U24"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "p1_03"
 number = "V23"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "vdd_5"
@@ -412,6 +469,7 @@ electrical_type = "passive"
 name = "p1_02"
 number = "W24"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[pins]]
 name = "vddh"
@@ -422,6 +480,7 @@ electrical_type = "power_input"
 name = "p1_01"
 number = "Y23"
 electrical_type = "bidirectional"
+capabilities = ["gpio", "spi_sck", "spi_mosi", "spi_miso", "spi_cs", "i2c_sda", "i2c_scl", "uart_tx", "uart_rx"]
 
 [[required_decoupling]]
 net = "vdd"
