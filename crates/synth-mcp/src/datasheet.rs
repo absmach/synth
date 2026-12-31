@@ -2,7 +2,7 @@
 
 //! Board-scoped datasheet review records and the fabrication readiness gate.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 use synth_diagnostics::{Gate, GateStatus};
 
-pub const EVIDENCE_SCHEMA: &str = "synth.datasheet-evidence.v1";
+pub const EVIDENCE_SCHEMA: &str = "synth.datasheet-evidence.v2";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,7 +29,7 @@ pub enum ReviewStatus {
     Unavailable,
 }
 
-/// Evidence for one component instance in one compiled design revision.
+/// Evidence for one component instance bound to its current registry identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartEvidence {
     pub refdes: String,
@@ -39,7 +39,7 @@ pub struct PartEvidence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exemption_reason: Option<String>,
     #[serde(default)]
-    pub design_sha256: String,
+    pub part_review_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mpn: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,7 +85,6 @@ pub struct ClaimCitation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InspectionEvidence {
     pub schema_version: String,
-    pub design_sha256: String,
     /// SHA-256 to source and pages actually extracted and returned through MCP.
     #[serde(default)]
     pub documents: BTreeMap<String, InspectedDocument>,
@@ -93,12 +92,13 @@ pub struct InspectionEvidence {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InspectedDocument {
-    pub source_url: String,
+    #[serde(default)]
+    pub source_urls: BTreeSet<String>,
     #[serde(default)]
     pub pages: BTreeMap<u32, String>,
 }
 
-pub const INSPECTION_SCHEMA: &str = "synth.datasheet-inspection.v2";
+pub const INSPECTION_SCHEMA: &str = "synth.datasheet-inspection.v3";
 
 #[must_use]
 pub fn inspection_path(evidence_path: &Path) -> PathBuf {
@@ -113,18 +113,19 @@ pub fn inspection_path(evidence_path: &Path) -> PathBuf {
 
 pub fn record_inspection(
     evidence_path: &Path,
-    design_sha256: &str,
     document_sha256: &str,
     source_url: &str,
     pages: &[(u32, String)],
 ) -> Result<(), String> {
+    if !source_url.starts_with("https://") {
+        return Err("datasheet source_url must use HTTPS".into());
+    }
     let path = inspection_path(evidence_path);
     let mut ledger = match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice::<InspectionEvidence>(&bytes)
             .map_err(|error| format!("invalid inspection ledger '{}': {error}", path.display()))?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => InspectionEvidence {
             schema_version: INSPECTION_SCHEMA.to_owned(),
-            design_sha256: design_sha256.to_owned(),
             documents: BTreeMap::new(),
         },
         Err(error) => {
@@ -134,10 +135,9 @@ pub fn record_inspection(
             ));
         }
     };
-    if ledger.schema_version != INSPECTION_SCHEMA || ledger.design_sha256 != design_sha256 {
+    if ledger.schema_version != INSPECTION_SCHEMA {
         ledger = InspectionEvidence {
             schema_version: INSPECTION_SCHEMA.to_owned(),
-            design_sha256: design_sha256.to_owned(),
             documents: BTreeMap::new(),
         };
     }
@@ -145,12 +145,10 @@ pub fn record_inspection(
         .documents
         .entry(document_sha256.to_owned())
         .or_insert_with(|| InspectedDocument {
-            source_url: source_url.to_owned(),
+            source_urls: BTreeSet::new(),
             pages: BTreeMap::new(),
         });
-    if inspected.source_url != source_url {
-        return Err("inspection source URL does not match the existing PDF inspection".into());
-    }
+    inspected.source_urls.insert(source_url.to_owned());
     for (page, text) in pages {
         if inspected
             .pages
@@ -161,8 +159,9 @@ pub fn record_inspection(
         }
         inspected.pages.insert(*page, text.clone());
     }
-    if inspected.pages.len() > 20 {
-        return Err("inspection is limited to 20 distinct pages per datasheet and design".into());
+    let extracted_bytes: usize = inspected.pages.values().map(String::len).sum();
+    if extracted_bytes > 8 * 1024 * 1024 {
+        return Err("inspection ledger is limited to 8 MiB of extracted text per PDF".into());
     }
     let bytes = serde_json::to_vec_pretty(&ledger)
         .map_err(|error| format!("could not encode inspection ledger: {error}"))?;
@@ -219,45 +218,39 @@ fn expected_package(part: &synth_registry::Part) -> Option<String> {
 
 /// Component classes whose datasheet constraints are material to a board
 /// handoff. These cannot be silenced with an exemption record.
-fn inherently_required(kind: &str) -> bool {
-    let kind = kind.to_ascii_lowercase();
-    [
-        "ic",
-        "mcu",
-        "processor",
-        "module",
-        "diode",
-        "led",
-        "zener",
-        "rectifier",
-        "schottky",
-        "regulator",
-        "power",
-        "protection",
-        "tvs",
-        "esd",
-        "clock",
-        "crystal",
-        "oscillator",
-        "battery",
-        "charger",
-        "connector",
-        "sensor",
-        "switch",
-        "relay",
-        "motor",
-        "inductor",
-        "capacitor",
-        "battery",
-        "buzzer",
-        "speaker",
-        "antenna",
-        "transistor",
-        "mosfet",
-        "fuse",
-    ]
-    .iter()
-    .any(|needle| kind.contains(needle))
+fn exemption_allowed_without_mpn(kind: &str) -> bool {
+    matches!(
+        kind.to_ascii_lowercase().as_str(),
+        "resistor"
+            | "capacitor"
+            | "inductor"
+            | "connector"
+            | "crystal"
+            | "header"
+            | "mounting_hole"
+            | "fiducial"
+            | "test_point"
+    )
+}
+
+/// Stable identity for a component's datasheet review. Placement, routing,
+/// layer count, and unrelated component edits are intentionally excluded.
+///
+/// # Panics
+///
+/// Panics only if serializing the in-memory component snapshot unexpectedly
+/// fails. The snapshot contains JSON-compatible values, so this is not
+/// expected for a valid component.
+#[must_use]
+pub fn component_review_sha256(component: &synth_ir::Component) -> String {
+    let snapshot = serde_json::json!({
+        "kind": component.kind,
+        "value": component.value,
+        "properties": component.properties,
+        "part": component.part,
+    });
+    let bytes = serde_json::to_vec(&snapshot).expect("component snapshot serializes");
+    sha256_digest_hex(&sha2::Sha256::digest(bytes))
 }
 
 fn valid_sha256(value: &str) -> bool {
@@ -306,7 +299,10 @@ fn normalized_text(text: &str) -> String {
         .to_lowercase()
 }
 
-fn reviewed_document_matches(item: &PartEvidence) -> Result<(), &'static str> {
+fn reviewed_document_matches(
+    item: &PartEvidence,
+    evidence_path: &Path,
+) -> Result<(), &'static str> {
     let Some(path) = item.document_path.as_deref() else {
         return Err("document_missing");
     };
@@ -316,7 +312,16 @@ fn reviewed_document_matches(item: &PartEvidence) -> Result<(), &'static str> {
     if !valid_sha256(expected) {
         return Err("document_hash_invalid");
     }
-    let actual = hash_pdf(Path::new(path))?;
+    let document = Path::new(path);
+    let resolved = if document.is_absolute() {
+        document.to_path_buf()
+    } else {
+        evidence_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(document)
+    };
+    let actual = hash_pdf(&resolved)?;
     if !actual.eq_ignore_ascii_case(expected) {
         return Err("document_changed");
     }
@@ -328,7 +333,7 @@ fn reviewed_document_matches(item: &PartEvidence) -> Result<(), &'static str> {
 #[must_use]
 // One component-by-component pass keeps coverage and findings in sync.
 #[allow(clippy::too_many_lines)]
-pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate, Vec<String>) {
+pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
     if board.components.is_empty() {
         return (
             Gate::empty("datasheet_evidence", "board has no components"),
@@ -438,9 +443,9 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
             failed = true;
             continue;
         }
-        if item.design_sha256 != design_sha256 {
+        if item.part_review_sha256 != component_review_sha256(component) {
             findings.push(format!(
-                "{}: stale_evidence (design revision changed)",
+                "{}: stale_evidence (component identity or registry definition changed)",
                 component.refdes
             ));
             incomplete = true;
@@ -451,7 +456,7 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
                 .mpn
                 .as_deref()
                 .is_some_and(|mpn| !mpn.trim().is_empty());
-            if inherently_required(&component.kind) || exact_mpn_available {
+            if !exemption_allowed_without_mpn(&component.kind) || exact_mpn_available {
                 findings.push(format!(
                     "{}: required_component_cannot_be_exempted ({} requires datasheet review{})",
                     component.refdes,
@@ -463,7 +468,12 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
                     }
                 ));
                 failed = true;
-            } else if item.exemption_reason.as_deref().is_none_or(str::is_empty) {
+            } else if item
+                .exemption_reason
+                .as_deref()
+                .map(str::trim)
+                .is_none_or(str::is_empty)
+            {
                 findings.push(format!("{}: exemption_requires_reason", component.refdes));
                 failed = true;
             }
@@ -511,7 +521,7 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
             incomplete = true;
             continue;
         }
-        if let Err(reason) = reviewed_document_matches(item) {
+        if let Err(reason) = reviewed_document_matches(item, path) {
             findings.push(format!(
                 "{}: {reason} (attach the retrieved datasheet PDF and record its tool-computed hash)",
                 component.refdes
@@ -523,9 +533,7 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
         let inspected_document = std::fs::read(&inspection_path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<InspectionEvidence>(&bytes).ok())
-            .filter(|ledger| {
-                ledger.schema_version == INSPECTION_SCHEMA && ledger.design_sha256 == design_sha256
-            })
+            .filter(|ledger| ledger.schema_version == INSPECTION_SCHEMA)
             .and_then(|ledger| {
                 ledger
                     .documents
@@ -533,7 +541,9 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
                     .cloned()
             })
             .filter(|document| {
-                document.source_url == item.source_url.as_deref().unwrap_or_default()
+                document
+                    .source_urls
+                    .contains(item.source_url.as_deref().unwrap_or_default())
             });
         let inspected_pages = inspected_document.as_ref().map(|document| &document.pages);
         if item.reviewed_pages.is_empty()
@@ -583,17 +593,16 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
                 }
             }
         }
-        let expected_pin_map: BTreeMap<String, String> = part
-            .pins
-            .iter()
-            .map(|pin| (pin.name.clone(), pin.number.0.clone()))
-            .collect();
-        if item.reviewed_pin_map != expected_pin_map {
-            let has_conflict = item.reviewed_pin_map.iter().any(|(name, number)| {
-                expected_pin_map
-                    .get(name)
-                    .is_some_and(|expected| expected != number)
-            });
+        let expected_pin_numbers: BTreeSet<String> =
+            part.pins.iter().map(|pin| pin.number.0.clone()).collect();
+        let reviewed_pin_numbers: BTreeSet<String> =
+            item.reviewed_pin_map.values().cloned().collect();
+        if reviewed_pin_numbers != expected_pin_numbers {
+            let supplied_numbers: Vec<_> = item.reviewed_pin_map.values().collect();
+            let has_conflict = supplied_numbers.len() != reviewed_pin_numbers.len()
+                || reviewed_pin_numbers
+                    .iter()
+                    .any(|number| !expected_pin_numbers.contains(number));
             if has_conflict {
                 findings.push(format!(
                     "{}: pin_map_conflict (reviewed pin numbers differ from current registry definition)",
@@ -623,9 +632,9 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
                 .is_some_and(|s| !s.trim().is_empty())
                 || item.document_sha256.as_deref().is_some_and(valid_sha256))
             && item.document_sha256.as_deref().is_none_or(valid_sha256)
-            && !item.reviewed_sections.is_empty()
-            && !item.extracted_facts.is_empty()
-            && !item.design_decisions.is_empty()
+            && item.reviewed_sections.iter().any(|s| !s.trim().is_empty())
+            && item.extracted_facts.iter().any(|s| !s.trim().is_empty())
+            && item.design_decisions.iter().any(|s| !s.trim().is_empty())
             && item
                 .reviewer
                 .as_deref()
@@ -658,4 +667,65 @@ pub fn gate(board: &synth_ir::Board, path: &Path, design_sha256: &str) -> (Gate,
     .with_evidence(path.display().to_string())
     .with_coverage(checked, board.components.len());
     (gate, findings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        INSPECTION_SCHEMA, InspectionEvidence, exemption_allowed_without_mpn, inspection_path,
+        record_inspection,
+    };
+
+    #[test]
+    fn only_explicit_generic_kinds_are_exemptible_without_an_mpn() {
+        for kind in ["resistor", "capacitor", "inductor", "connector", "crystal"] {
+            assert!(exemption_allowed_without_mpn(kind), "{kind}");
+        }
+        for kind in [
+            "opamp",
+            "memory",
+            "fpga",
+            "modem",
+            "secure_element",
+            "display",
+            "level_shifter",
+            "filter",
+            "sensor",
+        ] {
+            assert!(!exemption_allowed_without_mpn(kind), "{kind}");
+        }
+    }
+
+    #[test]
+    fn inspection_pages_and_source_urls_survive_design_revision_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let evidence_path = dir.path().join("board.synth.datasheet-evidence.json");
+        let first = (1..=13)
+            .map(|page| (page, format!("datasheet page {page}")))
+            .collect::<Vec<_>>();
+        let second = (14..=26)
+            .map(|page| (page, format!("datasheet page {page}")))
+            .collect::<Vec<_>>();
+        let digest = "a".repeat(64);
+        record_inspection(
+            &evidence_path,
+            &digest,
+            "https://manufacturer.example/first.pdf",
+            &first,
+        )
+        .unwrap();
+        record_inspection(
+            &evidence_path,
+            &digest,
+            "https://manufacturer.example/updated.pdf",
+            &second,
+        )
+        .unwrap();
+        let bytes = std::fs::read(inspection_path(&evidence_path)).unwrap();
+        let ledger: InspectionEvidence = serde_json::from_slice(&bytes).unwrap();
+        let document = &ledger.documents[&digest];
+        assert_eq!(ledger.schema_version, INSPECTION_SCHEMA);
+        assert_eq!(document.pages.len(), 26);
+        assert_eq!(document.source_urls.len(), 2);
+    }
 }

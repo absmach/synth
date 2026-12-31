@@ -129,13 +129,7 @@ fn flags(manifest: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn a_clean_looking_export_without_datasheet_review_is_only_a_draft() {
-    let run = export(
-        "clean",
-        "reviewed",
-        "rel_reviewed",
-        true,
-        &["--allow-incomplete"],
-    );
+    let run = export("clean", "reviewed", "rel_reviewed", true, &[]);
     let m = run.manifest.expect("draft manifest written");
     assert_eq!(run.code, Some(0), "{}", run.stderr);
     assert_eq!(m["release_ready"], false, "{m:#}");
@@ -152,13 +146,7 @@ fn a_clean_looking_export_without_datasheet_review_is_only_a_draft() {
 fn a_part_with_no_kicad_symbol_is_listed_as_synthetic() {
     // The release fixture part names a footprint but no KiCad symbol, so
     // its schematic symbol is drawn from the registry pin map.
-    let run = export(
-        "synthetic",
-        "reviewed",
-        "rel_reviewed",
-        true,
-        &["--allow-incomplete"],
-    );
+    let run = export("synthetic", "reviewed", "rel_reviewed", true, &[]);
     let m = run.manifest.expect("manifest");
     assert_eq!(
         m["synthetic_symbols"],
@@ -169,13 +157,7 @@ fn a_part_with_no_kicad_symbol_is_listed_as_synthetic() {
 
 #[test]
 fn unreviewed_parts_are_recorded_with_their_reviewer_state() {
-    let run = export(
-        "unreviewed",
-        "unreviewed",
-        "rel_unreviewed",
-        true,
-        &["--allow-incomplete"],
-    );
+    let run = export("unreviewed", "unreviewed", "rel_unreviewed", true, &[]);
     let m = run.manifest.expect("manifest");
     assert_eq!(m["release_ready"], false, "{m:#}");
     assert_eq!(m["production_status"], "untrusted", "{m:#}");
@@ -215,14 +197,14 @@ fn missing_footprints_can_only_produce_an_untrusted_draft_with_force() {
 }
 
 #[test]
-fn incomplete_drafts_never_claim_release_readiness() {
+fn unreviewed_exports_never_claim_release_readiness() {
     for (label, part_dir, part_id, footprints, extra) in [
         (
             "unreviewed_draft",
             "unreviewed",
             "rel_unreviewed",
             true,
-            &["--allow-incomplete"][..],
+            &[][..],
         ),
         (
             // A guessed bounding-box footprint may appear only in an
@@ -231,7 +213,7 @@ fn incomplete_drafts_never_claim_release_readiness() {
             "unreviewed",
             "rel_unreviewed",
             true,
-            &["--allow-incomplete", "--force"][..],
+            &["--force"][..],
         ),
     ] {
         let run = export(label, part_dir, part_id, footprints, extra);
@@ -275,7 +257,7 @@ fn safe_mode_fails_when_an_override_would_be_needed() {
         "reviewed",
         "rel_reviewed",
         false,
-        &["--allow-incomplete", "--safe"],
+        &["--safe"],
     );
     assert_ne!(run.code, Some(0), "stderr:\n{}", run.stderr);
 }
@@ -341,9 +323,24 @@ mod release_gate {
             &["--allow-unverified-parts"],
         );
         let m = &report["stages"]["manufacturing"];
-        assert_eq!(code, Some(1), "{report:#}");
-        assert_eq!(m["status"], "fail", "{report:#}");
+        assert_eq!(code, Some(3), "{report:#}");
+        assert_eq!(m["status"], "unknown", "{report:#}");
         assert_eq!(m["reason"], "datasheet_evidence_incomplete", "{report:#}");
+        assert_eq!(
+            m["artifacts"],
+            serde_json::json!({}),
+            "blocked export wrote artifacts: {report:#}"
+        );
+        assert_eq!(
+            m["native"]["stages"][0]["stage"], "datasheet_evidence",
+            "{report:#}"
+        );
+        assert!(
+            m["native"]["stages"][0]["findings"]
+                .to_string()
+                .contains("missing_classification"),
+            "{report:#}"
+        );
         assert!(
             report.to_string().contains("datasheet_evidence"),
             "the release gate must identify the missing evidence: {report:#}"
@@ -367,10 +364,10 @@ mod release_gate {
         let m = &report["stages"]["manufacturing"];
         assert_eq!(
             code,
-            Some(1),
+            Some(3),
             "an exception cannot waive datasheet review: {report:#}"
         );
-        assert_eq!(m["status"], "fail", "{report:#}");
+        assert_eq!(m["status"], "unknown", "{report:#}");
         assert_eq!(m["reason"], "datasheet_evidence_incomplete", "{report:#}");
         assert!(
             report.to_string().contains("datasheet_evidence"),
@@ -403,8 +400,8 @@ mod release_gate {
     fn a_clean_kicad_run_cannot_pass_without_datasheet_evidence() {
         let (code, report) = check_fab("gate_clean", "reviewed", "rel_reviewed", &[]);
         let m = &report["stages"]["manufacturing"];
-        assert_eq!(code, Some(1), "{report:#}");
-        assert_eq!(m["status"], "fail", "{report:#}");
+        assert_eq!(code, Some(3), "{report:#}");
+        assert_eq!(m["status"], "unknown", "{report:#}");
         assert_eq!(m["reason"], "datasheet_evidence_incomplete", "{report:#}");
         assert!(
             report.to_string().contains("datasheet_evidence"),

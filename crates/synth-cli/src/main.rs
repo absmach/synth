@@ -7829,31 +7829,33 @@ fn export_kicad(
         }
         None => board,
     };
-    let design_hash = synth_mcp::tools::design_hash_for(
-        &serde_json::json!({ "file_path": file }),
-        &file,
-        &source,
-        Some(board),
-    );
-    let (datasheet_gate, datasheet_findings) = synth_mcp::datasheet::gate(
-        board,
-        &synth_mcp::datasheet::evidence_path(&file),
-        &design_hash.sha256,
-    );
+    let (datasheet_gate, datasheet_findings) =
+        synth_mcp::datasheet::gate(board, &synth_mcp::datasheet::evidence_path(&file));
     if !matches!(
         datasheet_gate.status,
         synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
-    ) && !allow_incomplete
+    ) && !fab.is_empty()
+        && !allow_incomplete
     {
         error!(
             "[E-SYNTH-EXPORT-DATASHEET-001] datasheet evidence is incomplete; export stopped before writing fabrication files"
         );
-        for finding in datasheet_findings {
+        for finding in &datasheet_findings {
             error!("{finding}");
         }
         error!(
             "record required/exempt classifications and current reviewed evidence with synth_record_datasheet_evidence, or export a non-fabrication draft with --allow-incomplete"
         );
+        if let Some(path) = verification_report {
+            write_verification_report(
+                path,
+                input,
+                &[datasheet_native_evidence(
+                    &datasheet_gate,
+                    &datasheet_findings,
+                )],
+            )?;
+        }
         return Ok(1);
     }
     // No named router: the design selects (Tau by default, FastRoute when
@@ -8281,24 +8283,10 @@ fn export_kicad(
 
     let production = !fab.is_empty();
     let mut native = Vec::new();
-    let mut datasheet_native = NativeCheckEvidence::concluded(
-        "datasheet_evidence",
-        "Synth MCP evidence gate",
-        Vec::new(),
-        usize::from(datasheet_gate.status != synth_diagnostics::GateStatus::Pass),
-    );
-    datasheet_native.status = match datasheet_gate.status {
-        synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty => {
-            NativeCheckStatus::Pass
-        }
-        synth_diagnostics::GateStatus::Fail => NativeCheckStatus::Fail,
-        synth_diagnostics::GateStatus::Warn | synth_diagnostics::GateStatus::Blocked => {
-            NativeCheckStatus::Unknown
-        }
-    };
-    datasheet_native.detail.clone_from(&datasheet_gate.reason);
-    datasheet_native.findings = datasheet_findings;
-    native.push(datasheet_native);
+    native.push(datasheet_native_evidence(
+        &datasheet_gate,
+        &datasheet_findings,
+    ));
     if let Some(evidence) = fab_evidence {
         if !evidence.is_trusted() {
             report_unavailable_check(&evidence);
@@ -8939,6 +8927,33 @@ fn replace_evidence(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         Err(e) => return Err(e),
     }
     synth_mcp::outcome::atomic_write(path, bytes)
+}
+
+fn datasheet_native_evidence(
+    gate: &synth_diagnostics::Gate,
+    findings: &[String],
+) -> synth_diagnostics::NativeCheckEvidence {
+    let mut evidence = NativeCheckEvidence::concluded(
+        "datasheet_evidence",
+        "Synth MCP evidence gate",
+        Vec::new(),
+        usize::from(!matches!(
+            gate.status,
+            synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+        )),
+    );
+    evidence.status = match gate.status {
+        synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty => {
+            NativeCheckStatus::Pass
+        }
+        synth_diagnostics::GateStatus::Fail => NativeCheckStatus::Fail,
+        synth_diagnostics::GateStatus::Warn | synth_diagnostics::GateStatus::Blocked => {
+            NativeCheckStatus::Unknown
+        }
+    };
+    evidence.detail.clone_from(&gate.reason);
+    evidence.findings = findings.to_vec();
+    evidence
 }
 
 fn write_verification_report(
