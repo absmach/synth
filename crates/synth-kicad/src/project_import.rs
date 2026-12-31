@@ -612,11 +612,14 @@ fn match_parts<'a>(
             );
         }
 
+        // A part turned past a quarter turn needs a copy of its own to
+        // carry the rest of the turn, which a registry part cannot.
+        let odd_turn = is_odd_turn(footprint);
         let variant_pads = variant_signatures.get(&footprint_index);
         // Do not match a stock or registry part when another instance under
         // this id has different pads: exporting that part would restore its
         // library pads and lose the board's per-instance geometry.
-        let match_result = if variant_pads.is_some() {
+        let match_result = if odd_turn || variant_pads.is_some() {
             None
         } else {
             find_part(footprint, registry).filter(|(_, how)| {
@@ -649,8 +652,12 @@ fn match_parts<'a>(
             let footprint_id = if let Some((_, id)) = known.iter().find(|(set, _)| *set == pads) {
                 id.clone()
             } else {
-                let id =
-                    copy_board_footprint(footprint, generated_dir, report, variant_pads.is_some());
+                let id = copy_board_footprint(
+                    footprint,
+                    generated_dir,
+                    report,
+                    odd_turn || variant_pads.is_some(),
+                );
                 known.push((pads, id.clone()));
                 id
             };
@@ -989,9 +996,15 @@ fn pad_signature(footprint: &Footprint) -> Vec<String> {
 /// Pad signatures for every member of a repeated footprint id whose pads are
 /// not all identical. Other footprints need no pre-scan and retain the usual
 /// registry-match path.
+///
+/// A part turned past a quarter turn is left out: it always gets a copy of
+/// its own, and its turned pads say nothing about the instances beside it.
 fn differing_pad_signatures(board: &PcbBoard) -> BTreeMap<usize, Vec<String>> {
     let mut by_id: BTreeMap<&str, Vec<(usize, &Footprint)>> = BTreeMap::new();
     for (index, footprint) in board.footprints.iter().enumerate() {
+        if is_odd_turn(footprint) {
+            continue;
+        }
         by_id
             .entry(footprint.lib_id.as_str())
             .or_default()
@@ -1154,18 +1167,24 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     }
     let body = crate::pcb::strip_footprint_head(&footprint.source);
     let body = strip_instance_placement(&body)?;
+    // The placement holds quarter turns only. Whatever the instance is turned
+    // past one is turned into the copy itself, so the part placed at the
+    // quarter turn has every pad where the board has it.
+    let (placed_deg, left_deg) = split_turn(footprint);
+    let body = if left_deg.abs() < 1e-6 {
+        body
+    } else {
+        turn_footprint_body(&body, left_deg)
+    };
     // Put the body back in the footprint's own frame, the inverse of what the
     // exporter does: mirror it to the front for a bottom-side part, and undo
     // the footprint's turn on every pad angle (KiCad writes a pad's absolute
     // orientation). A back-side part's instance angle is the negated one, so
     // its turn is added rather than subtracted.
     let (body, turn) = if footprint.layer.starts_with('B') {
-        (
-            crate::pcb::flip_footprint_body(&body),
-            footprint.rotation_deg,
-        )
+        (crate::pcb::flip_footprint_body(&body), placed_deg)
     } else {
-        (body, -footprint.rotation_deg)
+        (body, -placed_deg)
     };
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
     let body = strip_pad_nets(&body)?;
@@ -1174,6 +1193,149 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
         escape(name),
         body.trim_end()
     ))
+}
+
+/// The turn a footprint instance is placed at, as the board file would write
+/// it, and what is left of its real turn past that, both in degrees.
+///
+/// The placed turn is the quarter turn [`board_positions`] gives the part,
+/// which it picks on the angle the exporter writes: the negated one for a
+/// back-side part. Taking it from the same function keeps the two in step at
+/// 45 degrees, where rounding could go either way.
+fn split_turn(footprint: &Footprint) -> (f64, f64) {
+    let bottom = footprint.layer.to_ascii_lowercase().starts_with("b.");
+    let written = if bottom {
+        -footprint.rotation_deg
+    } else {
+        footprint.rotation_deg
+    };
+    let (quarter, exact) = quarter_turn(written);
+    if exact {
+        return (footprint.rotation_deg, 0.0);
+    }
+    let quarter = f64::from(quarter.degrees());
+    let placed = if bottom { -quarter } else { quarter };
+    (placed, footprint.rotation_deg - placed)
+}
+
+/// Whether an instance is turned by something other than a quarter turn.
+fn is_odd_turn(footprint: &Footprint) -> bool {
+    split_turn(footprint).1.abs() > 1e-6
+}
+
+/// `body` turned by `degrees` about the footprint's origin, as KiCad turns a
+/// footprint: a point `(x, y)` goes to `(x cos + y sin, -x sin + y cos)`.
+///
+/// Every pad, text and drawing moves. A pad's own angle is left as it is,
+/// since the board writes it absolute; so is everything inside a pad, which
+/// is in the pad's frame and turns with it. A rectangle becomes a polygon
+/// first: turned by anything but a quarter it is no longer a rectangle.
+fn turn_footprint_body(body: &str, degrees: f64) -> String {
+    let body = rectangles_as_polygons(body);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let turned = |x: f64, y: f64| (x * cos + y * sin, -x * sin + y * cos);
+    let mut pads: Vec<(usize, usize)> = Vec::new();
+    let mut from = 0;
+    while let Some(found) = body[from..].find("(pad ") {
+        let start = from + found;
+        let Some(end) = list_end(&body, start) else {
+            break;
+        };
+        pads.push((start, end));
+        from = end;
+    }
+    let heads = ["(at ", "(start ", "(end ", "(mid ", "(center ", "(xy "];
+    let mut out = String::with_capacity(body.len() + 256);
+    let mut pos = 0;
+    let mut nexts = crate::pcb::NextOf::new(&heads);
+    while pos < body.len() {
+        let Some((start, head)) = nexts.from(&body, pos) else {
+            break;
+        };
+        let Some(end) = list_end(&body, start) else {
+            break;
+        };
+        out.push_str(&body[pos..start]);
+        pos = end;
+        let list = &body[start..end];
+        // A pad's own place moves; nothing else inside the pad does.
+        let inside_pad = pads.iter().find(|(a, b)| *a < start && start < *b);
+        let own_place =
+            inside_pad.is_some_and(|(a, _)| head == "(at " && !body[*a + 1..start].contains('('));
+        if inside_pad.is_some() && !own_place {
+            out.push_str(list);
+            continue;
+        }
+        let words: Vec<&str> = list[head.len()..list.len() - 1]
+            .split_whitespace()
+            .collect();
+        let number = |index: usize| words.get(index).and_then(|w| w.parse::<f64>().ok());
+        let (Some(x), Some(y)) = (number(0), number(1)) else {
+            out.push_str(list);
+            continue;
+        };
+        let point = turned(x, y);
+        out.push_str(head);
+        out.push_str(&coordinate(point.0));
+        out.push(' ');
+        out.push_str(&coordinate(point.1));
+        for word in &words[2..] {
+            out.push(' ');
+            out.push_str(word);
+        }
+        out.push(')');
+    }
+    out.push_str(&body[pos..]);
+    out
+}
+
+/// A millimetre value as the board file writes one: six decimals at most,
+/// with no trailing zeros and no `-0`.
+fn coordinate(value: f64) -> String {
+    let text = format!("{value:.6}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" { "0" } else { text }.to_string()
+}
+
+/// Every `(fp_rect (start a b) (end c d) …)` of `body` as the `fp_poly` with
+/// the same four corners, the rest of the list kept as it is.
+fn rectangles_as_polygons(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(fp_rect") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        out.push_str(&body[pos..start]);
+        pos = end;
+        let rect = &body[start..end];
+        let corner = |key: &str| -> Option<(usize, usize, f64, f64)> {
+            let at = rect.find(key)?;
+            let close = at + rect[at..].find(')')?;
+            let mut numbers = rect[at + key.len()..close]
+                .split_whitespace()
+                .map(str::parse::<f64>);
+            Some((at, close + 1, numbers.next()?.ok()?, numbers.next()?.ok()?))
+        };
+        let (Some(first), Some(second)) = (corner("(start "), corner("(end ")) else {
+            out.push_str(rect);
+            continue;
+        };
+        let (x0, y0, x1, y1) = (first.2, first.3, second.2, second.3);
+        let points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .iter()
+            .map(|(x, y)| format!("(xy {} {})", coordinate(*x), coordinate(*y)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        out.push_str("(fp_poly (pts ");
+        out.push_str(&points);
+        out.push(')');
+        // What follows the two corners: stroke, fill, layer, uuid.
+        out.push_str(&rect[first.1.max(second.1)..]);
+    }
+    out.push_str(&body[pos..]);
+    out
 }
 
 /// The end offset of the list that opens at `start` (one past its `)`),
@@ -3261,7 +3423,7 @@ fn placement_sidecar(
             "footprint",
             &refdes,
             format!(
-                "rotation {degrees}° is not a quarter turn; placed at {rotation}° in the sidecar"
+                "rotation {degrees}° is not a quarter turn; the part is placed at {rotation}° and its own footprint copy carries the rest of the turn"
             ),
         );
     }
@@ -3500,8 +3662,109 @@ fn part_no_connect_pins(parts: &[MatchedPart<'_>]) -> BTreeSet<String> {
 mod tests {
     use super::{
         PcbBoard, copper_sizes, footprint_module, footprint_names, infer_kind, outline_loops,
-        pad_signature,
+        pad_signature, split_turn, turn_footprint_body,
     };
+
+    /// A board with one footprint on `layer`, turned by `turn`, with one pad
+    /// two millimetres along its own x axis.
+    fn board_with_turned_part(layer: &str, turn: f64) -> PcbBoard {
+        PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n\
+             (footprint \"Lib:Part\" (layer \"{layer}\") (at 10 10 {turn})\n  \
+             (property \"Reference\" \"SP1\" (at 0 0 {turn}) (layer \"F.SilkS\"))\n  \
+             (pad \"1\" smd rect (at 2 0 {turn}) (size 1 0.5) (layers \"{layer}\"))))"
+        ))
+        .expect("the board parses")
+    }
+
+    /// The first two numbers after `key` in `text`.
+    fn pair(text: &str, key: &str) -> (f64, f64) {
+        let rest = &text[text.find(key).expect("the key is there") + key.len()..];
+        let mut numbers = rest
+            .split(|c: char| c.is_whitespace() || c == ')')
+            .filter_map(|word| word.parse::<f64>().ok());
+        (numbers.next().expect("x"), numbers.next().expect("y"))
+    }
+
+    #[test]
+    fn a_part_at_an_odd_angle_keeps_its_pads_where_the_board_has_them() {
+        // Turned 20 degrees, the pad is at (2 cos 20, -2 sin 20) from the
+        // origin on the board. The part is placed at 0, so the copy has to
+        // hold the pad there itself.
+        let board = board_with_turned_part("F.Cu", 20.0);
+        let footprint = &board.footprints[0];
+        assert_eq!(split_turn(footprint), (0.0, 20.0));
+        let module = footprint_module(footprint, "Part").expect("a copy");
+        let (x, y) = pair(&module, "(pad \"1\" smd rect (at ");
+        let (sin, cos) = 20f64.to_radians().sin_cos();
+        assert!(
+            (x - 2.0 * cos).abs() < 1e-5 && (y + 2.0 * sin).abs() < 1e-5,
+            "({x}, {y})"
+        );
+        // Placed at 0 the pad keeps its whole 20 degrees.
+        assert!(
+            module.contains("(pad \"1\" smd rect (at 1.879385 -0.68404 20)"),
+            "{module}"
+        );
+    }
+
+    #[test]
+    fn a_part_at_a_quarter_turn_is_copied_as_before() {
+        let board = board_with_turned_part("F.Cu", 90.0);
+        let footprint = &board.footprints[0];
+        assert_eq!(split_turn(footprint), (90.0, 0.0));
+        let module = footprint_module(footprint, "Part").expect("a copy");
+        assert_eq!(pair(&module, "(pad \"1\" smd rect (at "), (2.0, 0.0));
+    }
+
+    #[test]
+    fn two_parts_at_different_odd_angles_do_not_share_a_copy() {
+        let twenty = board_with_turned_part("F.Cu", 20.0);
+        let thirty = board_with_turned_part("F.Cu", 30.0);
+        assert_ne!(
+            pad_signature(&twenty.footprints[0]),
+            pad_signature(&thirty.footprints[0])
+        );
+    }
+
+    #[test]
+    fn a_part_at_an_odd_angle_does_not_make_variants_of_the_others() {
+        let part = |reference: &str, turn: f64| {
+            format!(
+                "(footprint \"Lib:Part\" (layer \"F.Cu\") (at 10 10 {turn})\n  \
+                 (property \"Reference\" \"{reference}\" (at 0 0 {turn}) (layer \"F.SilkS\"))\n  \
+                 (pad \"1\" smd rect (at 2 0 {turn}) (size 1 0.5) (layers \"F.Cu\")))"
+            )
+        };
+        let board = PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n{}\n{}\n{})",
+            part("R1", 0.0),
+            part("R2", 90.0),
+            part("R3", 45.0)
+        ))
+        .expect("the board parses");
+        assert!(super::differing_pad_signatures(&board).is_empty());
+    }
+
+    #[test]
+    fn turning_a_body_moves_drawings_and_leaves_a_pads_inside_alone() {
+        let body = "(fp_rect (start -1 -2) (end 1 2) (layer \"F.CrtYd\"))\n\
+                    (pad \"1\" smd custom (at 2 0) (size 1 1) \
+                    (primitives (gr_poly (pts (xy 0.5 0.5) (xy 1 0)))))";
+        let turned = turn_footprint_body(body, 90.0);
+        // A quarter turn takes (x, y) to (y, -x).
+        assert!(
+            turned.contains("(fp_poly (pts (xy -2 1) (xy -2 -1) (xy 2 -1) (xy 2 1))"),
+            "{turned}"
+        );
+        assert!(
+            turned.contains("(pad \"1\" smd custom (at 0 -2)"),
+            "{turned}"
+        );
+        assert!(turned.contains("(xy 0.5 0.5) (xy 1 0)"), "{turned}");
+    }
 
     /// A board with one footprint `Lib:Hole` per entry of `pads`, each with
     /// the pad text given.
