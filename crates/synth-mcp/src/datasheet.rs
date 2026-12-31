@@ -235,13 +235,32 @@ fn exemption_allowed_without_mpn(kind: &str) -> bool {
 }
 
 fn normalized_pin_name(name: &str) -> String {
-    let normalized = name.trim().to_ascii_lowercase();
+    name.trim().to_ascii_lowercase()
+}
+
+fn pin_name_base(name: &str) -> String {
+    let normalized = normalized_pin_name(name);
     normalized
         .rsplit_once('_')
         .filter(|(_, suffix)| {
             !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
         })
         .map_or(normalized.clone(), |(base, _)| base.to_owned())
+}
+
+fn pin_name_matches(registry_names: &[String], registry_name: &str, supplied_name: &str) -> bool {
+    if normalized_pin_name(registry_name) == normalized_pin_name(supplied_name) {
+        return true;
+    }
+    let base = pin_name_base(registry_name);
+    if base != pin_name_base(supplied_name) {
+        return false;
+    }
+    registry_names
+        .iter()
+        .filter(|name| pin_name_base(name) == base)
+        .count()
+        == 1
 }
 
 /// Stable identity for a component's datasheet review. Placement, routing,
@@ -313,7 +332,7 @@ fn normalized_text(text: &str) -> String {
 fn reviewed_document_matches(
     item: &PartEvidence,
     evidence_path: &Path,
-) -> Result<(), &'static str> {
+) -> Result<PathBuf, &'static str> {
     let Some(path) = item.document_path.as_deref() else {
         return Err("document_missing");
     };
@@ -336,7 +355,32 @@ fn reviewed_document_matches(
     if !actual.eq_ignore_ascii_case(expected) {
         return Err("document_changed");
     }
-    Ok(())
+    Ok(resolved)
+}
+
+fn extract_pdf_page_text(document_path: &Path, page: u32) -> Result<String, &'static str> {
+    let args = vec![
+        "-layout".to_owned(),
+        "-enc".to_owned(),
+        "UTF-8".to_owned(),
+        "-f".to_owned(),
+        page.to_string(),
+        "-l".to_owned(),
+        page.to_string(),
+        document_path.display().to_string(),
+        "-".to_owned(),
+    ];
+    let output = synth_router::process::run(
+        Path::new("pdftotext"),
+        &args,
+        std::time::Duration::from_secs(15),
+        256 * 1024,
+    )
+    .map_err(|_| "document_text_unavailable")?;
+    if !output.succeeded() || output.output_truncated || output.stdout.trim().is_empty() {
+        return Err("document_text_unavailable");
+    }
+    Ok(output.stdout)
 }
 
 /// Check every board component. Absence of an explicit record is incomplete;
@@ -467,11 +511,15 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
                 .mpn
                 .as_deref()
                 .is_some_and(|mpn| !mpn.trim().is_empty());
-            if !exemption_allowed_without_mpn(&component.kind) || exact_mpn_available {
+            let declared_kind_matches = component.kind.eq_ignore_ascii_case(&part.kind);
+            if !declared_kind_matches
+                || !exemption_allowed_without_mpn(&part.kind)
+                || exact_mpn_available
+            {
                 findings.push(format!(
                     "{}: required_component_cannot_be_exempted ({} requires datasheet review{})",
                     component.refdes,
-                    component.kind,
+                    part.kind,
                     if exact_mpn_available {
                         " and exact MPN is available"
                     } else {
@@ -532,14 +580,17 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
             incomplete = true;
             continue;
         }
-        if let Err(reason) = reviewed_document_matches(item, path) {
-            findings.push(format!(
-                "{}: {reason} (attach the retrieved datasheet PDF and record its tool-computed hash)",
-                component.refdes
-            ));
-            incomplete = true;
-            continue;
-        }
+        let document_path = match reviewed_document_matches(item, path) {
+            Ok(document_path) => document_path,
+            Err(reason) => {
+                findings.push(format!(
+                    "{}: {reason} (attach the retrieved datasheet PDF and record its tool-computed hash)",
+                    component.refdes
+                ));
+                incomplete = true;
+                continue;
+            }
+        };
         let inspection_path = inspection_path(path);
         let inspected_document = std::fs::read(&inspection_path)
             .ok()
@@ -570,6 +621,7 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
             incomplete = true;
             continue;
         }
+        let mut verified_source_pages = BTreeMap::new();
         for fact in &item.extracted_facts {
             let citations = item
                 .claim_citations
@@ -585,17 +637,45 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
                 continue;
             }
             for citation in citations {
-                let Some(page_text) = inspected_pages.and_then(|pages| pages.get(&citation.page))
-                else {
+                if !item.reviewed_pages.contains(&citation.page) {
+                    findings.push(format!(
+                        "{}: citation_page_not_reviewed (page {} is not listed in reviewed_pages)",
+                        component.refdes, citation.page
+                    ));
+                    failed = true;
+                    continue;
+                }
+                if inspected_pages
+                    .and_then(|pages| pages.get(&citation.page))
+                    .is_none()
+                {
                     findings.push(format!(
                         "{}: citation_page_not_inspected (page {} was not extracted for this PDF)",
                         component.refdes, citation.page
                     ));
                     failed = true;
                     continue;
+                }
+                if !verified_source_pages.contains_key(&citation.page) {
+                    verified_source_pages.insert(
+                        citation.page,
+                        extract_pdf_page_text(&document_path, citation.page),
+                    );
+                }
+                let source_text = match verified_source_pages.get(&citation.page) {
+                    Some(Ok(source_text)) => source_text,
+                    Some(Err(reason)) => {
+                        findings.push(format!(
+                            "{}: {reason} (could not re-extract cited page {} from the hashed PDF)",
+                            component.refdes, citation.page
+                        ));
+                        incomplete = true;
+                        continue;
+                    }
+                    None => unreachable!("verified source page was inserted"),
                 };
                 let quote = normalized_text(&citation.quote);
-                if quote.chars().count() < 20 || !normalized_text(page_text).contains(&quote) {
+                if quote.chars().count() < 20 || !normalized_text(source_text).contains(&quote) {
                     findings.push(format!(
                         "{}: citation_not_in_source (quote for page {} does not match extracted PDF text)",
                         component.refdes, citation.page
@@ -631,11 +711,12 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
             }
             continue;
         }
+        let registry_pin_names: Vec<_> = part.pins.iter().map(|pin| pin.name.clone()).collect();
         if let Some((datasheet_name, number)) =
             item.reviewed_pin_map.iter().find(|(name, number)| {
                 !part.pins.iter().any(|pin| {
                     pin.number.0 == **number
-                        && normalized_pin_name(&pin.name) == normalized_pin_name(name)
+                        && pin_name_matches(&registry_pin_names, &pin.name, name)
                 })
             })
         {
@@ -707,7 +788,7 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
 mod tests {
     use super::{
         INSPECTION_SCHEMA, InspectionEvidence, exemption_allowed_without_mpn, inspection_path,
-        record_inspection,
+        pin_name_matches, record_inspection,
     };
 
     #[test]
@@ -735,6 +816,17 @@ mod tests {
         ] {
             assert!(!exemption_allowed_without_mpn(kind), "{kind}");
         }
+    }
+
+    #[test]
+    fn numeric_pin_suffixes_are_only_ignored_when_unambiguous() {
+        let pins = vec!["GND_1".to_owned(), "GND_7".to_owned()];
+        assert!(!pin_name_matches(&pins, "GND_1", "GND_7"));
+        assert!(!pin_name_matches(&pins, "GND_7", "GND_1"));
+        assert!(pin_name_matches(&pins, "GND_1", "GND_1"));
+
+        let unique = vec!["GND_1".to_owned()];
+        assert!(pin_name_matches(&unique, "GND_1", "GND"));
     }
 
     #[test]

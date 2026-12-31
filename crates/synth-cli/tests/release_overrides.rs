@@ -131,16 +131,20 @@ fn record_reviewed_datasheet(board: &Path, registry: &Path, pdf: &Path, refdes: 
     let source_url = "https://manufacturer.example/REL-R-0603.pdf";
     let evidence_path = synth_mcp::datasheet::evidence_path(board.to_str().unwrap());
     let digest = synth_mcp::datasheet::hash_pdf(pdf).expect("fixture PDF hash");
-    synth_mcp::datasheet::record_inspection(
-        &evidence_path,
-        &digest,
-        source_url,
-        &[(
-            1,
-            "Fixture datasheet for REL-R-0603. Pin p1 is package pin 1. Pin p2 is package pin 2. Rated resistance is 10 kOhm.".into(),
-        )],
-    )
-    .expect("record inspected fixture page");
+    let extracted = std::process::Command::new("pdftotext")
+        .args(["-layout", "-enc", "UTF-8", "-f", "1", "-l", "1"])
+        .arg(pdf)
+        .arg("-")
+        .output()
+        .expect("pdftotext installed for datasheet gate tests");
+    assert!(
+        extracted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extracted.stderr)
+    );
+    let extracted = String::from_utf8(extracted.stdout).expect("fixture PDF text is UTF-8");
+    synth_mcp::datasheet::record_inspection(&evidence_path, &digest, source_url, &[(1, extracted)])
+        .expect("record inspected fixture page");
 
     let record = serde_json::json!({
         "refdes": refdes,
@@ -189,7 +193,12 @@ fn reviewed_evidence_allows_a_real_board_to_pass_the_cli_release_gate() {
     let registry = fixture_root().join("reviewed");
     let board = design(&dir, "rel_reviewed");
     let pdf = dir.join("REL-R-0603.pdf");
-    std::fs::write(&pdf, b"%PDF-1.4\nfixture datasheet bytes\n%%EOF\n").unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../synth-mcp/tests/fixtures/datasheet-review-fixture.pdf"),
+        &pdf,
+    )
+    .unwrap();
     for refdes in ["R1", "R2"] {
         record_reviewed_datasheet(&board, &registry, &pdf, refdes);
     }

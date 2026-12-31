@@ -2114,11 +2114,8 @@ fn execute_inspect_datasheet(
         .ok_or_else(|| "document_path is required".to_string())?;
     let source_url = args["source_url"]
         .as_str()
-        .filter(|url| {
-            (url.starts_with("https://") || url.starts_with("http://"))
-                && !url.chars().any(char::is_whitespace)
-        })
-        .ok_or_else(|| "source_url must be an HTTP(S) manufacturer or supplier URL".to_string())?;
+        .filter(|url| url.starts_with("https://") && !url.chars().any(char::is_whitespace))
+        .ok_or_else(|| "source_url must be an HTTPS manufacturer or supplier URL".to_string())?;
     let pages = args["pages"]
         .as_array()
         .ok_or_else(|| "pages must be an array of 1-based page numbers".to_string())?;
@@ -14272,6 +14269,21 @@ mod gate_outcome_tests {
             .expect("datasheet evidence gate")
     }
 
+    fn extract_fixture_page(document_path: &Path) -> String {
+        let output = std::process::Command::new("pdftotext")
+            .args(["-layout", "-enc", "UTF-8", "-f", "1", "-l", "1"])
+            .arg(document_path)
+            .arg("-")
+            .output()
+            .expect("pdftotext installed for datasheet gate tests");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("fixture PDF text is UTF-8")
+    }
+
     #[allow(clippy::needless_pass_by_value)]
     fn record_datasheet(path: &Path, record: Value) -> Value {
         use sha2::Digest as _;
@@ -14284,7 +14296,11 @@ mod gate_outcome_tests {
                 "{}-datasheet.pdf",
                 args["record"]["refdes"].as_str().unwrap()
             ));
-            std::fs::write(&document_path, b"%PDF-1.4\nfixture datasheet\n%%EOF\n").unwrap();
+            std::fs::write(
+                &document_path,
+                include_bytes!("../tests/fixtures/datasheet-review-fixture.pdf"),
+            )
+            .unwrap();
             args["document_path"] = json!(document_path);
             if args["record"]["status"] == "reviewed" {
                 args["record"]["reviewed_pages"] = json!([1]);
@@ -14308,10 +14324,7 @@ mod gate_outcome_tests {
                     &crate::datasheet::evidence_path(path.to_str().unwrap()),
                     &document_sha256,
                     args["record"]["source_url"].as_str().unwrap(),
-                    &[(
-                        1,
-                        "Forward voltage is 2.0 V\nPackage land pattern is 0603\n".into(),
-                    )],
+                    &[(1, extract_fixture_page(&document_path))],
                 )
                 .unwrap();
             }
@@ -14433,6 +14446,53 @@ mod gate_outcome_tests {
 
         let evidence_path = crate::datasheet::evidence_path(path.to_str().unwrap());
         let inspection_path = crate::datasheet::inspection_path(&evidence_path);
+        let inspection_bytes = std::fs::read(&inspection_path).unwrap();
+        let mut inspection: crate::datasheet::InspectionEvidence =
+            serde_json::from_slice(&inspection_bytes).unwrap();
+        let reviewed_document = inspection.documents.values_mut().next().unwrap();
+        let forged_claim = "The maximum forward current is 900 mA.";
+        reviewed_document
+            .pages
+            .get_mut(&1)
+            .unwrap()
+            .push_str(&format!("\n{forged_claim}"));
+        std::fs::write(
+            &inspection_path,
+            serde_json::to_vec_pretty(&inspection).unwrap(),
+        )
+        .unwrap();
+        let evidence_bytes = std::fs::read(&evidence_path).unwrap();
+        let mut tampered_evidence: Value = serde_json::from_slice(&evidence_bytes).unwrap();
+        let led_evidence = tampered_evidence["parts"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|part| part["refdes"] == "D1")
+            .unwrap();
+        led_evidence["extracted_facts"][0] = json!(forged_claim);
+        led_evidence["claim_citations"][0]["fact"] = json!(forged_claim);
+        led_evidence["claim_citations"][0]["quote"] = json!(forged_claim);
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&tampered_evidence).unwrap(),
+        )
+        .unwrap();
+        let tampered_ledger =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(
+            datasheet_gate_status(&tampered_ledger),
+            "fail",
+            "{tampered_ledger}"
+        );
+        assert!(
+            tampered_ledger["datasheet_findings"]
+                .to_string()
+                .contains("citation_not_in_source"),
+            "a forged claim and matching ledger edit must not add source text: {tampered_ledger}"
+        );
+        std::fs::write(&inspection_path, inspection_bytes).unwrap();
+        std::fs::write(&evidence_path, evidence_bytes).unwrap();
+
         let portable_dir = dir.path().join("portable_checkout");
         std::fs::create_dir_all(portable_dir.join("datasheets")).unwrap();
         std::fs::copy(&path, portable_dir.join("led.synth")).unwrap();
@@ -14532,7 +14592,11 @@ mod gate_outcome_tests {
                 .to_string()
                 .contains("document_changed")
         );
-        std::fs::write(&stored_document, b"%PDF-1.4\nfixture datasheet\n%%EOF\n").unwrap();
+        std::fs::write(
+            &stored_document,
+            include_bytes!("../tests/fixtures/datasheet-review-fixture.pdf"),
+        )
+        .unwrap();
         evidence
             .parts
             .iter_mut()
@@ -14765,6 +14829,34 @@ mod gate_outcome_tests {
     }
 
     #[test]
+    fn user_declared_generic_kind_cannot_exempt_a_resolved_functional_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("spoofed-kind.synth");
+        std::fs::write(
+            &path,
+            "board \"spoofed_kind\" { layers 2 component U1: resistor \"lm358_dual\" }",
+        )
+        .unwrap();
+        record_datasheet(
+            &path,
+            json!({
+                "refdes": "U1",
+                "classification": "exempt",
+                "exemption_reason": "no MPN selected",
+            }),
+        );
+
+        let report = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&report), "fail", "{report}");
+        assert!(
+            report["datasheet_findings"]
+                .to_string()
+                .contains("required_component_cannot_be_exempted"),
+            "resolved functional part kind must control exemptions: {report}"
+        );
+    }
+
+    #[test]
     fn inspect_datasheet_returns_requested_pages_and_persists_hash_bound_inspection() {
         if std::process::Command::new("pdftotext")
             .arg("-v")
@@ -14777,6 +14869,22 @@ mod gate_outcome_tests {
         let path = design(&dir);
         let pdf = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../qualification/class-b/usb-uart/images/schematic.pdf");
+        let insecure_source = call_tool(
+            "synth_inspect_datasheet",
+            &json!({
+                "file_path": path,
+                "document_path": pdf,
+                "source_url": "http://manufacturer.example/usb-uart.pdf",
+                "pages": [1]
+            }),
+            None,
+        );
+        assert!(
+            insecure_source
+                .as_ref()
+                .is_err_and(|message| message.contains("HTTPS")),
+            "HTTP must be rejected before PDF inspection: {insecure_source:?}"
+        );
         let result = call_tool(
             "synth_inspect_datasheet",
             &json!({
