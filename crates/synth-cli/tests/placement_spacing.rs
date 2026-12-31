@@ -40,6 +40,7 @@ fn export(label: &str, file_spacing: Option<&str>, args: &[&str]) -> (Output, St
         .arg(&input)
         .arg("--out")
         .arg(dir.join("out"))
+        .arg("--allow-incomplete")
         .args(["--router", "kicad-routing-tools"])
         .args(["--kicad-routing-tools-repo", "/nonexistent/krt"])
         .args(args)
