@@ -49,6 +49,7 @@ pub trait ErcRule {
 /// concatenated diagnostics. Ordering is part of the agent-facing
 /// contract.
 pub mod anomaly;
+pub mod areas;
 pub mod config;
 pub mod deep_erc;
 pub mod divider_tolerance;
@@ -788,6 +789,8 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(ManufacturerNameRecognisedRule),
         Box::new(ManufacturerDefinitionShadowsRule),
         Box::new(LimitsUnderManufacturerRule),
+        Box::new(areas::AreaShapeRule),
+        Box::new(areas::AreaUnderManufacturerRule),
         Box::new(DeclaredViaGeometryRule),
         Box::new(NetClassImpedanceCurrentRule),
         Box::new(stackup::StackupLayerCountRule),
@@ -6435,6 +6438,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -6886,6 +6890,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7053,6 +7058,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7155,6 +7161,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7263,6 +7270,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7428,6 +7436,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7598,6 +7607,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7682,6 +7692,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,

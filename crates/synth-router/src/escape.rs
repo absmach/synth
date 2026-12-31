@@ -125,6 +125,21 @@ pub fn analyse_baseline(request: &crate::contract::RouteRequest) -> Vec<PackageE
     }
 }
 
+/// The limits the board's areas state where a package's pads are: those of
+/// the areas the middle of its pads lies in.
+fn area_limits_over(policy: &FabricationPolicy, pads: &[&Pad]) -> synth_ir::DesignLimits {
+    if policy.areas.is_empty() || pads.is_empty() {
+        return synth_ir::DesignLimits::default();
+    }
+    let (mut low, mut high) = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
+    for pad in pads {
+        low = (low.0.min(pad.at.x_nm), low.1.min(pad.at.y_nm));
+        high = (high.0.max(pad.at.x_nm), high.1.max(pad.at.y_nm));
+    }
+    let middle = (i64::midpoint(low.0, high.0), i64::midpoint(low.1, high.1));
+    synth_ir::area_limits_for(&policy.areas, middle, middle, 0, None)
+}
+
 /// Analyse every dense package on the board against the fabrication floor.
 ///
 /// Returns one finding per package that cannot be escaped at the floor, worst
@@ -154,9 +169,28 @@ pub fn analyse_with_declared_layers(
     );
     // Two parallel tracks need their centres `width + clearance` apart; the
     // same holds for two vias, where the width is the via's copper diameter.
-    let track_span_nm = policy.min_track_width_nm + policy.min_clearance_nm;
-    let via_span_nm =
-        policy.min_drill_diameter_nm + 2 * policy.min_annular_ring_nm + policy.min_clearance_nm;
+    // A package under an area with limits of its own is escaped at those.
+    let spans = |pads: &[&Pad]| {
+        let own = area_limits_over(policy, pads);
+        let clearance = own
+            .min_clearance
+            .map_or(policy.min_clearance_nm, |own| own.0);
+        let track = own
+            .min_trace_width
+            .map_or(policy.min_track_width_nm, |own| own.0);
+        let drill = own
+            .min_drill
+            .map_or(policy.min_drill_diameter_nm, |own| own.0);
+        let ring = own
+            .via_ring_nm(policy.min_annular_ring_nm)
+            .unwrap_or(policy.min_annular_ring_nm);
+        (
+            track + clearance,
+            drill + 2 * ring + clearance,
+            clearance,
+            ring,
+        )
+    };
 
     let mut findings: Vec<PackageEscape> = board
         .footprints
@@ -174,12 +208,13 @@ pub fn analyse_with_declared_layers(
             if pitch_nm > mm(DENSE_MAX_PITCH_MM) {
                 return None;
             }
+            let (track_span_nm, via_span_nm, clearance_nm, ring_nm) = spans(&copper);
             let via_blocked = pitch_nm < via_span_nm;
             let track_blocked = gap_nm < track_span_nm;
             if !via_blocked && !track_blocked {
                 return None;
             }
-            let max_drill_nm = pitch_nm - policy.min_clearance_nm - 2 * policy.min_annular_ring_nm;
+            let max_drill_nm = pitch_nm - clearance_nm - 2 * ring_nm;
             Some(PackageEscape {
                 refdes: footprint.reference.clone(),
                 package: footprint.lib_id.clone(),
@@ -955,6 +990,43 @@ mod tests {
         );
     }
 
+    /// A package under an area with limits of its own is escaped at those:
+    /// the grid the board-wide floor cannot leave is no finding where the
+    /// owner's area allows the finer copper, and still one beside the area.
+    #[test]
+    fn a_package_under_an_area_is_judged_by_the_areas_limits() {
+        let board = board(&row(12, 0.5, 0.23, 1.5, "Package_QFP:LQFP-48_7x7mm_P0.5mm"));
+        let area = |x1: i64, x2: i64| {
+            let mm = |v: i64| synth_ir::Length(v * 1_000_000);
+            synth_ir::LimitArea {
+                name: "underU1".to_string(),
+                polygon: vec![
+                    (mm(x1), mm(15)),
+                    (mm(x2), mm(15)),
+                    (mm(x2), mm(25)),
+                    (mm(x1), mm(25)),
+                ],
+                layers: Vec::new(),
+                limits: synth_ir::DesignLimits {
+                    min_trace_width: Some(synth_ir::Length(90_000)),
+                    min_clearance: Some(synth_ir::Length(50_000)),
+                    min_drill: Some(synth_ir::Length(140_000)),
+                    min_via_diameter: Some(synth_ir::Length(300_000)),
+                    ..Default::default()
+                },
+                source_span: synth_diagnostics::Span::new(0, 0),
+            }
+        };
+        let with = |areas| FabricationPolicy {
+            areas,
+            ..FabricationPolicy::default()
+        };
+        assert!(!analyse(&board, &with(Vec::new())).is_empty());
+        // The pads run from x = 10 to 15.5 mm.
+        assert!(analyse(&board, &with(vec![area(5, 20)])).is_empty());
+        assert!(!analyse(&board, &with(vec![area(20, 30)])).is_empty());
+    }
+
     #[test]
     fn the_advice_reports_a_declared_count_even_when_the_file_disagrees() {
         // The inverse direction: a declared count of two is what the advice
@@ -1032,6 +1104,7 @@ mod tests {
             via_in_pad_land_extra_nm: 150_000,
             via_in_pad_min_drill_nm: 0,
             min_copper_to_edge_nm: 150_000,
+            areas: Vec::new(),
         };
         assert!(
             analyse(&board, &relaxed).is_empty(),

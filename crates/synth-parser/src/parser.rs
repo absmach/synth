@@ -14,15 +14,16 @@
 
 use std::collections::BTreeMap;
 use synth_ast::{
-    BindStmt, BoardAst, BusDeclStmt, ClaimStmt, CompanyStmt, ComponentDeclAst, ConnectionAst,
-    DiffPairAttr, DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst, GroundDomainStmt,
-    GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt,
-    LayersStmt, LegendsStmt, LimitsBody, LimitsStmt, ManufacturerStmt, MinimumStmt, ModuleDeclStmt,
-    NetDeclAst, NetclassAttr, NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineKindAst,
-    OutlineStmt, ParamDeclAst, PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst,
-    PortDeclAst, PourStmt, PowerDeclAst, ProgramAst, RequirementAst, RequirementsStmt,
-    RequiresStmt, RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
-    StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
+    AreaStmt, BindStmt, BoardAst, BusDeclStmt, ClaimStmt, CompanyStmt, ComponentDeclAst,
+    ConnectionAst, DiffPairAttr, DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst,
+    GroundDomainStmt, GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt,
+    LabelsStmt, LayersStmt, LegendsStmt, LimitsBody, LimitsStmt, ManufacturerStmt, MinimumStmt,
+    ModuleDeclStmt, NetDeclAst, NetclassAttr, NetclassStmt, NoConnectStmt, NotesDeclAst,
+    OutlineKindAst, OutlineStmt, ParamDeclAst, PlacementHintAst, PlacementHintAttr, PlacementStmt,
+    PortBindingAst, PortDeclAst, PourStmt, PowerDeclAst, ProgramAst, RequirementAst,
+    RequirementsStmt, RequiresStmt, RevisionStmt, SchematicOverflowAst, SchematicPaperAst,
+    SchematicStmt, SheetStmt, StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit,
+    VariantDeclStmt, WaiveStmt,
 };
 
 use synth_diagnostics::{
@@ -385,6 +386,8 @@ impl Parser {
             TokenKind::Ident(name) if name == "limits" => {
                 self.parse_limits().map(StatementAst::Limits)
             }
+            // Contextual, like `limits`: `area` stays usable as a name.
+            TokenKind::Ident(name) if name == "area" => self.parse_area().map(StatementAst::Area),
             // Contextual, like `placement`: `ground_domain` stays usable as
             // a name elsewhere (absmach/synth#464).
             TokenKind::Ident(name) if name == "ground_domain" => {
@@ -397,7 +400,7 @@ impl Parser {
                     self.peek().span,
                     "E-SYNTH-PARSE-011",
                     "expected statement keyword",
-                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements, minimum, limits, ground_domain, pour",
+                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements, minimum, limits, area, ground_domain, pour",
                     self.describe_current(),
                     None,
                 );
@@ -621,7 +624,7 @@ impl Parser {
         // A body makes it a definition: `manufacturer "MyFab" { … }`.
         let limits = if matches!(self.peek_kind(), TokenKind::LBrace) {
             self.bump();
-            Some(self.parse_limits_body("manufacturer"))
+            Some(self.parse_limits_body("manufacturer", &LimitsBody::NAMES))
         } else {
             None
         };
@@ -650,7 +653,7 @@ impl Parser {
             return None;
         }
         self.bump();
-        let body = self.parse_limits_body("limits");
+        let body = self.parse_limits_body("limits", &LimitsBody::NAMES);
         Some(LimitsStmt {
             body,
             span: Span::new(start, self.last_offset()),
@@ -659,22 +662,20 @@ impl Parser {
 
     /// The limits between the braces of a `limits` block or a `manufacturer`
     /// definition, the opening brace already consumed. `block` names the
-    /// statement in the messages.
-    fn parse_limits_body(&mut self, block: &str) -> LimitsBody {
+    /// statement in the messages, and `names` are the limits it may state.
+    fn parse_limits_body(&mut self, block: &str, names: &[&str]) -> LimitsBody {
         let mut body = LimitsBody::default();
         loop {
             self.skip_error_tokens();
             let name = match self.peek_kind() {
                 TokenKind::RBrace | TokenKind::Eof => break,
-                TokenKind::Ident(name) if LimitsBody::NAMES.contains(&name.as_str()) => {
-                    name.clone()
-                }
+                TokenKind::Ident(name) if names.contains(&name.as_str()) => name.clone(),
                 _ => {
                     self.emit(
                         self.peek().span,
                         "E-SYNTH-PARSE-012",
                         &format!("unknown {block} limit"),
-                        &format!("one of: {}", LimitsBody::NAMES.join(", ")),
+                        &format!("one of: {}", names.join(", ")),
                         self.describe_current(),
                         None,
                     );
@@ -711,6 +712,140 @@ impl Parser {
             self.bump();
         }
         body
+    }
+
+    /// `area "NAME" { polygon (x, y) …  layers "F.Cu", …  limits { … } }`: a
+    /// named part of the board and the limits that hold inside it.
+    #[allow(clippy::too_many_lines)] // one arm per part of the block
+    fn parse_area(&mut self) -> Option<AreaStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `area`
+        let name = self.expect_string(
+            "E-SYNTH-PARSE-057",
+            "expected the area's name (quoted string)",
+        )?;
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-003",
+                "expected `{` to open area body",
+                "`area \"NAME\" { polygon (0mm, 0mm) (10mm, 0mm) (10mm, 10mm) }`",
+                self.describe_current(),
+                None,
+            );
+            return None;
+        }
+        self.bump();
+        let mut points: Option<Vec<(ValueWithUnit, ValueWithUnit)>> = None;
+        let mut layers = Vec::new();
+        let mut limits: Option<LimitsBody> = None;
+        loop {
+            self.skip_error_tokens();
+            match self.peek_kind().clone() {
+                TokenKind::RBrace | TokenKind::Eof => break,
+                TokenKind::Ident(word) if word == "polygon" => {
+                    let again = points.is_some().then(|| self.peek().span);
+                    self.bump();
+                    let Some(read) = self.parse_polygon_vertices(
+                        "an area polygon",
+                        "`polygon (0mm, 0mm) (10mm, 0mm) (10mm, 10mm)`",
+                    ) else {
+                        // Leave the block, so its other parts are not read
+                        // as board statements and reported again.
+                        self.skip_to_block_end();
+                        return None;
+                    };
+                    if let Some(again) = again {
+                        self.emit(
+                            again,
+                            "E-SYNTH-PARSE-057",
+                            "an area has one polygon",
+                            "one `polygon` in an area; write a second area for a second shape",
+                            "a second `polygon`; the first one stands".to_string(),
+                            None,
+                        );
+                    } else {
+                        points = Some(read);
+                    }
+                }
+                TokenKind::KwLayers => {
+                    self.bump();
+                    while let Some(layer) = self.expect_string_optional() {
+                        layers.push(layer);
+                        if matches!(self.peek_kind(), TokenKind::Comma) {
+                            self.bump();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                TokenKind::Ident(word) if word == "limits" => {
+                    let again = limits.is_some().then(|| self.peek().span);
+                    self.bump();
+                    if !matches!(self.peek_kind(), TokenKind::LBrace) {
+                        self.emit(
+                            self.peek().span,
+                            "E-SYNTH-PARSE-003",
+                            "expected `{` to open the area's limits",
+                            "`limits { min_clearance 0.1mm }`",
+                            self.describe_current(),
+                            None,
+                        );
+                        continue;
+                    }
+                    self.bump();
+                    let read = self.parse_limits_body("area", &AreaStmt::LIMIT_NAMES);
+                    if let Some(again) = again {
+                        self.emit(
+                            again,
+                            "E-SYNTH-PARSE-057",
+                            "an area has one limits block",
+                            "one `limits { … }` in an area",
+                            "a second `limits`; the first one stands".to_string(),
+                            None,
+                        );
+                    } else {
+                        limits = Some(read);
+                    }
+                }
+                _ => {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-057",
+                        "unexpected attribute inside area",
+                        "`polygon (<x>, <y>) …`, `layers \"F.Cu\", …` or `limits { … }`",
+                        self.describe_current(),
+                        None,
+                    );
+                    self.bump();
+                }
+            }
+        }
+        if matches!(self.peek_kind(), TokenKind::RBrace) {
+            self.bump();
+        }
+        let end = self.last_offset();
+        let points = points.unwrap_or_default();
+        if points.is_empty() {
+            self.emit(
+                Span::new(start, end),
+                "E-SYNTH-PARSE-057",
+                "an area needs a polygon",
+                "`polygon (0mm, 0mm) (10mm, 0mm) (10mm, 10mm)` inside the area",
+                "an area with no `polygon`".to_string(),
+                None,
+            );
+            // Reported, and still a statement: the block was read to its
+            // closing brace, so there is nothing to skip past. Lowering
+            // leaves out an area with no outline.
+        }
+        Some(AreaStmt {
+            name,
+            points,
+            layers,
+            limits,
+            span: Span::new(start, end),
+        })
     }
 
     /// `requires via_in_pad` — a fabrication process the board needs.
@@ -3070,8 +3205,9 @@ impl Parser {
     }
 
     /// The `(x, y) (x, y) …` vertex list after a `polygon` keyword, already
-    /// consumed. `what` names the polygon in the too-few-vertices message
-    /// ("a polygon outline") and `example` shows a whole statement.
+    /// consumed, as an `outline polygon`, a `pour` and an `area` write it.
+    /// `what` names the polygon in the too-few-vertices message ("a polygon
+    /// outline") and `example` shows a whole statement.
     fn parse_polygon_vertices(
         &mut self,
         what: &str,
@@ -3120,6 +3256,16 @@ impl Parser {
             return None;
         }
         Some(points)
+    }
+
+    /// Skip the rest of a `{ … }` body and its closing brace.
+    fn skip_to_block_end(&mut self) {
+        while !matches!(self.peek_kind(), TokenKind::RBrace | TokenKind::Eof) {
+            self.bump();
+        }
+        if matches!(self.peek_kind(), TokenKind::RBrace) {
+            self.bump();
+        }
     }
 
     /// `pour "NET" { around REF, REF  layers "F.Cu", …  margin 0.4mm }`, or
@@ -3219,12 +3365,7 @@ impl Parser {
                     ) else {
                         // Leave the block, so its other attributes are not
                         // read as board statements and reported again.
-                        while !matches!(self.peek_kind(), TokenKind::RBrace | TokenKind::Eof) {
-                            self.bump();
-                        }
-                        if matches!(self.peek_kind(), TokenKind::RBrace) {
-                            self.bump();
-                        }
+                        self.skip_to_block_end();
                         return None;
                     };
                     if body.polygon_seen {

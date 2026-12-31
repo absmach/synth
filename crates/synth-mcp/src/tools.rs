@@ -1608,6 +1608,11 @@ fn execute_language_reference(_args: &Value) -> Value {
                     "example": "limits { min_via_diameter 0.4mm min_annular_ring 0.1mm }"
                 },
                 {
+                    "form": "area \"<name>\" { polygon (<x>, <y>) (<x>, <y>) ... [layers \"<layer>\", ...] [limits { <limit> <length> ... }] }",
+                    "description": "A named part of the board with limits of its own, such as the ground under a fine-pitch ball grid. `polygon` is the outline, three vertices or more in board millimetres (the frame of the part placements and of a keepout's `at`). `layers` are the copper layers it covers; left out, all of them. Inside the area each limit it states replaces the board's, looser or stricter: min_trace_width, min_clearance, min_via_diameter, min_drill, min_annular_ring. Copper with any part in the area takes them; where two areas overlap the later one holds. Exported as a KiCad rule area of the same name that forbids nothing, with scope-specific `.kicad_dru` rules: clearance tests either item against the area, track width tests A, and via drill/diameter/annular limits test A only when `A.Type == 'Via'`. Area drill and annular limits therefore apply only to vias, not plated through-hole pads. `synth import kicad` imports only conditions with these matching scopes; `enclosedByArea` and legacy `insideArea` conditions remain unmapped. Each area has its own name (E-SYNTH-BOARD-018); share limits by repeating them. On a board that names a manufacturer, an area limit looser than the manufacturer's is E-SYNTH-AREA-002; with the board's own `limits` or the default profile it is allowed.",
+                    "example": "area \"underFPGA\" { polygon (10mm, 10mm) (20mm, 10mm) (20mm, 20mm) (10mm, 20mm) limits { min_clearance 0.1mm min_drill 0.2mm min_via_diameter 0.4mm } }"
+                },
+                {
                     "form": "requires <process>",
                     "description": "Declares a fabrication process the board cannot be built without. `via_in_pad` is the only one today: the process must fill and cap a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves. A requirement is not a permission — it is matched against the `manufacturer` profile's capability, and a tier that does not offer the process is an error rather than a silent downgrade. `jlcpcb`, `pcbway` and `oshpark` do not offer `via_in_pad`; `manufacturer \"jlc-filled-via\"` (JLCPCB with the resin-filled via option) does. Repeat the statement for several processes; declaring one twice is one requirement.",
                     "example": "requires via_in_pad"
@@ -6264,16 +6269,40 @@ fn execute_place_with_hints(
     // has one is placed without compaction.
     let sidecar_opt = resolve_placement_sidecar(args, file_name);
     let compact = !sidecar_opt.as_deref().is_some_and(std::path::Path::exists);
-    let placement_result = requested_dimensions.map_or_else(
-        || synth_place::place_with_hints_compacting(&board, &hints, compact),
-        |(width, height)| {
+    // A sidecar that fixes every part and the board's edge (an imported
+    // board, an exact placement) leaves nothing to place: the answer is that
+    // board. Placing afresh and laying the fixed positions over the new
+    // outline reported the parts as off the board and on top of each other,
+    // while `export-kicad` wrote the board as it was. Hints move nothing
+    // then, and none is reported as met.
+    let fixed = if requested_dimensions.is_none() {
+        sidecar_opt
+            .as_deref()
+            .and_then(|path| {
+                synth_layout::sidecar::SidecarLayout::load_from_file(path)
+                    .ok()
+                    .flatten()
+            })
+            .and_then(|sidecar| synth_kicad::fixed_placement(&board, &sidecar))
+    } else {
+        None
+    };
+    let placement_is_fixed = fixed.is_some();
+    let placement_result = match (fixed, requested_dimensions) {
+        (Some(placement), _) => Ok((
+            placement.clone(),
+            synth_place::hint_satisfaction_for_placement(&board, &placement, &hints),
+        )),
+        (None, None) => synth_place::place_with_hints_compacting(&board, &hints, compact),
+        (None, Some((width, height))) => {
             synth_place::place_with_hints_and_dimensions(&board, &hints, width, height)
-        },
-    );
+        }
+    };
 
     match placement_result {
         Ok((mut placement, report)) => {
-            if let Some(sc_path) = sidecar_opt.as_deref()
+            if !placement_is_fixed
+                && let Some(sc_path) = sidecar_opt.as_deref()
                 && let Some(sidecar) = synth_layout::sidecar::SidecarLayout::load_from_file(sc_path)
                     .map_err(|e| e.to_string())?
             {
@@ -6281,16 +6310,17 @@ fn execute_place_with_hints(
             }
             let placement_description =
                 synth_place::describe_placement_external(&board, &placement);
+            // A fixed sidecar does not make review findings disappear. Since
+            // the coordinates cannot be changed by this tool, keep the
+            // placement gate failing when findings remain. The combined path
+            // may still route and run DRC so fixed geometry can be validated.
             // Placement writes nothing; its items are the hints.
             let outcome = hint_outcome(&report).to_value();
-            let mut gates = vec![
-                design_gate(&board),
-                Gate::pass("placement"),
-                placement_review_gate(
-                    placement_description.visual_review.requires_revision,
-                    placement_description.functional_warnings.len(),
-                ),
-            ];
+            let placement_gate = placement_review_gate(
+                placement_description.visual_review.requires_revision,
+                placement_description.functional_warnings.len(),
+            );
+            let mut gates = vec![design_gate(&board), Gate::pass("placement"), placement_gate];
 
             // Placement is an independently useful stage. Routing and DRC
             // can be expensive and are exposed through their own gates; do
@@ -6307,6 +6337,7 @@ fn execute_place_with_hints(
                 ));
                 let mut payload = serde_json::json!({
                     "status": "placed",
+                    "placement_fixed": placement_is_fixed,
                     "board_size_mm": [board_w_mm, board_h_mm],
                     "component_placements": synth_place::to_external(&board, &placement).components,
                     "hint_satisfaction": report,
@@ -6331,6 +6362,7 @@ fn execute_place_with_hints(
             let board_h_mm = (placement.board_outline.height_nm() as f64) / 1_000_000.0;
 
             if placement_description.visual_review.requires_revision
+                && !placement_is_fixed
                 && !args["allow_placement_warnings"].as_bool().unwrap_or(false)
             {
                 gates.extend(after_failure_gates(
@@ -6339,6 +6371,7 @@ fn execute_place_with_hints(
                 ));
                 let mut payload = serde_json::json!({
                     "status": "placement_requires_revision",
+                    "placement_fixed": placement_is_fixed,
                     "board_size_mm": [board_w_mm, board_h_mm],
                     "component_placements": synth_place::to_external(&board, &placement).components,
                     "hint_satisfaction": report,
@@ -6383,6 +6416,7 @@ fn execute_place_with_hints(
             ));
             let mut payload = serde_json::json!({
                 "status": "ok",
+                "placement_fixed": placement_is_fixed,
                 "board_size_mm": [board_w_mm, board_h_mm],
                 "component_placements": synth_place::to_external(&board, &placement).components,
                 "hint_satisfaction": report,
@@ -11129,6 +11163,39 @@ mod import_project_tests {
     use std::collections::BTreeMap;
     use synth_drc::pcb_read::PcbBoard;
 
+    /// Keep generated parts inside each test's temporary project tree. The
+    /// regular tools default to the user's configured Tier-2 registry, which
+    /// must never be read or written by tests that omitted `user_registry`.
+    fn call_tool(
+        name: &str,
+        args: &Value,
+        default_registry: Option<&Path>,
+    ) -> Result<Value, String> {
+        if matches!(name, "synth_import_project" | "synth_export")
+            && args["user_registry"].is_null()
+        {
+            let mut isolated_args = args.clone();
+            let project_dir = if name == "synth_import_project" {
+                args["out_dir"].as_str().map(PathBuf::from)
+            } else {
+                args["file_path"]
+                    .as_str()
+                    .and_then(|path| Path::new(path).parent())
+                    .map(Path::to_path_buf)
+            };
+            if let Some(project_dir) = project_dir {
+                isolated_args["user_registry"] = json!(
+                    project_dir
+                        .join("user_registry")
+                        .to_string_lossy()
+                        .into_owned()
+                );
+                return super::call_tool(name, &isolated_args, default_registry);
+            }
+        }
+        super::call_tool(name, args, default_registry)
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "synth_mcp_import_project_{name}_{}",
@@ -11656,18 +11723,30 @@ mod import_project_tests {
         let board = fixture("placement.kicad_pcb");
         let out = scratch("placement");
         let registry = repo().join("registry/parts");
+        let user_registry = out.join("user_registry");
         let imported = call_tool(
             "synth_import_project",
             &json!({
                 "board_path": board.to_str().unwrap(),
                 "out_dir": out.to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "user_registry": user_registry.to_str().unwrap(),
             }),
             None,
         )
         .expect("the import should succeed");
         assert_eq!(imported["status"], "imported", "{imported}");
-        assert_eq!(imported["parts_matched"], 3, "{imported}");
+        assert_eq!(imported["parts_matched"], 2, "{imported}");
+        assert_eq!(
+            imported["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|part| part["refdes"] == "C1")
+                .unwrap()["matched_by"],
+            "generated",
+            "the board's narrower C1 lands differ from the installed library pads"
+        );
         let sidecar = out.join("placement.placement.layout.toml");
         assert!(sidecar.is_file(), "the placement sidecar is written");
 
@@ -11678,6 +11757,7 @@ mod import_project_tests {
                 "file_path": out.join("placement.synth").to_str().unwrap(),
                 "out_dir": exported_dir.to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "user_registry": user_registry.to_str().unwrap(),
                 "allow_incomplete": true,
             }),
             None,
@@ -13225,12 +13305,14 @@ mod import_project_tests {
         )
         .unwrap();
         let out = dir.join("out");
+        let user_registry = out.join("user_registry");
         let imported = call_tool(
             "synth_import_project",
             &json!({
                 "board_path": board.to_str().unwrap(),
                 "out_dir": out.to_str().unwrap(),
                 "registry_path": repo().join("registry/parts").to_str().unwrap(),
+                "user_registry": user_registry.to_str().unwrap(),
             }),
             None,
         )
@@ -13261,6 +13343,66 @@ mod import_project_tests {
         assert_eq!(sidecar.components["R1"].y, 10.0);
         assert_eq!(sidecar.components["R1_2"].x, 20.0);
         assert_eq!(sidecar.components["R1_2"].y, 20.0);
+    }
+
+    #[test]
+    fn board_pad_variants_do_not_match_one_shared_registry_part() {
+        let dir = scratch("pad_variants");
+        let board = dir.join("variants.kicad_pcb");
+        let footprint = |reference: &str, x: &str, size: &str| {
+            format!(
+                "  (footprint \"Resistor_SMD:R_0603_1608Metric\" (layer \"F.Cu\") (at {x} 10 0)\n\
+                 \x20   (property \"Reference\" \"{reference}\" (at 0 0 0) (layer \"F.SilkS\"))\n\
+                 \x20   (property \"Value\" \"r_generic_0603\" (at 0 0 0) (layer \"F.Fab\"))\n\
+                 \x20   (pad \"1\" smd roundrect (at -0.7875 0 0) (size {size} 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"VCC\"))\n\
+                 \x20   (pad \"2\" smd roundrect (at 0.7875 0 0) (size 0.8 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"GND\")))\n"
+            )
+        };
+        std::fs::write(
+            &board,
+            format!(
+                "(kicad_pcb (version 20240108)\n  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n  (net 0 \"\") (net 1 \"GND\") (net 2 \"VCC\")\n{}{})",
+                footprint("R1", "10", "0.8"),
+                footprint("R2", "20", "0.9")
+            ),
+        )
+        .unwrap();
+        let out = dir.join("out");
+        let user = dir.join("user");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(
+            imported["parts_matched"], 0,
+            "stock matches must not erase pad variants: {imported}"
+        );
+        assert_eq!(
+            imported["parts_generated"], 2,
+            "each pad set gets its own part: {imported}"
+        );
+        let written = imported["written_footprints"]
+            .as_array()
+            .expect("the report lists copied footprints");
+        assert_eq!(
+            written.len(),
+            2,
+            "each pad set gets its own footprint copy: {imported}"
+        );
+        assert_ne!(written[0]["path"], written[1]["path"]);
+        for copy in written {
+            assert_ne!(
+                copy["footprint"], "Resistor_SMD:R_0603_1608Metric",
+                "a copy must not stand in for the library's footprint: {imported}"
+            );
+        }
     }
 
     /// A footprint id is untrusted text that becomes a TOML string and a file
@@ -15770,6 +15912,101 @@ mod gate_outcome_tests {
         )
         .unwrap_err();
         assert_eq!(refusal_of(&err)["field"], "hints");
+    }
+
+    /// A placement file that decides every part and the board's edge is the
+    /// placement: the tool reports that board, not one it placed afresh.
+    #[test]
+    fn place_with_hints_keeps_a_placement_that_is_fixed() {
+        use std::fmt::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let mut sidecar = String::from("schema_version = 2\n");
+        for (refdes, x, y) in [
+            ("J1", 110.0, 105.0),
+            ("D1", 130.0, 105.0),
+            ("R1", 120.0, 105.0),
+        ] {
+            write!(
+                sidecar,
+                "\n[components.{refdes}]\npriority = \"hard\"\nrotation = 0\nx = {x:?}\ny = {y:?}\n"
+            )
+            .unwrap();
+        }
+        // A 47 x 11 mm board no placer would choose for three small parts.
+        for (x, y) in [
+            (100.0, 100.0),
+            (147.0, 100.0),
+            (147.0, 111.0),
+            (100.0, 111.0),
+        ] {
+            write!(sidecar, "\n[[outline]]\nx = {x:?}\ny = {y:?}\n").unwrap();
+        }
+        let layout = dir.path().join("led.placement.layout.toml");
+        std::fs::write(&layout, sidecar).unwrap();
+        let placed = call_tool(
+            "synth_place_with_hints",
+            &json!({
+                "source": LED,
+                "layout_file_path": layout.to_str().unwrap(),
+                "hints": [{ "component": "R1", "region": "top_right", "priority": "hard" }]
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(placed["board_size_mm"], json!([47.0, 11.0]), "{placed}");
+        assert_eq!(placed["placement_fixed"], json!(true), "{placed}");
+        let hint = placed["hint_satisfaction"]["hints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|hint| hint["component"] == "R1")
+            .expect("the supplied hint is reported for fixed placements");
+        assert_eq!(hint["status"], "relaxed_to_soft", "{placed}");
+    }
+
+    #[test]
+    fn fixed_placement_keeps_visual_findings_and_does_not_claim_clean() {
+        use std::fmt::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let mut sidecar = String::from("schema_version = 2\n");
+        for (refdes, x, y) in [
+            ("J1", 110.0, 105.0),
+            ("D1", 110.0, 105.0),
+            ("R1", 120.0, 105.0),
+        ] {
+            write!(
+                sidecar,
+                "\n[components.{refdes}]\npriority = \"hard\"\nrotation = 0\nx = {x:?}\ny = {y:?}\n"
+            )
+            .unwrap();
+        }
+        for (x, y) in [
+            (100.0, 100.0),
+            (147.0, 100.0),
+            (147.0, 111.0),
+            (100.0, 111.0),
+        ] {
+            write!(sidecar, "\n[[outline]]\nx = {x:?}\ny = {y:?}\n").unwrap();
+        }
+        let layout = dir.path().join("led.placement.layout.toml");
+        std::fs::write(&layout, sidecar).unwrap();
+
+        let placed = call_tool(
+            "synth_place_with_hints",
+            &json!({ "source": LED, "layout_file_path": layout.to_str().unwrap() }),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(
+            placed["placement_quality"]["visual_review"]["requires_revision"], true,
+            "{placed}"
+        );
+        assert_eq!(placed["gates"][2]["name"], "placement_review", "{placed}");
+        assert_eq!(placed["gates"][2]["status"], "fail", "{placed}");
+        assert_eq!(placed["verdict"], "INCOMPLETE", "{placed}");
+        assert_eq!(placed["routing_status"], "not_run", "{placed}");
+        assert_eq!(placed["drc_status"], "not_run", "{placed}");
     }
 
     #[test]

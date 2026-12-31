@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use synth_diagnostics::PatchKind;
 
 fn workspace_root() -> PathBuf {
@@ -32,6 +32,9 @@ fn validate_once(source: &str, filename: &str) -> Vec<synth_diagnostics::Diagnos
     }
     diagnostics
 }
+
+/// How many patches the timing below averages over.
+const PERFORMANCE_SAMPLES: u32 = 100;
 
 #[test]
 fn test_smt_patch_end_to_end_diff_pair() {
@@ -70,10 +73,14 @@ fn test_smt_patch_end_to_end_diff_pair() {
         panic!("expected SolveSmt patch kind");
     }
 
-    // Apply SMT patch (timed)
+    // Measure a batch rather than one wall-clock sample. A single sub-ms
+    // call can be descheduled by the CI runner and appear to take several ms.
     let start = Instant::now();
-    let patched_source = smt_patch.apply(&source).expect("SMT patch must apply");
-    let elapsed = start.elapsed();
+    let mut patched_source = String::new();
+    for _ in 0..PERFORMANCE_SAMPLES {
+        patched_source = smt_patch.apply(&source).expect("SMT patch must apply");
+    }
+    let average_elapsed = start.elapsed() / PERFORMANCE_SAMPLES;
 
     // Verify patch result contains solved constraint
     assert!(
@@ -92,10 +99,11 @@ fn test_smt_patch_end_to_end_diff_pair() {
         "patched source must resolve E-SYNTH-DIFF-001"
     );
 
-    // Performance gate: must resolve and patch in < 1ms
+    // The average must remain below 1 ms; the batch keeps scheduler jitter
+    // from turning one fast operation into a flaky failure.
     assert!(
-        elapsed.as_millis() < 1,
-        "SMT end-to-end solve & patch elapsed time {elapsed:?} exceeded 1ms budget"
+        average_elapsed < Duration::from_millis(1),
+        "SMT solve & patch averaged {average_elapsed:?} over {PERFORMANCE_SAMPLES} samples; budget is 1ms"
     );
 }
 

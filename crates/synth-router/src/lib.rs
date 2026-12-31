@@ -1161,32 +1161,8 @@ pub fn finalize_candidate(
     // for the review; the board's DRC decides whether an island blocks.
     let mut repair_blocking: Vec<String> = Vec::new();
     let mut repair_unavailable: Vec<String> = Vec::new();
-    // A via the engine left in a pad of its own net is moved off it, with the tracks
-    // that meet it, before the candidate is judged; the judging is unchanged.
     let underpad = underpad_components(request);
-    match repair_vias_in_pads(&candidate.candidate_path, &request.policy, &underpad) {
-        Ok(0) => {}
-        Ok(moved) => info!("moved {moved} via(s) off the pads they sat in"),
-        Err(detail) => {
-            warn!("vias in pads were not repaired: {detail}");
-            repair_unavailable.push(format!("via-in-pad repair did not run: {detail}"));
-        }
-    }
-    // A fine via the engine fanned out between pads is judged as an ordinary via, so
-    // it takes the board's via floor where the copper around it leaves room.
-    match island_vias::grow_undersized_vias(&candidate.candidate_path) {
-        Ok(0) => {}
-        Ok(grown) => info!("enlarged {grown} via(s) outside a pad to the board's via floor"),
-        Err(detail) => warn!("undersized vias were not enlarged: {detail}"),
-    }
-    // A part's own thermal holes, drawn finer than this board can be drilled.
-    match island_vias::open_fine_thermal_holes(&candidate.candidate_path) {
-        Ok(0) => {}
-        Ok(opened) => {
-            info!("opened {opened} thermal hole(s) of parts to the board's smallest hole");
-        }
-        Err(detail) => warn!("fine thermal holes were not opened: {detail}"),
-    }
+    repair_unavailable.extend(finish_copper(request, &candidate.candidate_path, &underpad));
     match island_vias::drop_edge_tracks(&candidate.candidate_path, &request.ground_nets) {
         Ok(0) => {}
         Ok(dropped) => info!(
@@ -1393,6 +1369,58 @@ fn tune_lengths(
             unavailable.push(format!("length tuning did not run: {detail}"));
             None
         }
+    }
+}
+
+/// The finishing every routed board gets, whether or not all of it is
+/// joined, before it is judged; the judging is unchanged. The project and
+/// rules files must be staged beside `board`: the steps read their floors
+/// there.
+///
+/// Returns what a mandatory step that could not run has to say.
+fn finish_copper(
+    request: &RouteRequest,
+    board: &Path,
+    underpad: &std::collections::BTreeSet<String>,
+) -> Vec<String> {
+    let mut unavailable = Vec::new();
+    // A via the engine left in a pad of its own net is moved off it, with the tracks
+    // that meet it.
+    match repair_vias_in_pads(board, &request.policy, underpad) {
+        Ok(0) => {}
+        Ok(moved) => info!("moved {moved} via(s) off the pads they sat in"),
+        Err(detail) => {
+            warn!("vias in pads were not repaired: {detail}");
+            unavailable.push(format!("via-in-pad repair did not run: {detail}"));
+        }
+    }
+    // A fine via the engine fanned out between pads is judged as an ordinary via, so
+    // it takes the board's via floor where the copper around it leaves room.
+    match island_vias::grow_undersized_vias(board) {
+        Ok(0) => {}
+        Ok(grown) => info!("enlarged {grown} via(s) outside a pad to the board's via floor"),
+        Err(detail) => warn!("undersized vias were not enlarged: {detail}"),
+    }
+    // A part's own thermal holes, drawn finer than this board can be drilled.
+    match island_vias::open_fine_thermal_holes(board) {
+        Ok(0) => {}
+        Ok(opened) => {
+            info!("opened {opened} thermal hole(s) of parts to the board's smallest hole");
+        }
+        Err(detail) => warn!("fine thermal holes were not opened: {detail}"),
+    }
+    unavailable
+}
+
+/// [`finish_copper`] for a board kept for review with joins still open, with
+/// the export's project and rules beside it while it runs. A step that cannot
+/// run is left out: the board check says what it would have mended.
+pub(crate) fn finish_partial(request: &RouteRequest, board: &Path) {
+    match drc::StagedProject::stage(&request.out_dir, &request.stem, board) {
+        Ok(_project) => {
+            finish_copper(request, board, &underpad_components(request));
+        }
+        Err(detail) => warn!("the partial board was not finished: {detail}"),
     }
 }
 

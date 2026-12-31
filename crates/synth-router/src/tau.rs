@@ -740,7 +740,7 @@ fn check_board(run: &crate::process::Invocation) -> Result<Value, RouterFailure>
 }
 
 /// Rounds without a new low in the room nets still share, after which a search
-/// has stopped getting anywhere. Tau alone goes on for 20.
+/// has stopped getting anywhere when timing information is unavailable.
 const STUCK_ROUNDS: u64 = 10;
 
 /// What part of the first round's conflicts has to be left for a search to be
@@ -801,10 +801,15 @@ impl Follow {
         let Some((best, low)) = self.low else {
             return false;
         };
-        let stale = self.limit > 0.0
-            && round >= best + STALE_ROUNDS
-            && (seconds - self.since) * STALE_SHARE > self.limit;
-        if low.saturating_mul(STUCK_SHARE) > self.first && (round >= best + STUCK_ROUNDS || stale) {
+        // The stop file cancels repair as well as negotiation. A burst of
+        // cheap local rounds can hit the round count while there is still
+        // ample time to finish. Prefer the elapsed budget when available.
+        let stale = if self.limit > 0.0 && seconds > 0.0 {
+            round >= best + STALE_ROUNDS && (seconds - self.since) * STALE_SHARE > self.limit
+        } else {
+            round >= best + STUCK_ROUNDS
+        };
+        if low.saturating_mul(STUCK_SHARE) > self.first && stale {
             self.ended = Some(format!(
                 "nets still shared {low} cells after round {round}, no fewer than after round {best}"
             ));
@@ -814,8 +819,8 @@ impl Follow {
     }
 }
 
-/// Whether this Tau reports its progress and can be told to end a search.
-fn reports_progress(bin: &Path) -> bool {
+/// Whether this Tau's help names all of `options`.
+fn takes(bin: &Path, options: &[&str]) -> bool {
     crate::process::run(
         bin,
         &["--help".to_string()],
@@ -824,8 +829,16 @@ fn reports_progress(bin: &Path) -> bool {
     )
     .is_ok_and(|run| {
         let help = run.combined_output();
-        help.contains("--progress") && help.contains("--stop-file")
+        options.iter().all(|option| help.contains(option))
     })
+}
+
+/// Whether Tau is to close the last gaps of a board it routed before.
+///
+/// The copper of that route is Tau's own. Kept as it lies, it is often what
+/// shuts the last connections in, so Tau may move it to close them.
+fn finishes(bin: &Path, carried: &crate::tau_resume::Carried) -> bool {
+    carried.items > 0 && takes(bin, &["--finish"])
 }
 
 /// Pick the limit used by the stale-search cutoff.
@@ -850,7 +863,7 @@ fn follow(
         limit: follow_limit(&args, timeout),
         ..Follow::default()
     };
-    if !reports_progress(bin) {
+    if !takes(bin, &["--progress", "--stop-file"]) {
         return Ok((spawn(request, bin, &args, timeout, &mut |_| {})?, follow));
     }
     let stop = work.join("stop");
@@ -996,6 +1009,11 @@ fn retain_partial(
 ) -> RouterFailure {
     let partial = request.partial_candidate_path();
     let saved = routed.is_file() && fs::copy(routed, &partial).is_ok();
+    if saved {
+        // The copper it has gets the same finishing a whole route gets, so
+        // that what the board check then reports is what is really left to do.
+        crate::finish_partial(request, &partial);
+    }
     failure.detail = match (&followed.ended, saved) {
         (Some(why), true) => format!(
             "{} (search ended early: {why}; partial board saved to {})",
@@ -1052,20 +1070,20 @@ fn board(
     let decisions = plan(request, &nets);
     let plan_path = work.join("plan.json");
     crate::write_artifact(&plan_path, &decisions).map_err(io)?;
-    let name = baseline.file_name().expect("baseline filename");
-    let routed = work.join(name);
+    let routed = work.join(baseline.file_name().expect("baseline filename"));
     let (input, removed, carried) = write_input(request, &source, &work)?;
     let search = search_secs(request.limits.wall_clock);
-    let args = vec![
-        "autoroute".to_string(),
-        input.display().to_string(),
-        "--output".into(),
-        routed.display().to_string(),
-        "--plan".into(),
-        plan_path.display().to_string(),
-        "--timeout-s".into(),
-        search.to_string(),
-    ];
+    let mut args: Vec<String> = ["autoroute", &input.display().to_string()]
+        .map(String::from)
+        .to_vec();
+    for (option, value) in [
+        ("--output", routed.display().to_string()),
+        ("--plan", plan_path.display().to_string()),
+        ("--timeout-s", search.to_string()),
+    ] {
+        args.extend([option.to_string(), value]);
+    }
+    args.extend(finishes(&bin, &carried).then(|| "--finish".to_string()));
     let start = std::time::Instant::now();
     let (run, follow) = follow(request, &bin, args, &work, request.limits.wall_clock)?;
     let duration_ms = start.elapsed().as_millis() as u64;
@@ -1227,6 +1245,32 @@ pub(crate) fn route(
 
 #[cfg(test)]
 mod tests {
+    /// Routed on with its copper fixed, a board kept the last few connections
+    /// open however often Tau was asked. Moving that copper closed them.
+    #[cfg(unix)]
+    #[test]
+    fn tau_may_move_the_copper_of_an_earlier_route_to_finish_it() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let tau = |name: &str, help: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, format!("#!/bin/sh\necho '{help}'\n")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        let new = tau("new", "tau autoroute [--fresh] [--finish] [--progress]");
+        let old = tau("old", "tau autoroute [--fresh] [--progress]");
+        let carried = crate::tau_resume::Carried {
+            nets: 1,
+            items: 3,
+            reopened: 0,
+        };
+        assert!(finishes(&new, &carried));
+        assert!(!finishes(&old, &carried), "an older Tau has no such option");
+        let nothing = crate::tau_resume::Carried::default();
+        assert!(!finishes(&new, &nothing), "a first route is a whole search");
+    }
+
     #[test]
     fn tau_is_told_to_finish_while_there_is_time_to_write_its_board() {
         let secs = std::time::Duration::from_secs;
@@ -1252,6 +1296,45 @@ mod tests {
             }
         })).unwrap());
         req
+    }
+
+    /// A board kept with joins still open is finished by the limits the
+    /// export wrote, which stand beside the export and not beside the copy.
+    #[test]
+    fn a_partial_board_is_finished_by_the_exports_own_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path();
+        let req = RouteRequest::new(&out.join("b.kicad_pcb"), out, ENGINE);
+        fs::write(
+            out.join(format!("{}.kicad_pro", req.stem)),
+            r#"{"board":{"design_settings":{"rules":{"min_via_diameter":0.6}}}}"#,
+        )
+        .unwrap();
+        fs::write(out.join(format!("{}.kicad_dru", req.stem)), "(version 1)\n").unwrap();
+        fs::create_dir_all(req.work_dir()).unwrap();
+        let routed = out.join("routed.kicad_pcb");
+        let small = r#"(kicad_pcb (version 20240108) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "SIG")
+  (gr_rect (start 0 0) (end 20 20) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+  (via (at 10 10) (size 0.45) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1)))
+"#;
+        fs::write(&routed, small).unwrap();
+        let failure =
+            RouterFailure::for_stage(ENGINE, RouterStage::Route, Reason::ValidationFailed, "open");
+        let kept = retain_partial(&req, &routed, &Follow::default(), failure);
+        assert!(
+            kept.detail.contains("partial board saved"),
+            "{}",
+            kept.detail
+        );
+        let partial = req.partial_candidate_path();
+        let text = fs::read_to_string(&partial).unwrap();
+        assert!(text.contains("(size 0.6)"), "{text}");
+        // Tau's own board is left as it wrote it, and the borrowed project
+        // files do not stay behind.
+        assert_eq!(fs::read_to_string(&routed).unwrap(), small);
+        assert!(!partial.with_extension("kicad_pro").exists());
     }
 
     /// Tau's process block carries the board's own limits, the ones a
@@ -1575,8 +1658,8 @@ mod tests {
             .collect();
         assert_eq!(ended, [false, false, false, false, false, false, true]);
         assert!(slow.ended.as_ref().unwrap().contains("7000 cells"));
-        // The same rounds at two seconds each wait for the tenth, and so
-        // does a search whose limit is not known.
+        // Cheap rounds do not cancel the later repair. Without a time
+        // budget the fallback still ends a run after ten flat rounds.
         let mut quick = Follow {
             limit: 2400.0,
             ..Follow::default()
@@ -1586,6 +1669,11 @@ mod tests {
             assert!(!quick.hear(&line(i + 1, shared[i as usize], (i + 1) * 2)));
             assert!(!unknown.hear(&line(i + 1, shared[i as usize], (i + 1) * 200)));
         }
+        for round in 8..=13 {
+            assert!(!quick.hear(&line(round, 7100, round * 2)));
+            assert_eq!(unknown.hear(&line(round, 7100, round * 200)), round == 13);
+        }
+        assert!(quick.hear(&line(14, 7100, 607)));
         // Still falling is never stale, however slow.
         let mut gains = Follow {
             limit: 2400.0,

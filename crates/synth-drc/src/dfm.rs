@@ -150,15 +150,47 @@ const SAMPLE_STEP_NM: f64 = 20_000.0;
 fn silk_to_pad(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFinding> {
     let required_nm = profile.min_silk_to_pad_nm as f64;
     let mut findings = Vec::new();
+    // Keep board order within each side. Pad reach is independent of
+    // the ink and accounts for rotation and offset drills.
+    let pads_on = |side| {
+        board
+            .pads()
+            .filter(|pad| pad.copper_on(side))
+            .map(|pad| (pad, pad.reach_nm()))
+            .collect::<Vec<_>>()
+    };
+    let front = pads_on("F.Cu");
+    let back = pads_on("B.Cu");
     for shape in board.silk_shapes() {
-        let copper = if shape.layer == "F.SilkS" {
-            "F.Cu"
+        let pads = if shape.layer == "F.SilkS" {
+            &front
         } else {
-            "B.Cu"
+            &back
         };
         let half_width = shape.width_nm as f64 / 2.0;
-        for pad in board.pads() {
-            let reach = pad.reach_nm() + half_width + required_nm;
+        // Bound both the strokes and any solid interior. Round outwards
+        // by a nanometre for the integral outline samples.
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        for p in shape
+            .strokes
+            .iter()
+            .flat_map(|(a, b)| [a, b])
+            .chain(&shape.fill)
+        {
+            lo[0] = lo[0].min(p.x_nm as f64);
+            lo[1] = lo[1].min(p.y_nm as f64);
+            hi[0] = hi[0].max(p.x_nm as f64);
+            hi[1] = hi[1].max(p.y_nm as f64);
+        }
+        for &(pad, radius) in pads {
+            let reach = radius + half_width + required_nm;
+            let (x, y) = (pad.at.x_nm as f64, pad.at.y_nm as f64);
+            let margin = radius.max(reach) + 1.0;
+            if x < lo[0] - margin || x > hi[0] + margin || y < lo[1] - margin || y > hi[1] + margin
+            {
+                continue;
+            }
             let closest = shape
                 .strokes
                 .iter()
@@ -166,16 +198,14 @@ fn silk_to_pad(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFindin
                 .map(|stroke| nearest_sample(pad, stroke))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             // Ink filling a shape that covers any part of the pad is on it.
-            let covered = shape.covers(
-                std::iter::once(pad.at).chain(pad.outline_points_nm(SAMPLE_STEP_NM)),
-                |p| pad.copper_distance_nm(p) <= 0.0,
-            );
+            let covered = !shape.fill.is_empty()
+                && shape.covers(
+                    std::iter::once(pad.at).chain(pad.outline_points_nm(SAMPLE_STEP_NM)),
+                    |p| pad.copper_distance_nm(p) <= 0.0,
+                );
             let Some((distance, at)) = closest.or(covered.then_some((0.0, pad.at))) else {
                 continue;
             };
-            if !pad.copper_on(copper) {
-                continue;
-            }
             let gap_nm = if covered {
                 0.0
             } else {

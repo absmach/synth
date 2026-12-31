@@ -26,6 +26,14 @@ measurements use the pad's copper envelope and drill offset; for custom pad
 shapes this is a conservative bound. Clearances are not measured on import;
 the board check finds those.
 
+Each via and track is judged by the limit that holds where it lies. Inside a
+named rule area that a rule of the `.kicad_dru` gives a limit of its own
+(imported as an `area` with `limits`), that limit is the one compared: a via
+drilled 0.2 mm in an area whose rule allows 0.2 mm breaks nothing, whatever
+the board-wide rule says. Copper below an area's own limit is reported the
+same way, with the area's name, and listed with `area` set; the line to
+change is then the limit in that `area`.
+
 Until the owner settles it, the stated limit holds. The board's copper is
 then reported by the board check as below the limit, and a net class that
 asks for the smaller size is `E-SYNTH-PROCESS-003`.

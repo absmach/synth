@@ -204,6 +204,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut limits = DesignLimits::default();
     let mut limits_span: Option<Span> = None;
     let mut manufacturer_defs: Vec<crate::ManufacturerDef> = Vec::new();
+    let mut areas: Vec<crate::LimitArea> = Vec::new();
     let mut placement_span: Option<synth_diagnostics::Span> = None;
     // Declared fabrication processes. A set, because declaring the same
     // requirement in two places is a duplicate rather than a conflict.
@@ -240,6 +241,14 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                 } else {
                     limits_span = Some(l.span);
                     limits = ctx.lower_limits(&l.body, "limits");
+                }
+            }
+            StatementAst::Area(a) => {
+                let area = ctx.lower_area(a);
+                if areas.iter().any(|known| known.name == a.name) {
+                    ctx.emit_duplicate_area(&a.name, a.span);
+                } else if let Some(area) = area {
+                    areas.push(area);
                 }
             }
             // With a body it defines a manufacturer; without, it selects one.
@@ -632,6 +641,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         minimum,
         limits,
         manufacturer_defs,
+        areas,
         name: ast.board.name.clone(),
         layers,
         manufacturer,
@@ -2274,6 +2284,57 @@ impl<'a> LowerCtx<'a> {
             .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-016")
             .build(),
         );
+    }
+
+    /// A second area of one name. The first one stands (E-SYNTH-BOARD-018):
+    /// the name is what a rule of the exported board refers to.
+    fn emit_duplicate_area(&mut self, name: &str, again: Span) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new("E-SYNTH-BOARD-018", Severity::Error, "duplicate area name")
+                .location(Location::from_span(self.file.to_string(), again))
+                .expected("one area of each name")
+                .found(format!(
+                    "a second `area \"{name}\" {{ … }}`; the first one stands"
+                ))
+                .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-018")
+                .build(),
+        );
+    }
+
+    /// An `area`: its outline in board coordinates and the limits that hold
+    /// inside it. `None` where a vertex is not a length, which is reported,
+    /// and for an area the parser found no outline in.
+    fn lower_area(&mut self, area: &synth_ast::AreaStmt) -> Option<crate::LimitArea> {
+        // The parser has reported an area with no outline.
+        if area.points.len() < 3 {
+            return None;
+        }
+        let mut polygon = Vec::with_capacity(area.points.len());
+        let mut sound = true;
+        for (x, y) in &area.points {
+            let mut read = |value| {
+                Length::try_from(value)
+                    .map_err(|e| self.emit_unit_error(&e, "area polygon vertex"))
+                    .ok()
+            };
+            match (read(x), read(y)) {
+                (Some(x), Some(y)) => polygon.push((x, y)),
+                _ => sound = false,
+            }
+        }
+        let limits = area
+            .limits
+            .as_ref()
+            .map_or_else(DesignLimits::default, |body| {
+                self.lower_limits(body, "area")
+            });
+        sound.then(|| crate::LimitArea {
+            name: area.name.clone(),
+            polygon,
+            layers: area.layers.clone(),
+            limits,
+            source_span: area.span,
+        })
     }
 
     /// The limits of a `limits` block or a manufacturer definition. One with

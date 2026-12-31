@@ -528,6 +528,17 @@ fn placement_from_sidecar(
     })
 }
 
+/// The placement a sidecar fixes, when it decides where every part goes and
+/// what the board's edge is: the board as imported, or as placed exactly by
+/// hand. `None` when anything is left for the placer.
+#[must_use]
+pub fn fixed_placement(
+    board: &Board,
+    sidecar: &synth_layout::sidecar::SidecarLayout,
+) -> Option<synth_place::Placement> {
+    placement_from_sidecar(board, sidecar)
+}
+
 /// Whether the placement sidecar decides where every part goes and what the
 /// board's edge is. Nothing is left to place then: every export of the design
 /// is the same board.
@@ -2412,7 +2423,12 @@ fn add_fan_outs(
 ) -> Result<String, ExportError> {
     // Poured copper stays out of a jumper's window in the solder mask.
     let pcb_text = crate::mask_windows::apply(&pcb_text, project).unwrap_or(pcb_text);
-    let Some(fan) = crate::fan_out::apply(&pcb_text, &manufacturer_profile(board), project) else {
+    let Some(fan) = crate::fan_out::apply(
+        &pcb_text,
+        &manufacturer_profile(board),
+        project,
+        &board.areas,
+    ) else {
         return Ok(pcb_text);
     };
     let written = std::fs::read_to_string(rules_path).unwrap_or_default();
@@ -2455,6 +2471,10 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
             "(rule \"manufacturer ring around a part's plated hole\"\n  (constraint annular_width (min {ring}mm))\n  (condition \"A.Pad_Type == 'Through-hole'\"))"
         );
     }
+    // The limits of each `area`, after the board's own rules, which they
+    // replace inside the area, and before the rules below, which are each
+    // narrower than a place on the board and so still win there.
+    rules.push_str(&area_rules(board));
     // The named pad areas are emitted with the PCB. Scoping the relaxation to
     // the area, rather than the component courtyard, prevents an unrelated
     // ordinary via below a footprint from inheriting the filled-via process.
@@ -2605,6 +2625,88 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
         );
     }
     rules.push_str(&layer_pin_rules(board, &derived));
+    rules
+}
+
+/// The limits of each `area` as custom rules. Clearance is pairwise (either
+/// object may intersect the area), track width is unary, and the KiCad
+/// `hole_size`/`annular_width` constraints also apply to through-hole pads, so
+/// those constraints must be limited to vias explicitly. An area that states
+/// no limit gets no rule; its rule area is still on the board.
+fn area_rules(board: &Board) -> String {
+    fn sexp_string(value: &str) -> String {
+        crate::sexp::Sexp::str(value)
+            .to_string_pretty()
+            .trim_end()
+            .to_string()
+    }
+
+    fn expression_string(value: &str) -> String {
+        // The expression lives inside an s-expression string, so Sexp handles
+        // the outer quoting. Use the other quote style for names containing
+        // apostrophes, and escape the chosen delimiter and backslashes.
+        let quote = if value.contains('\'') { '"' } else { '\'' };
+        let mut quoted = String::with_capacity(value.len() + 2);
+        quoted.push(quote);
+        for ch in value.chars() {
+            if ch == '\\' || ch == quote {
+                quoted.push('\\');
+            }
+            quoted.push(ch);
+        }
+        quoted.push(quote);
+        quoted
+    }
+
+    fn rule(name: &str, constraints: &[String], condition: &str) -> String {
+        format!(
+            "(rule {}\n{}\n  (condition {}))\n",
+            sexp_string(name),
+            constraints.join("\n"),
+            sexp_string(condition),
+        )
+    }
+
+    fn constraint(kind: &str, limit: Option<synth_ir::Length>) -> Option<String> {
+        Some(format!("  (constraint {kind} (min {}mm))", limit?.to_mm()))
+    }
+
+    let mut rules = String::new();
+    for area in &board.areas {
+        let limits = &area.limits;
+        let area_arg = expression_string(&area.name);
+        let area_a = format!("A.intersectsArea({area_arg})");
+        if let Some(clearance) = constraint("clearance", limits.min_clearance) {
+            let condition = format!("{area_a} || B.intersectsArea({area_arg})");
+            rules.push_str(&rule(
+                &format!("{} clearance", area.name),
+                &[clearance],
+                &condition,
+            ));
+        }
+        if let Some(trace_width) = constraint("track_width", limits.min_trace_width) {
+            rules.push_str(&rule(
+                &format!("{} track width", area.name),
+                &[trace_width],
+                &area_a,
+            ));
+        }
+        let via_constraints: Vec<String> = [
+            constraint("hole_size", limits.min_drill),
+            constraint("via_diameter", limits.min_via_diameter),
+            constraint("annular_width", limits.min_annular_ring),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !via_constraints.is_empty() {
+            rules.push_str(&rule(
+                &format!("{} via limits", area.name),
+                &via_constraints,
+                &format!("A.Type == 'Via' && {area_a}"),
+            ));
+        }
+    }
     rules
 }
 
@@ -3184,6 +3286,109 @@ mod tests {
             text.contains("(xy 17 14)"),
             "the keepout must sit on U1 at 12,14: {text}"
         );
+    }
+
+    /// An `area` is written as a rule area of its own name that forbids
+    /// nothing, on its layers, and its limits as scoped rules that name it, in
+    /// the form KiCad's own example of such a rule has. The board-wide rules
+    /// of the project stay the board's.
+    #[test]
+    fn an_area_exports_scope_correct_rules_and_preserves_names() {
+        let board = board_from(
+            r#"board "b" {
+                layers 4
+                limits { min_clearance 0.125mm min_drill 0.3mm min_via_diameter 0.5mm min_annular_ring 0.1mm }
+                area "underFPGA" {
+                    polygon (138.72782mm, 206.274395mm) (163.52782mm, 206.274395mm) (163.52782mm, 230.474395mm) (138.72782mm, 230.474395mm)
+                    limits { min_clearance 0.1mm  min_drill 0.2mm  min_via_diameter 0.4mm }
+                }
+                area "inner only" {
+                    polygon (2mm, 28mm) (8mm, 28mm) (5mm, 33mm)
+                    layers "In1.Cu", "In2.Cu"
+                    limits { min_trace_width 0.09mm min_annular_ring 0.075mm }
+                }
+                area "underFPGA's north" {
+                    polygon (9mm, 28mm) (14mm, 28mm) (12mm, 33mm)
+                    limits { min_trace_width 0.08mm }
+                }
+                area "named only" { polygon (0mm, 0mm) (1mm, 0mm) (1mm, 1mm) }
+            }"#,
+        );
+        let placement = synth_place::Placement {
+            board_outline: synth_geometry::Rect::from_center_half_extents(
+                synth_geometry::Point::new(0, 0),
+                synth_geometry::mm_to_nm(25.0),
+                synth_geometry::mm_to_nm(25.0),
+            ),
+            components: Vec::new(),
+        };
+        let text = pcb::build_pcb(
+            &board,
+            &placement,
+            &synth_pcb::Routing::default(),
+            &uuid::Uuid::nil(),
+            &std::collections::HashMap::new(),
+            &[],
+            &[],
+        )
+        .expect("the board builds")
+        .to_string_pretty();
+        let read = synth_drc::pcb_read::PcbBoard::parse(&text).expect("the board reads");
+        let zone = |name: &str| {
+            read.zones
+                .iter()
+                .find(|zone| zone.name.as_deref() == Some(name))
+                .unwrap_or_else(|| panic!("no rule area `{name}`: {text}"))
+        };
+        let fpga = zone("underFPGA");
+        assert!(fpga.rule_area);
+        assert!(
+            fpga.keepout.values().all(|value| value == "allowed"),
+            "{:?}",
+            fpga.keepout
+        );
+        assert_eq!(fpga.layers, ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]);
+        let corners: Vec<(i64, i64)> = fpga.outlines[0]
+            .1
+            .iter()
+            .map(|point| (point.x_nm, point.y_nm))
+            .collect();
+        assert_eq!(corners[0], (138_727_820, 206_274_395));
+        assert_eq!(corners[2], (163_527_820, 230_474_395));
+        assert_eq!(zone("inner only").layers, ["In1.Cu", "In2.Cu"]);
+        assert_eq!(zone("inner only").outlines[0].1.len(), 3);
+        assert!(zone("named only").rule_area);
+
+        let rules = design_rules(&manufacturer_profile(&board), &board);
+        assert!(
+            rules.contains(
+                "(rule \"underFPGA clearance\"\n  (constraint clearance (min 0.1mm))\n  (condition \"A.intersectsArea('underFPGA') || B.intersectsArea('underFPGA')\"))\n"
+            ),
+            "{rules}"
+        );
+        assert!(
+            rules.contains(
+                "(rule \"underFPGA via limits\"\n  (constraint hole_size (min 0.2mm))\n  (constraint via_diameter (min 0.4mm))\n  (condition \"A.Type == 'Via' && A.intersectsArea('underFPGA')\"))\n"
+            ),
+            "{rules}"
+        );
+        assert!(rules.contains(
+            "(rule \"inner only track width\"\n  (constraint track_width (min 0.09mm))\n  (condition \"A.intersectsArea('inner only')\"))\n"
+        ), "{rules}");
+        assert!(rules.contains(
+            "(rule \"inner only via limits\"\n  (constraint annular_width (min 0.075mm))\n  (condition \"A.Type == 'Via' && A.intersectsArea('inner only')\"))\n"
+        ), "{rules}");
+        assert!(rules.contains(
+            "(rule \"underFPGA's north track width\"\n  (constraint track_width (min 0.08mm))\n  (condition \"A.intersectsArea(\\\"underFPGA's north\\\")\"))\n"
+        ), "{rules}");
+        // No limits, no rule; one rule an area.
+        assert!(!rules.contains("named only"), "{rules}");
+        assert_eq!(rules.matches("intersectsArea('underFPGA')").count(), 3);
+        // The board-wide rules of the project are the board's own.
+        let project = design_settings(&board)["design_settings"]["rules"].clone();
+        assert_eq!(project["min_through_hole_diameter"], 0.3, "{project}");
+        assert_eq!(project["min_clearance"], 0.125, "{project}");
+        assert_eq!(project["min_via_diameter"], 0.5, "{project}");
     }
 
     #[test]

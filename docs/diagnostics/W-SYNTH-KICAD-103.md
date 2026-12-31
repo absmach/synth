@@ -25,7 +25,12 @@ Common cases and what each means:
 | `` `microvia_diameter` … is not part of Synth's net-class model`` | Microvias and bus widths have no Synth equivalent | Keep them in KiCad, or use the class values Synth can express |
 | `the rule area's polygon is imported as a circle` | Synth keepouts are circular | Check the covered region, or re-draw the keepout |
 | `the rule area also keeps out` | A Synth keepout only blocks tracks and vias | Keep the extra restriction in KiCad |
-| `the rule area allows tracks or vias` | A Synth keepout always blocks both | Keep the rule in KiCad, or narrow it |
+| `the rule area allows tracks or vias` | A Synth keepout always blocks both. A rule area with a name that forbids nothing is not reported this way: it is imported as an `area` | Give the area a name if rules refer to it, keep the rule in KiCad, or narrow it |
+| `the condition has a part that is not a test of a named area` | A rule on a named area maps onto an `area` only where its whole condition is area tests joined by <code>&#124;&#124;</code> | Keep the rule in `.kicad_dru`, or state the limit in the `area` yourself |
+| `the rule is held to` | A rule on a named area that applies to some layers only, or only warns | Keep the rule in `.kicad_dru` |
+| `an area's limits cannot say` | A constraint an `area` has no limit for, or its `max` or `opt`; the entry says whether the rest of the rule was imported | Keep that constraint in `.kicad_dru` |
+| `the rule names …, which is not a rule area` | The rule's limits were not imported for that name | Draw the rule area in KiCad, or remove the name from the rule |
+| `a second rule area of this name` | A Synth area's name is its own; only the first was imported | Give each rule area its own name and name each in the rule |
 | `no net is assigned to this class` | A `.kicad_dru` rule mapped onto a class no net belongs to | Assign the nets with `class "NAME"`, or keep the rule in KiCad |
 | `the component is on the board but not in the schematic` | The board is ahead of the drawing | Review the imported part; it is still on the board |
 | `the board declares no stackup` | The exporter's default thickness applies | Declare a `stackup` in the source if the real stack matters |
@@ -35,6 +40,7 @@ Common cases and what each means:
 | `the footprint is marked do-not-populate` | Synth has no DNP attribute, so the part is imported as populated | Remove it from the BOM yourself, or leave it unplaced in KiCad |
 | `the board has no Edge.Cuts` | No outline was imported; the export is auto-sized | Add a closed outline on Edge.Cuts |
 | `Edge.Cuts chain(s) did not close` | No outline was imported; the export is auto-sized | Close the gap, or accept that only closed loops bound the board |
+| `Edge.Cuts chain(s) did not close and were left out` | A closed boundary holds every part, so it is the outline; the open chains beside it are not on the exported board | Remove the stray lines from Edge.Cuts, or close them if they are meant as cutouts |
 | `the board outline is not a rectangle at the origin` | Only a rectangle at the origin can be an `outline` statement; the polygon is in the placement sidecar | Nothing to do: a normal export reproduces the sidecar polygon |
 | `clearance` is scoped by a condition Synth cannot express | Only `A.NetClass == 'NAME'` rules map onto a net class | Keep the rule in `.kicad_dru`, or apply it per class |
 | `Synth stackups cover 2, 4 or 6 copper layers` | The board's layer count is outside the stackup rule | Keep the stackup in KiCad; Synth routes with its default |

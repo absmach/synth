@@ -87,6 +87,23 @@ impl DesignLimits {
         *self == Self::default()
     }
 
+    /// Put each limit `over` states in place of this one's.
+    pub fn overlay(&mut self, over: &Self) {
+        let set = |own: &mut Option<Length>, other: Option<Length>| {
+            if other.is_some() {
+                *own = other;
+            }
+        };
+        set(&mut self.min_trace_width, over.min_trace_width);
+        set(&mut self.min_clearance, over.min_clearance);
+        set(&mut self.min_via_diameter, over.min_via_diameter);
+        set(&mut self.min_drill, over.min_drill);
+        set(&mut self.min_annular_ring, over.min_annular_ring);
+        set(&mut self.min_pth_annular_ring, over.min_pth_annular_ring);
+        set(&mut self.min_hole_clearance, over.min_hole_clearance);
+        set(&mut self.min_edge_clearance, over.min_edge_clearance);
+    }
+
     /// Each limit by the name the source gives it, stated or not, in the
     /// order they are documented.
     #[must_use]
@@ -111,6 +128,153 @@ pub struct ManufacturerDef {
     pub name: String,
     pub limits: DesignLimits,
     pub source_span: Span,
+}
+
+/// A named part of the board with limits of its own
+/// (`area "underFPGA" { polygon …  limits { … } }`). Inside it each limit it
+/// states replaces the board's, looser or stricter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LimitArea {
+    pub name: String,
+    /// The outline, in board coordinates: the frame of the part placements.
+    pub polygon: Vec<(Length, Length)>,
+    /// Copper layers the area covers; empty means every copper layer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
+    /// The limits that hold inside the area. One left out is the board's.
+    #[serde(default, skip_serializing_if = "DesignLimits::is_empty")]
+    pub limits: DesignLimits,
+    pub source_span: Span,
+}
+
+// Board coordinates are nanometres far inside what an f64 holds exactly.
+#[allow(clippy::cast_precision_loss)]
+impl LimitArea {
+    /// Whether the area covers `layer`. `None` asks for copper that is on
+    /// every layer, as a through via is.
+    #[must_use]
+    pub fn covers_layer(&self, layer: Option<&str>) -> bool {
+        match layer {
+            Some(layer) if !self.layers.is_empty() => self.layers.iter().any(|own| own == layer),
+            _ => true,
+        }
+    }
+
+    /// Whether the point lies inside the outline or on it.
+    #[must_use]
+    pub fn contains(&self, x_nm: i64, y_nm: i64) -> bool {
+        let (px, py) = (x_nm as f64, y_nm as f64);
+        let mut inside = false;
+        for (a, b) in self.edges() {
+            if (a.1 > py) != (b.1 > py) && px < (b.0 - a.0) * (py - a.1) / (b.1 - a.1) + a.0 {
+                inside = !inside;
+            }
+        }
+        inside || self.edge_distance_nm((px, py), (px, py)) <= 0.5
+    }
+
+    /// Whether a track from `start` to `end`, `reach_nm` to each side of its
+    /// centre line, has any part in the area. A via is a track of no length
+    /// with half its diameter as the reach. This is what KiCad's
+    /// `intersectsArea` asks.
+    #[must_use]
+    pub fn meets(&self, start: (i64, i64), end: (i64, i64), reach_nm: i64) -> bool {
+        if self.contains(start.0, start.1) || self.contains(end.0, end.1) {
+            return true;
+        }
+        let start = (start.0 as f64, start.1 as f64);
+        let end = (end.0 as f64, end.1 as f64);
+        self.edge_distance_nm(start, end) <= reach_nm as f64
+    }
+
+    fn edges(&self) -> impl Iterator<Item = ((f64, f64), (f64, f64))> + '_ {
+        let point = |index: usize| {
+            let (x, y) = self.polygon[index % self.polygon.len()];
+            (x.0 as f64, y.0 as f64)
+        };
+        (0..self.polygon.len()).map(move |index| (point(index), point(index + 1)))
+    }
+
+    /// The least distance from the segment to the outline.
+    fn edge_distance_nm(&self, start: (f64, f64), end: (f64, f64)) -> f64 {
+        self.edges()
+            .map(|edge| segment_distance((start, end), edge))
+            .fold(f64::INFINITY, f64::min)
+    }
+}
+
+/// [`Board::area_limits_for`] over a list of areas, for a consumer that
+/// carries the areas without the board.
+#[must_use]
+pub fn area_limits_for(
+    areas: &[LimitArea],
+    start: (i64, i64),
+    end: (i64, i64),
+    reach_nm: i64,
+    layer: Option<&str>,
+) -> DesignLimits {
+    let mut held = DesignLimits::default();
+    for area in areas {
+        if area.limits.is_empty() || !area.covers_layer(layer) || !area.meets(start, end, reach_nm)
+        {
+            continue;
+        }
+        held.overlay(&area.limits);
+    }
+    held
+}
+
+impl DesignLimits {
+    /// The narrowest ring these limits state for a via: the ring itself, or
+    /// where they state a smallest via and a smallest hole and no ring, what
+    /// that via leaves round that hole, when it is narrower than `board_nm`.
+    /// `None` where they state neither, and the board's ring holds.
+    #[must_use]
+    pub fn via_ring_nm(&self, board_nm: i64) -> Option<i64> {
+        self.min_annular_ring.map(|ring| ring.0).or_else(|| {
+            let (via, hole) = (self.min_via_diameter?, self.min_drill?);
+            Some(((via.0 - hole.0) / 2).min(board_nm))
+        })
+    }
+}
+
+/// The least distance between two segments.
+fn segment_distance(first: ((f64, f64), (f64, f64)), second: ((f64, f64), (f64, f64))) -> f64 {
+    type At = (f64, f64);
+    // Which side of the line from `from` to `to` the point is on.
+    let side = |from: At, to: At, point: At| {
+        (to.0 - from.0) * (point.1 - from.1) - (to.1 - from.1) * (point.0 - from.0)
+    };
+    let (first_start, first_end) = (
+        side(second.0, second.1, first.0),
+        side(second.0, second.1, first.1),
+    );
+    let (second_start, second_end) = (
+        side(first.0, first.1, second.0),
+        side(first.0, first.1, second.1),
+    );
+    // Each segment's ends lie on opposite sides of the other: they cross.
+    if (first_start > 0.0) != (first_end > 0.0)
+        && (second_start > 0.0) != (second_end > 0.0)
+        && first_start != first_end
+        && second_start != second_end
+    {
+        return 0.0;
+    }
+    let to_segment = |point: At, (start, end): (At, At)| {
+        let (dx, dy) = (end.0 - start.0, end.1 - start.1);
+        let length = dx * dx + dy * dy;
+        let along = if length > 0.0 {
+            (((point.0 - start.0) * dx + (point.1 - start.1) * dy) / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (point.0 - start.0 - along * dx).hypot(point.1 - start.1 - along * dy)
+    };
+    to_segment(first.0, second)
+        .min(to_segment(first.1, second))
+        .min(to_segment(second.0, first))
+        .min(to_segment(second.1, first))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -165,6 +329,10 @@ pub struct Board {
     /// source order, the board's own file and the files it imports alike.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manufacturer_defs: Vec<ManufacturerDef>,
+    /// Named parts of the board with limits of their own (`area "…" { … }`),
+    /// in source order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<LimitArea>,
     pub components: Vec<Component>,
     pub nets: Vec<Net>,
     pub diff_pairs: Vec<DiffPair>,
@@ -1310,6 +1478,22 @@ impl Component {
 }
 
 impl Board {
+    /// The limits the board's areas state for a track from `start` to `end`
+    /// that reaches `reach_nm` to each side, on `layer` (`None` for a via,
+    /// which is on every layer). Each limit is that of the last area stating
+    /// it that the copper has any part in, as KiCad takes the last rule that
+    /// matches; one no such area states is `None`, and the board's holds.
+    #[must_use]
+    pub fn area_limits_for(
+        &self,
+        start: (i64, i64),
+        end: (i64, i64),
+        reach_nm: i64,
+        layer: Option<&str>,
+    ) -> DesignLimits {
+        area_limits_for(&self.areas, start, end, reach_nm, layer)
+    }
+
     /// The source definition the board's `manufacturer` selects, if it names
     /// one. Names compare without regard to case, as the built-in profile
     /// names do.

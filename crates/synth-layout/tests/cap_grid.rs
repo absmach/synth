@@ -120,6 +120,7 @@ fn board(name: &str, components: Vec<Component>, nets: Vec<Net>) -> Board {
         minimum: synth_ir::DesignMinimum::default(),
         limits: synth_ir::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
+        areas: Vec::new(),
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,
