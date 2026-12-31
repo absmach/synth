@@ -13,7 +13,7 @@ boards, without an assembly or fabrication package.
 - [Parity, DRC, exported schematic, and ERC evidence](evidence/)
 - [Review status](review-rework-evidence.md)
 
-**Status: unverified prototype.** KiCad 10.0.9 DRC records 22 errors,
+**Status: unverified prototype.** KiCad 10.0.9 DRC records 18 errors,
 including three unconnected ground-zone items, plus 53
 warnings. The source-exported schematic now has two ERC warnings: BSS138 symbol
 mismatches that need review against the part pin map. CPU/PCH land

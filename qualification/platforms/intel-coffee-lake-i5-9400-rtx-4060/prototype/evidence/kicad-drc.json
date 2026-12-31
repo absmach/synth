@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-31T12:06:55",
+    "date": "2026-12-31T12:16:54",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -151,29 +151,6 @@
             "type": "solder_mask_bridge"
         },
         {
-            "description": "Rear solder mask aperture bridges items with different nets",
-            "items": [
-                {
-                    "description": "Via [PCH_RTCX2] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 144.8,
-                        "y": 185.1
-                    },
-                    "uuid": "3bb14d22-c17c-5c2b-bbb7-812f43878f7a"
-                },
-                {
-                    "description": "Pad 2 [PCH_VCCPRIM_1P05] of L10 on B.Cu",
-                    "pos": {
-                        "x": 144.075,
-                        "y": 185.0
-                    },
-                    "uuid": "97db734d-c02f-5e5c-871f-75d881fe2ff7"
-                }
-            ],
-            "severity": "error",
-            "type": "solder_mask_bridge"
-        },
-        {
             "description": "Courtyards overlap",
             "items": [
                 {
@@ -246,6 +223,75 @@
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0250 mm)",
             "items": [
                 {
+                    "description": "Via [net_249] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 135.0,
+                        "y": 95.4
+                    },
+                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
+                },
+                {
+                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
+                    "pos": {
+                        "x": 135.0625,
+                        "y": 94.95
+                    },
+                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.1000 mm)",
+            "items": [
+                {
+                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
+                    "pos": {
+                        "x": 135.0625,
+                        "y": 94.95
+                    },
+                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
+                },
+                {
+                    "description": "Via [net_249] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 135.0,
+                        "y": 95.4
+                    },
+                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0415 mm)",
+            "items": [
+                {
+                    "description": "Track [PCH_SLP_S3_N] on F.Cu, length 19.0000 mm",
+                    "pos": {
+                        "x": 132.25,
+                        "y": 177.95
+                    },
+                    "uuid": "23b3e2e4-0165-56e9-b630-128a96f00c28"
+                },
+                {
+                    "description": "Pad BD49 [VCCRTC] of U2 on F.Cu",
+                    "pos": {
+                        "x": 135.925,
+                        "y": 177.675
+                    },
+                    "uuid": "66fdde73-5dc3-5511-b7f4-15b270860061"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0250 mm)",
+            "items": [
+                {
                     "description": "Track [net_290] on In10.Cu, length 27.3000 mm",
                     "pos": {
                         "x": 118.2,
@@ -283,52 +329,6 @@
                         "y": 147.3
                     },
                     "uuid": "45875461-2bcc-5d0f-b107-655bb15d71da"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.2200 mm)",
-            "items": [
-                {
-                    "description": "Via [PCH_RTCX2] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 144.8,
-                        "y": 185.1
-                    },
-                    "uuid": "3bb14d22-c17c-5c2b-bbb7-812f43878f7a"
-                },
-                {
-                    "description": "Pad 2 [PCH_VCCPRIM_1P05] of L10 on B.Cu",
-                    "pos": {
-                        "x": 144.075,
-                        "y": 185.0
-                    },
-                    "uuid": "97db734d-c02f-5e5c-871f-75d881fe2ff7"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Pad 2 [PCH_VCCPRIM_1P05] of L10 on B.Cu",
-                    "pos": {
-                        "x": 144.075,
-                        "y": 185.0
-                    },
-                    "uuid": "97db734d-c02f-5e5c-871f-75d881fe2ff7"
-                },
-                {
-                    "description": "Via [PCH_RTCX2] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 144.8,
-                        "y": 185.1
-                    },
-                    "uuid": "3bb14d22-c17c-5c2b-bbb7-812f43878f7a"
                 }
             ],
             "severity": "error",
@@ -381,27 +381,50 @@
             "type": "clearance"
         },
         {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0415 mm)",
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0121 mm)",
             "items": [
                 {
-                    "description": "Track [PCH_SLP_S3_N] on F.Cu, length 19.0000 mm",
+                    "description": "Via [net_63] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 132.25,
-                        "y": 177.95
+                        "x": 103.5,
+                        "y": 108.3
                     },
-                    "uuid": "23b3e2e4-0165-56e9-b630-128a96f00c28"
+                    "uuid": "931f3c39-5c6c-5180-8b54-0d5537f6e82b"
                 },
                 {
-                    "description": "Pad BD49 [VCCRTC] of U2 on F.Cu",
+                    "description": "Track [net_254] on In4.Cu, length 52.8916 mm",
                     "pos": {
-                        "x": 135.925,
-                        "y": 177.675
+                        "x": 114.9,
+                        "y": 96.6
                     },
-                    "uuid": "66fdde73-5dc3-5511-b7f4-15b270860061"
+                    "uuid": "a86abf15-c395-5459-b879-9913e00adcec"
                 }
             ],
             "severity": "error",
             "type": "clearance"
+        },
+        {
+            "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.0871 mm)",
+            "items": [
+                {
+                    "description": "Track [net_254] on In4.Cu, length 52.8916 mm",
+                    "pos": {
+                        "x": 114.9,
+                        "y": 96.6
+                    },
+                    "uuid": "a86abf15-c395-5459-b879-9913e00adcec"
+                },
+                {
+                    "description": "Via [net_63] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 103.5,
+                        "y": 108.3
+                    },
+                    "uuid": "931f3c39-5c6c-5180-8b54-0d5537f6e82b"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
         },
         {
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0865 mm)",
@@ -473,75 +496,6 @@
             "type": "hole_clearance"
         },
         {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0121 mm)",
-            "items": [
-                {
-                    "description": "Via [net_63] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 103.5,
-                        "y": 108.3
-                    },
-                    "uuid": "931f3c39-5c6c-5180-8b54-0d5537f6e82b"
-                },
-                {
-                    "description": "Track [net_254] on In4.Cu, length 52.8916 mm",
-                    "pos": {
-                        "x": 114.9,
-                        "y": 96.6
-                    },
-                    "uuid": "a86abf15-c395-5459-b879-9913e00adcec"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.0871 mm)",
-            "items": [
-                {
-                    "description": "Track [net_254] on In4.Cu, length 52.8916 mm",
-                    "pos": {
-                        "x": 114.9,
-                        "y": 96.6
-                    },
-                    "uuid": "a86abf15-c395-5459-b879-9913e00adcec"
-                },
-                {
-                    "description": "Via [net_63] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 103.5,
-                        "y": 108.3
-                    },
-                    "uuid": "931f3c39-5c6c-5180-8b54-0d5537f6e82b"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0250 mm)",
-            "items": [
-                {
-                    "description": "Via [net_249] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 135.0,
-                        "y": 95.4
-                    },
-                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
-                },
-                {
-                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
-                    "pos": {
-                        "x": 135.0625,
-                        "y": 94.95
-                    },
-                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
             "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.1000 mm)",
             "items": [
                 {
@@ -559,52 +513,6 @@
                         "y": 95.4
                     },
                     "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
-                    "pos": {
-                        "x": 135.0625,
-                        "y": 94.95
-                    },
-                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
-                },
-                {
-                    "description": "Via [net_249] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 135.0,
-                        "y": 95.4
-                    },
-                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.1500 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Pad 2 [PCH_VCCPRIM_1P05] of L10 on B.Cu",
-                    "pos": {
-                        "x": 144.075,
-                        "y": 185.0
-                    },
-                    "uuid": "97db734d-c02f-5e5c-871f-75d881fe2ff7"
-                },
-                {
-                    "description": "Via [PCH_RTCX2] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 144.8,
-                        "y": 185.1
-                    },
-                    "uuid": "3bb14d22-c17c-5c2b-bbb7-812f43878f7a"
                 }
             ],
             "severity": "error",
