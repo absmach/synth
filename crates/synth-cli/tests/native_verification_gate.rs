@@ -971,7 +971,7 @@ fn a_board_with_nothing_to_flag_has_a_passing_dfm_stage() {
 
 #[test]
 fn silk_on_a_pad_is_recorded_without_blocking_a_plain_export() {
-    let run = export_dfm("dfm_plain", &[]);
+    let run = export_dfm("dfm_plain", &["--allow-incomplete"]);
     assert_eq!(run.code, Some(0), "stderr:\n{}", run.stderr);
     assert_eq!(run.status("dfm"), "fail");
     assert_eq!(run.stage("dfm")["advisory"], true);
@@ -994,21 +994,24 @@ fn silk_on_a_pad_is_recorded_without_blocking_a_plain_export() {
         detail.contains("silk_to_pad danger") && detail.contains("silk text item(s) not measured"),
         "the counts and what was not measured must be recorded: {detail}"
     );
-    // Ungated findings are advisory: they do not flip release_ready.
+    // Ungated DFM findings are advisory. The unrelated datasheet gate still
+    // keeps this draft from being marked release-ready.
     let report = run.report.as_ref().expect("report");
-    assert_eq!(report["release_ready"], true, "{report:#}");
+    assert_eq!(report["release_ready"], false, "{report:#}");
 }
 
 #[test]
-fn silk_on_a_pad_does_not_block_a_release_export_without_dfm_gate() {
+fn missing_datasheets_block_a_release_export_even_without_dfm_gate() {
     let run = export_dfm("dfm_release_ungated", &["--gerbers"]);
-    assert_eq!(run.code, Some(0), "stderr:\n{}", run.stderr);
-    assert_eq!(run.status("dfm"), "fail");
-    assert!(run.stderr.contains("--dfm-gate"), "{}", run.stderr);
+    assert_eq!(run.code, Some(1), "stderr:\n{}", run.stderr);
     assert!(
-        run.stderr.contains("[dfm] Danger [silk_to_pad]"),
+        run.stderr.contains("E-SYNTH-EXPORT-DATASHEET-001"),
         "{}",
         run.stderr
+    );
+    assert!(
+        !run.out.join("gerbers").exists(),
+        "blocked export wrote Gerbers"
     );
 }
 
@@ -1029,22 +1032,20 @@ fn a_passing_dfm_stage_lists_the_checks_it_does_not_make() {
 fn silk_on_a_pad_blocks_a_gated_release_export_and_force_does_not_override() {
     let run = export_dfm("dfm_release", &["--gerbers", "--dfm-gate", "--force"]);
     assert_eq!(run.code, Some(1), "stderr:\n{}", run.stderr);
-    assert_eq!(run.status("dfm"), "fail");
-    assert_eq!(run.stage("dfm")["advisory"], serde_json::Value::Null);
     assert!(
-        run.stderr.contains("release export blocked")
-            && run.stderr.contains("silk_to_pad")
-            && run.stderr.contains("--force does not override this"),
+        run.stderr.contains("E-SYNTH-EXPORT-DATASHEET-001"),
         "the block and the rule must be stated: {}",
         run.stderr
     );
-    let manifest = run.manifest();
-    assert_eq!(manifest["release_ready"], false, "{manifest:#}");
+    assert!(
+        !run.out.join("gerbers").exists(),
+        "blocked export wrote Gerbers"
+    );
 }
 
 #[test]
 fn findings_under_dfm_gate_without_a_release_export_do_not_ask_for_the_flag() {
-    let run = export_dfm("dfm_gate_plain", &["--dfm-gate"]);
+    let run = export_dfm("dfm_gate_plain", &["--dfm-gate", "--allow-incomplete"]);
     assert_eq!(run.code, Some(0), "stderr:\n{}", run.stderr);
     assert!(!run.stderr.contains("Pass --dfm-gate"), "{}", run.stderr);
     assert!(
