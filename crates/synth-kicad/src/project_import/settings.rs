@@ -29,6 +29,9 @@ pub(crate) struct NetClasses {
     pub limits: Vec<(&'static str, f64)>,
     /// The stated limits the board's own copper breaks.
     pub mismatches: Vec<LimitMismatch>,
+    /// The board's named rule areas, each with the limits the rules of its
+    /// `.kicad_dru` state for copper inside it.
+    pub areas: Vec<synth_ir::LimitArea>,
     /// The project file, for diagnostics.
     file: String,
 }
@@ -408,6 +411,10 @@ pub struct LimitMismatch {
     /// The finding the board check raises for them, which an `override`
     /// names.
     pub finding: String,
+    /// The area whose own limit the items break, where it is an area's and
+    /// not the board's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
 }
 
 impl LimitMismatch {
@@ -430,17 +437,71 @@ impl LimitMismatch {
     }
 }
 
-/// The sizes of the board's own copper that a stated limit bounds, in nm.
+/// The board's own copper that a stated limit bounds, each piece with where
+/// it lies, since an area may state a limit of its own. Sizes in nm.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct CopperSizes {
-    pub via_diameters: Vec<i64>,
-    pub via_drills: Vec<i64>,
-    pub via_rings: Vec<i64>,
-    /// Drills in through-hole and non-plated through-hole pads.
+    pub vias: Vec<ViaSize>,
+    pub tracks: Vec<TrackSize>,
+    /// Drills in through-hole and non-plated through-hole pads. A part's
+    /// hole is held to the board's limit wherever it lies, as the board
+    /// check holds it.
     pub pad_drills: Vec<i64>,
     /// Conservative minimum ring widths around plated through-hole pads.
     pub pth_pad_rings: Vec<i64>,
-    pub track_widths: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ViaSize {
+    pub at: (i64, i64),
+    pub diameter: i64,
+    pub drill: i64,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct TrackSize {
+    /// The points the track's centre line runs through: its two ends, and
+    /// the middle of an arc between them.
+    pub path: Vec<(i64, i64)>,
+    pub width: i64,
+    pub layer: String,
+}
+
+/// One piece of copper as a limit sees it: the size the limit bounds, the
+/// points its centre line runs through, how far it reaches to each side, and
+/// its layer (`None` for a via, which is on all of them).
+struct Piece<'a> {
+    size: i64,
+    path: Vec<(i64, i64)>,
+    reach: i64,
+    layer: Option<&'a str>,
+}
+
+/// The stated limit a piece of copper is held to: the last area it has any
+/// part in that states the limit, as KiCad takes the last rule that matches,
+/// or else the board's own. `None` where neither states one.
+fn limit_held<'a>(
+    limit: &str,
+    board_mm: Option<f64>,
+    areas: &'a [synth_ir::LimitArea],
+    path: &[(i64, i64)],
+    reach: i64,
+    layer: Option<&str>,
+) -> Option<(Option<&'a str>, i64)> {
+    let own = areas.iter().rev().find_map(|area| {
+        let stated = area
+            .limits
+            .entries()
+            .iter()
+            .find(|(name, _)| *name == limit)
+            .and_then(|(_, stated)| *stated)?;
+        let meets = || {
+            path.windows(2).any(|leg| area.meets(leg[0], leg[1], reach))
+                || path.len() == 1 && area.meets(path[0], path[0], reach)
+        };
+        (area.covers_layer(layer) && meets()).then_some((Some(area.name.as_str()), stated.0))
+    });
+    own.or_else(|| board_mm.map(|mm| (None, synth_geometry::mm_to_nm(mm))))
 }
 
 impl NetClasses {
@@ -452,97 +513,202 @@ impl NetClasses {
     /// DRC and nowhere else. Which of the two is right is the owner's to say,
     /// so the stated limit stays as written and the mismatch is reported,
     /// with both ways to settle it.
+    ///
+    /// Each piece is held to the limit that holds where it lies: inside an
+    /// area that states the limit, the area's. A via drilled 0.2 mm under a
+    /// rule that allows 0.2 mm there breaks nothing.
     pub(crate) fn check_limits_against(&mut self, copper: &CopperSizes, report: &mut ImportReport) {
-        let mut drill_sizes = copper.via_drills.clone();
-        drill_sizes.extend_from_slice(&copper.pad_drills);
-        let compared: [(&str, &str, &str, &str, &[i64]); 5] = [
+        let areas = self.areas.clone();
+        let areas = areas.as_slice();
+        // The limit, what breaks it (one, several), what breaks it inside an
+        // area (one, several), and the finding the board check raises.
+        let compared: [(&str, [&str; 2], [&str; 2], &str); 5] = [
             (
                 "min_trace_width",
-                "track",
-                "tracks",
+                ["track", "tracks"],
+                ["track", "tracks"],
                 "track_width",
-                &copper.track_widths,
             ),
             (
                 "min_via_diameter",
-                "via",
-                "vias",
+                ["via", "vias"],
+                ["via", "vias"],
                 "via_diameter",
-                &copper.via_diameters,
             ),
             (
                 "min_drill",
-                "via or part hole",
-                "vias or part holes",
+                ["via or part hole", "vias or part holes"],
+                ["via", "vias"],
                 "drill_out_of_range",
-                &drill_sizes,
             ),
             (
                 "min_annular_ring",
-                "via annular ring",
-                "via annular rings",
+                ["via annular ring", "via annular rings"],
+                ["via annular ring", "via annular rings"],
                 "annular_width",
-                &copper.via_rings,
             ),
             (
                 "min_pth_annular_ring",
-                "plated through-hole pad ring",
-                "plated through-hole pad rings",
+                [
+                    "plated through-hole pad ring",
+                    "plated through-hole pad rings",
+                ],
+                [
+                    "plated through-hole pad ring",
+                    "plated through-hole pad rings",
+                ],
                 "annular_width",
-                &copper.pth_pad_rings,
             ),
         ];
-        for (limit, singular, plural, finding, sizes) in compared {
-            let Some((_, stated_mm)) = self.limits.iter().find(|(name, _)| *name == limit) else {
-                continue;
-            };
-            let limit_nm = synth_geometry::mm_to_nm(*stated_mm);
-            let rings_allow_zero = matches!(limit, "min_annular_ring" | "min_pth_annular_ring");
-            let below = sizes
+        for (limit, board_words, area_words, finding) in compared {
+            let board_mm = self
+                .limits
                 .iter()
-                .filter(|size| (**size > 0 || rings_allow_zero) && **size < limit_nm);
-            let Some(least) = below.clone().min() else {
-                continue;
+                .find(|(name, _)| *name == limit)
+                .map(|(_, mm)| *mm);
+            let rings_allow_zero = matches!(limit, "min_annular_ring" | "min_pth_annular_ring");
+            // Each piece's size and where it lies, for this limit.
+            let pieces: Vec<Piece<'_>> = match limit {
+                "min_trace_width" => copper
+                    .tracks
+                    .iter()
+                    .map(|track| Piece {
+                        size: track.width,
+                        path: track.path.clone(),
+                        reach: track.width / 2,
+                        layer: Some(track.layer.as_str()),
+                    })
+                    .collect(),
+                "min_pth_annular_ring" => Vec::new(),
+                _ => copper
+                    .vias
+                    .iter()
+                    .filter_map(|via| {
+                        let size = match limit {
+                            "min_via_diameter" => via.diameter,
+                            "min_drill" => via.drill,
+                            _ if via.diameter > 0 && via.drill > 0 => {
+                                ((via.diameter - via.drill) / 2).max(0)
+                            }
+                            _ => return None,
+                        };
+                        Some(Piece {
+                            size,
+                            path: vec![via.at],
+                            reach: via.diameter / 2,
+                            layer: None,
+                        })
+                    })
+                    .collect(),
             };
-            let items = below.count();
+            // The holes and rings of parts: held to the board's own limit
+            // wherever they lie.
+            let part_sizes: &[i64] = match limit {
+                "min_drill" => &copper.pad_drills,
+                "min_pth_annular_ring" => &copper.pth_pad_rings,
+                _ => &[],
+            };
+            let counts = |size: i64| size > 0 || rings_allow_zero && size == 0;
+            // Below the limit, by who states it: the board first, then each
+            // area in the order written. The stated limit, the smallest size
+            // found and how many.
+            // Each piece that counts, with who states its limit and the limit.
+            let mut held: Vec<(Option<&str>, i64, i64)> = Vec::new();
+            for Piece {
+                size,
+                path,
+                reach,
+                layer,
+            } in pieces
+            {
+                if !counts(size) {
+                    continue;
+                }
+                if let Some((area, limit_nm)) =
+                    limit_held(limit, board_mm, areas, &path, reach, layer)
+                {
+                    held.push((area, limit_nm, size));
+                }
+            }
+            if let Some(board_mm) = board_mm {
+                let limit_nm = synth_geometry::mm_to_nm(board_mm);
+                held.extend(
+                    part_sizes
+                        .iter()
+                        .filter(|size| counts(**size))
+                        .map(|size| (None, limit_nm, *size)),
+                );
+            }
+            let mut below: Vec<(Option<&str>, i64, i64, usize)> = Vec::new();
+            for (area, limit_nm, size) in held {
+                if size >= limit_nm {
+                    continue;
+                }
+                match below.iter_mut().find(|(known, ..)| *known == area) {
+                    Some((_, _, least, items)) => {
+                        *least = (*least).min(size);
+                        *items += 1;
+                    }
+                    None => below.push((area, limit_nm, size, 1)),
+                }
+            }
+            below.sort_by_key(|(area, ..)| {
+                area.map_or(0, |name| {
+                    1 + areas.iter().position(|area| area.name == name).unwrap_or(0)
+                })
+            });
             let kicad_rule = LIMIT_RULES
                 .iter()
                 .find(|(name, _)| *name == limit)
                 .map_or("", |(_, key)| key);
-            let mismatch = LimitMismatch {
-                limit: limit.to_string(),
-                kicad_rule: kicad_rule.to_string(),
-                stated_mm: *stated_mm,
-                found_mm: synth_geometry::nm_to_mm(*least),
-                items,
-                what: if items == 1 {
-                    singular.to_string()
+            for (area, limit_nm, least, items) in below {
+                let words = if area.is_some() {
+                    area_words
                 } else {
-                    plural.to_string()
-                },
-                finding: finding.to_string(),
-            };
-            let resolution = mismatch.override_line().map_or_else(
-                || "the measured ring has no positive width; correct the pad geometry before continuing".to_string(),
-                |line| format!(
-                    "Either change it to `{}`, or keep it and write `{line}`",
-                    mismatch.limit_line()
-                ),
-            );
-            report.warn_in(
-                &self.file,
-                "W-SYNTH-KICAD-110",
-                "limits",
-                limit,
-                format!(
-                    "the board's own copper breaks the limit its project states: `{limit}` ({kicad_rule}) is {:.3} mm and {} {} below it, the smallest {:.3} mm. The stated limit was written unchanged. {resolution}",
-                    mismatch.stated_mm,
-                    mismatch.items,
-                    mismatch.what,
-                    mismatch.found_mm
-                ),
-            );
-            self.mismatches.push(mismatch);
+                    board_words
+                };
+                let mismatch = LimitMismatch {
+                    limit: limit.to_string(),
+                    kicad_rule: if area.is_some() { "" } else { kicad_rule }.to_string(),
+                    stated_mm: synth_geometry::nm_to_mm(limit_nm),
+                    found_mm: synth_geometry::nm_to_mm(least),
+                    items,
+                    what: words[usize::from(items != 1)].to_string(),
+                    finding: finding.to_string(),
+                    area: area.map(str::to_string),
+                };
+                let detail = match area {
+                    None => {
+                        let resolution = mismatch.override_line().map_or_else(
+                            || "the measured ring has no positive width; correct the pad geometry before continuing".to_string(),
+                            |line| format!(
+                                "Either change it to `{}`, or keep it and write `{line}`",
+                                mismatch.limit_line()
+                            ),
+                        );
+                        format!(
+                            "the board's own copper breaks the limit its project states: `{limit}` ({kicad_rule}) is {:.3} mm and {} {} below it, the smallest {:.3} mm. The stated limit was written unchanged. {resolution}",
+                            mismatch.stated_mm, mismatch.items, mismatch.what, mismatch.found_mm
+                        )
+                    }
+                    Some(area) => {
+                        let resolution = if mismatch.found_mm > 0.0 {
+                            format!(
+                                "change it in the area to `{}` if the board is right",
+                                mismatch.limit_line()
+                            )
+                        } else {
+                            "the measured ring has no positive width; correct the via geometry before continuing".to_string()
+                        };
+                        format!(
+                            "the board's own copper breaks the limit a rule states for area `{area}`: `{limit}` is {:.3} mm there and {} {} in the area below it, the smallest {:.3} mm. The stated limit was written unchanged; {resolution}",
+                            mismatch.stated_mm, mismatch.items, mismatch.what, mismatch.found_mm
+                        )
+                    }
+                };
+                report.warn_in(&self.file, "W-SYNTH-KICAD-110", "limits", limit, detail);
+                self.mismatches.push(mismatch);
+            }
         }
     }
 
@@ -562,7 +728,7 @@ impl NetClasses {
                 let used = self
                     .mismatches
                     .iter()
-                    .find(|mismatch| mismatch.limit == *name)
+                    .find(|mismatch| mismatch.area.is_none() && mismatch.limit == *name)
                     .map_or(*stated, |mismatch| mismatch.found_mm);
                 (*name, used)
             })
@@ -665,6 +831,146 @@ mod tests {
         }
     }
 
+    /// Vias of `(diameter, drill)` in a row along y = 5 mm, one every
+    /// millimetre from x = 1 mm, and tracks of the given widths well away
+    /// from them. Sizes in nm.
+    fn copper(vias: &[(i64, i64)], tracks: &[i64]) -> super::CopperSizes {
+        super::CopperSizes {
+            vias: vias
+                .iter()
+                .zip(1_i64..)
+                .map(|(&(diameter, drill), column)| super::ViaSize {
+                    at: (column * 1_000_000, 5_000_000),
+                    diameter,
+                    drill,
+                })
+                .collect(),
+            tracks: tracks
+                .iter()
+                .zip(1_i64..)
+                .map(|(&width, row)| super::TrackSize {
+                    path: vec![
+                        (0, 20_000_000 + row * 1_000_000),
+                        (9_000_000, 20_000_000 + row * 1_000_000),
+                    ],
+                    width,
+                    layer: "F.Cu".to_string(),
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// A box from `(x1, y1)` to `(x2, y2)` mm with the limits given, in mm.
+    fn area(
+        name: &str,
+        corners: (i64, i64, i64, i64),
+        limits: &[(&str, f64)],
+    ) -> synth_ir::LimitArea {
+        let mm = |v: i64| synth_ir::Length(v * 1_000_000);
+        let (x1, y1, x2, y2) = corners;
+        let mut own = synth_ir::DesignLimits::default();
+        for (limit, value) in limits {
+            let stated = Some(synth_ir::Length(synth_geometry::mm_to_nm(*value)));
+            match *limit {
+                "min_trace_width" => own.min_trace_width = stated,
+                "min_via_diameter" => own.min_via_diameter = stated,
+                "min_drill" => own.min_drill = stated,
+                _ => own.min_annular_ring = stated,
+            }
+        }
+        synth_ir::LimitArea {
+            name: name.to_string(),
+            polygon: vec![
+                (mm(x1), mm(y1)),
+                (mm(x2), mm(y1)),
+                (mm(x2), mm(y2)),
+                (mm(x1), mm(y2)),
+            ],
+            layers: Vec::new(),
+            limits: own,
+            source_span: synth_diagnostics::Span::new(0, 0),
+        }
+    }
+
+    /// Copper inside an area that states its own limit is held to that one:
+    /// two 0.2 mm holes under a rule that allows 0.2 mm there break nothing,
+    /// and the same hole outside the area still breaks the board's limit.
+    #[test]
+    fn copper_in_an_area_is_held_to_the_areas_limit() {
+        let stated = vec![("min_via_diameter", 0.4), ("min_drill", 0.3)];
+        let vias = [(400_000, 200_000), (400_000, 200_000), (400_000, 200_000)];
+        let report =
+            || crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+
+        // Vias at x = 1, 2 and 3 mm; the area holds the first two.
+        let under = area("underBGA", (0, 4, 2, 6), &[("min_drill", 0.2)]);
+        let mut classes = classes_with(stated.clone());
+        let mut said = report();
+        classes.areas = vec![under];
+        classes.check_limits_against(&copper(&vias, &[]), &mut said);
+        let broken: Vec<(&str, Option<&str>, usize)> = classes
+            .mismatches
+            .iter()
+            .map(|m| (m.limit.as_str(), m.area.as_deref(), m.items))
+            .collect();
+        assert_eq!(broken, [("min_drill", None, 1)]);
+
+        // An area over all three: nothing is broken, and nothing is said.
+        let over_all = area("underBGA", (0, 4, 4, 6), &[("min_drill", 0.2)]);
+        let mut classes = classes_with(stated.clone());
+        let mut said = report();
+        classes.areas = vec![over_all];
+        classes.check_limits_against(&copper(&vias, &[]), &mut said);
+        assert!(classes.mismatches.is_empty(), "{:?}", classes.mismatches);
+        assert!(said.diagnostics.is_empty(), "{:?}", said.diagnostics);
+
+        // An area that states no hole of its own leaves the board's in force.
+        let no_hole = area("underBGA", (0, 4, 4, 6), &[("min_trace_width", 0.1)]);
+        let mut classes = classes_with(stated.clone());
+        classes.areas = vec![no_hole];
+        classes.check_limits_against(&copper(&vias, &[]), &mut report());
+        assert_eq!(classes.mismatches.len(), 1);
+        assert_eq!(classes.mismatches[0].items, 3);
+
+        // An area stricter than the board is held too, and named.
+        let strict = area("quiet", (0, 4, 4, 6), &[("min_via_diameter", 0.6)]);
+        let mut classes = classes_with(vec![("min_via_diameter", 0.4)]);
+        let mut said = report();
+        classes.areas = vec![strict];
+        classes.check_limits_against(&copper(&vias, &[]), &mut said);
+        assert_eq!(classes.mismatches.len(), 1);
+        assert_eq!(classes.mismatches[0].area.as_deref(), Some("quiet"));
+        assert!(
+            said.diagnostics[0].title.contains("for area `quiet`"),
+            "{:?}",
+            said.diagnostics
+        );
+    }
+
+    /// An area's limit is for the vias and tracks in it. The hole of a part
+    /// is held to the board's limit wherever the part stands, as the board
+    /// check holds it, so an area over every via leaves the part holes, and
+    /// only them, under the board's smallest hole.
+    #[test]
+    fn a_part_hole_is_held_to_the_boards_limit_whatever_area_it_is_in() {
+        let mut classes = classes_with(vec![("min_drill", 0.3)]);
+        let mut report =
+            crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        classes.areas = vec![area("underBGA", (0, 4, 4, 6), &[("min_drill", 0.2)])];
+        let mut sizes = copper(&[(400_000, 200_000), (400_000, 200_000)], &[]);
+        sizes.pad_drills = vec![250_000, 400_000];
+        classes.check_limits_against(&sizes, &mut report);
+
+        assert_eq!(classes.limits, [("min_drill", 0.3)]);
+        let broken: Vec<_> = classes
+            .mismatches
+            .iter()
+            .map(|m| (m.area.as_deref(), m.found_mm, m.items, m.what.as_str()))
+            .collect();
+        assert_eq!(broken, [(None, 0.25, 1, "via or part hole")]);
+    }
+
     /// A stated limit the board's own copper breaks is reported with what
     /// the board uses and how many items break it, and is not changed.
     #[test]
@@ -679,14 +985,10 @@ mod tests {
         let mut report =
             crate::project_import::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
         classes.check_limits_against(
-            &super::CopperSizes {
-                via_diameters: vec![400_000, 400_000, 600_000],
-                via_drills: vec![200_000, 200_000, 300_000],
-                via_rings: vec![100_000, 100_000, 150_000],
-                pad_drills: Vec::new(),
-                pth_pad_rings: Vec::new(),
-                track_widths: vec![150_000, 200_000, 120_000],
-            },
+            &copper(
+                &[(400_000, 200_000), (400_000, 200_000), (600_000, 300_000)],
+                &[150_000, 200_000, 120_000],
+            ),
             &mut report,
         );
         assert_eq!(classes.limits, stated);

@@ -79,6 +79,7 @@ fn board(name: &str, component: Component, nets: Vec<(&str, Option<f64>, Vec<Pin
         minimum: synth_ir::DesignMinimum::default(),
         limits: synth_ir::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
+        areas: Vec::new(),
         no_connects: vec![],
         ground_domains: vec![],
         pours: Vec::new(),

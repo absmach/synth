@@ -96,6 +96,55 @@ Changing the limit holds the whole board to the smaller size, new copper include
 
 A net class that asks for less than a stated limit, where no copper on the board is that small, is raised to the limit and reported (`W-SYNTH-KICAD-103`).
 
+**Limits inside a named area.** A board may relax its limits in one place with a custom rule on a named rule area, most often under a ball grid:
+
+```
+(rule "clearance under FPGA and DDR"
+	(constraint clearance (min 0.1mm) )
+	(condition "A.intersectsArea('underFPGA') || B.intersectsArea('underFPGA') || A.intersectsArea('underDDR') || B.intersectsArea('underDDR')" )
+)
+(rule "via limits under FPGA"
+	(constraint hole_size (min 0.2mm) )
+	(constraint via_diameter (min 0.4mm) )
+	(condition "A.Type == 'Via' && A.intersectsArea('underFPGA')" )
+)
+```
+
+The import reads every rule area that has a name and forbids nothing, and imports only area rules whose condition matches the constraint's scope: pairwise `clearance` needs `A.intersectsArea('X') || B.intersectsArea('X')`; unary `track_width` needs an A-side intersection; `hole_size`, `via_diameter` and `annular_width` need an A-side intersection explicitly restricted to `A.Type == 'Via'`. `enclosedByArea` means full containment, so it is not treated as an intersection; the legacy `insideArea` predicate is also left unmapped rather than assumed equivalent. Each area is written as an `area` with its outline, its layers where it is not on all of them, and the limits of the rules that name it:
+
+```synth
+area "underFPGA" {
+  polygon (138.72782mm, 206.274395mm) (163.52782mm, 206.274395mm) (163.52782mm, 230.474395mm) (138.72782mm, 230.474395mm)
+  limits {
+    min_clearance 0.1mm
+    min_via_diameter 0.4mm
+    min_drill 0.2mm
+  }
+}
+```
+
+| Constraint (`min`) | Area limit |
+| --- | --- |
+| `clearance` | `min_clearance` |
+| `hole_size` on a via | `min_drill` |
+| `via_diameter` | `min_via_diameter` |
+| `track_width` | `min_trace_width` |
+| `annular_width` on a via | `min_annular_ring` |
+
+A rule that names several areas gives each of them its limits. A named area no rule refers to is imported with no limits: it is still a place on the board. The report lists the areas under `areas` and counts the rules under `area_rules`.
+
+Nothing of such a rule is dropped in silence. Each of these is reported as `W-SYNTH-KICAD-103` with the rule's name and what was left out:
+
+- a condition that does not match the scope required by its constraints, or uses `enclosedByArea`/`insideArea`: the rule is not imported;
+- a rule held to some layers (`(layer outer)`) or one that only warns (`(severity warning)`): not imported, since an area's limits hold on all its layers and fail the board;
+- a constraint an area has no limit for (`diff_pair_gap`, `length`), or the `max` or `opt` of one it has: left out, and the rest of the rule is imported;
+- a rule that names an area the board does not have as a rule area;
+- a second rule area of a name already read.
+
+An area's limits hold for copper with any part in it, which is what `intersectsArea` asks. For a clearance, either item of the pair may intersect the area. Via drill and annular limits are emitted for vias only; KiCad's corresponding constraints also cover plated through-hole pads, which Synth areas do not override.
+
+The check of the board's own copper against its limits (`W-SYNTH-KICAD-110`) judges each via and track by the limit that holds where it lies. A via drilled 0.2 mm inside an area whose rule allows 0.2 mm breaks nothing, under a board-wide 0.3 mm. Copper below an area's own limit is reported with the area's name. See [limits inside an area](manufacturing-limits.md#limits-inside-an-area) for how the areas are exported again.
+
 To build the board somewhere else, add `manufacturer "…"`; the manufacturer's limits then hold and `W-SYNTH-PROCESS-002` names each imported limit that is looser. The limits can also be moved into a named definition in a file of their own. See [manufacturing limits](manufacturing-limits.md).
 
 Tracks, arcs, vias and zones (with their fills) are read into `<board>.copper.toml`, a versioned sidecar keyed by net name, with a snapshot of every part and pad the copper was taken against. Each item is kept as the KiCad block it came from, so a re-export writes the board's own geometry — arc tracks stay arcs, a via that spans the top copper to an inner layer still spans it, and a pour keeps its filled polygons.

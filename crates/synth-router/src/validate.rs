@@ -811,30 +811,60 @@ fn apply_policy_findings(
     report: &mut ConnectivityReport,
 ) {
     report.via_in_pad = find_via_in_pad(board);
+    // A via or a track with any part in an area that states a limit of its
+    // own is judged by that limit, looser or stricter than the board's.
+    let via_limits = |via: &crate::pcb_read::Via| {
+        let at = (via.at.x_nm, via.at.y_nm);
+        synth_ir::area_limits_for(&policy.areas, at, at, via.size_nm / 2, None)
+    };
     report.undersized_vias = board
         .vias
         .iter()
         .filter(|via| {
-            via.drill_nm > 0
-                && via.drill_nm < policy.min_drill_diameter_nm
-                && !filled_via_in_pad(board, policy, via)
+            if via.drill_nm <= 0 {
+                return false;
+            }
+            match via_limits(via).min_drill {
+                Some(own) => via.drill_nm < own.0,
+                None => {
+                    via.drill_nm < policy.min_drill_diameter_nm
+                        && !filled_via_in_pad(board, policy, via)
+                }
+            }
         })
         .map(|via| describe_via(board, via))
         .collect();
     report.undersized_annular = board
         .vias
         .iter()
-        .filter(|via| {
-            via.drill_nm > 0
-                && (via.size_nm - via.drill_nm) / 2 < policy.min_annular_ring_nm
-                && !filled_via_in_pad(board, policy, via)
+        .filter_map(|via| {
+            if via.drill_nm <= 0 {
+                return None;
+            }
+            let ring = (via.size_nm - via.drill_nm) / 2;
+            let floor = match via_limits(via).via_ring_nm(policy.min_annular_ring_nm) {
+                Some(own) => own,
+                None if filled_via_in_pad(board, policy, via) => return None,
+                None => policy.min_annular_ring_nm,
+            };
+            (ring < floor).then(|| describe_annular(board, via, floor))
         })
-        .map(|via| describe_annular(board, via, policy.min_annular_ring_nm))
         .collect();
     report.undersized_tracks = board
         .segments
         .iter()
-        .filter(|s| s.width_nm > 0 && s.width_nm < policy.min_track_width_nm)
+        .filter(|s| {
+            let floor = synth_ir::area_limits_for(
+                &policy.areas,
+                (s.start.x_nm, s.start.y_nm),
+                (s.end.x_nm, s.end.y_nm),
+                s.width_nm / 2,
+                Some(s.layer.as_str()),
+            )
+            .min_trace_width
+            .map_or(policy.min_track_width_nm, |own| own.0);
+            s.width_nm > 0 && s.width_nm < floor
+        })
         .map(|s| {
             format!(
                 "net {} {:.3} mm on {}",
@@ -2878,6 +2908,71 @@ mod tests {
                 .any(|reason| reason.contains("annular")),
             "{report:?}"
         );
+    }
+
+    /// Copper in an area with limits of its own is judged by those: the
+    /// 0.4 mm via over a 0.2 mm hole and the 0.1 mm track the board-wide floor
+    /// refuses are right inside the area and still refused outside it.
+    #[test]
+    fn copper_in_an_area_is_judged_by_the_areas_limits() {
+        let text = r#"(kicad_pcb
+          (version 20260206)
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+          (net 0 "") (net 1 "SIG")
+          (footprint "a:1" (layer "F.Cu") (at 0 0)
+            (property "Reference" "R1" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))
+          )
+          (footprint "a:1" (layer "F.Cu") (at 30 0)
+            (property "Reference" "R2" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))
+          )
+          (segment (start 0 0) (end 5 0) (width 0.25) (layer "F.Cu") (net 1))
+          (via (at 5 0) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+          (segment (start 5 0) (end 8 0) (width 0.1) (layer "F.Cu") (net 1))
+          (segment (start 8 0) (end 20 0) (width 0.25) (layer "F.Cu") (net 1))
+          (via (at 20 0) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+          (segment (start 20 0) (end 25 0) (width 0.1) (layer "F.Cu") (net 1))
+          (segment (start 25 0) (end 30 0) (width 0.25) (layer "F.Cu") (net 1))
+          (gr_line (start 0 0) (end 40 10) (layer "Edge.Cuts") (width 0.1))
+        )"#;
+        let mm = |v: i64| synth_ir::Length(v * 1_000_000);
+        let area = synth_ir::LimitArea {
+            name: "underBGA".to_string(),
+            polygon: vec![
+                (mm(3), mm(-2)),
+                (mm(9), mm(-2)),
+                (mm(9), mm(2)),
+                (mm(3), mm(2)),
+            ],
+            layers: Vec::new(),
+            limits: synth_ir::DesignLimits {
+                min_trace_width: Some(synth_ir::Length(100_000)),
+                min_drill: Some(synth_ir::Length(200_000)),
+                min_via_diameter: Some(synth_ir::Length(400_000)),
+                ..Default::default()
+            },
+            source_span: synth_diagnostics::Span::new(0, 0),
+        };
+        let board = board(text);
+        let without = check_connectivity(&board, &FabricationPolicy::default());
+        assert_eq!(without.undersized_vias.len(), 2, "{without:?}");
+        assert_eq!(without.undersized_annular.len(), 2, "{without:?}");
+        assert_eq!(without.undersized_tracks.len(), 2, "{without:?}");
+
+        let policy = FabricationPolicy {
+            areas: vec![area],
+            ..FabricationPolicy::default()
+        };
+        let report = check_connectivity(&board, &policy);
+        assert_eq!(report.undersized_vias.len(), 1, "{report:?}");
+        assert!(report.undersized_vias[0].contains("(20.000"), "{report:?}");
+        assert_eq!(report.undersized_annular.len(), 1, "{report:?}");
+        assert!(
+            report.undersized_annular[0].contains("(20.000"),
+            "{report:?}"
+        );
+        assert_eq!(report.undersized_tracks.len(), 1, "{report:?}");
     }
 
     /// `jlc-filled-via`'s own happy path: a 0.35 mm land on a 0.2 mm drill is

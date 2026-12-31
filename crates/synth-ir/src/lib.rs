@@ -40,9 +40,10 @@ pub(crate) mod test_support;
 pub use board::{
     Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DesignLimits,
     DesignMinimum, DiffPair, EdgeRate, EscapeIntent, EscapeMethod, GroundCrossing, GroundDomain,
-    GroundStitch, Group, Keepout, ManufacturerDef, Net, NetClass, NetEndpoint, NetId, Note, PinId,
-    PlacementConstraint, PlacementEdge, PlacementPriority, PlacementRegion, PlacementSide, Pour,
-    ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer, Variant, Waiver,
+    GroundStitch, Group, Keepout, LimitArea, ManufacturerDef, Net, NetClass, NetEndpoint, NetId,
+    Note, PinId, PlacementConstraint, PlacementEdge, PlacementPriority, PlacementRegion,
+    PlacementSide, Pour, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup,
+    StackupLayer, Variant, Waiver, area_limits_for,
 };
 pub use clusters::{
     ClusterKind, ClusterMember, FunctionalCluster, MemberBinding, MemberRole, recognize_clusters,

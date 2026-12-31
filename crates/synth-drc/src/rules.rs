@@ -250,20 +250,30 @@ pub fn check_antenna_edge(board: &synth_ir::Board, placement: &Placement) -> Vec
 
 /// Minimum trace width — every emitted segment's `width_nm`
 /// must be ≥ profile's `min_trace_width_nm`. Code:
-/// `E-SYNTH-DRC-001`.
+/// `E-SYNTH-DRC-001`. A track with any part in an `area` that states its own
+/// `min_trace_width` is held to that one.
 #[must_use]
-pub fn check_min_trace_width(routing: &Routing, profile: &ManufacturerProfile) -> Vec<Violation> {
+pub fn check_min_trace_width(
+    board: &synth_ir::Board,
+    routing: &Routing,
+    profile: &ManufacturerProfile,
+) -> Vec<Violation> {
     routing
         .segments
         .iter()
-        .filter(|s| s.width_nm < profile.min_trace_width_nm)
-        .map(|s| Violation {
+        .filter_map(|s| {
+            let floor = segment_area_limits(board, s)
+                .min_trace_width
+                .map_or(profile.min_trace_width_nm, |own| own.0);
+            (s.width_nm < floor).then_some((s, floor))
+        })
+        .map(|(s, floor)| Violation {
             code: "E-SYNTH-DRC-001".to_string(),
             message: format!(
                 "net {} trace width {:.3} mm is below the {:.3} mm minimum",
                 s.net.0,
                 nm_to_mm(s.width_nm),
-                nm_to_mm(profile.min_trace_width_nm),
+                nm_to_mm(floor),
             ),
             witness: vec![s.start, s.end],
             nets: vec![s.net],
@@ -274,11 +284,75 @@ pub fn check_min_trace_width(routing: &Routing, profile: &ManufacturerProfile) -
         .collect()
 }
 
+/// The limits the board's areas state for this track.
+fn segment_area_limits(board: &synth_ir::Board, s: &Segment) -> synth_ir::DesignLimits {
+    if board.areas.is_empty() {
+        return synth_ir::DesignLimits::default();
+    }
+    board.area_limits_for(
+        (s.start.x_nm, s.start.y_nm),
+        (s.end.x_nm, s.end.y_nm),
+        s.width_nm / 2,
+        Some(s.layer.name()),
+    )
+}
+
+/// The limits the board's areas state for this via.
+fn via_area_limits(board: Option<&synth_ir::Board>, v: &Via) -> synth_ir::DesignLimits {
+    let Some(board) = board.filter(|board| !board.areas.is_empty()) else {
+        return synth_ir::DesignLimits::default();
+    };
+    let at = (v.at.x_nm, v.at.y_nm);
+    board.area_limits_for(at, at, v.pad_diameter_nm / 2, None)
+}
+
+/// The clearance each piece of copper brings to a pair it is part of: the
+/// position of the last area stating a clearance that it has any part in,
+/// and that clearance. A pair keeps the clearance of the later area of its
+/// two, as KiCad takes the last rule either item matches, and the board's
+/// where neither is in such an area.
+type AreaClearance = Option<(usize, i64)>;
+
+fn area_clearance(
+    board: &synth_ir::Board,
+    start: Point,
+    end: Point,
+    reach_nm: i64,
+    layer: Option<&str>,
+) -> AreaClearance {
+    board
+        .areas
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, area)| {
+            let clearance = area.limits.min_clearance?;
+            (area.covers_layer(layer)
+                && area.meets((start.x_nm, start.y_nm), (end.x_nm, end.y_nm), reach_nm))
+            .then_some((index, clearance.0))
+        })
+}
+
+fn pair_clearance(board_nm: i64, a: AreaClearance, b: AreaClearance) -> i64 {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            if a.0 >= b.0 {
+                a.1
+            } else {
+                b.1
+            }
+        }
+        (Some(one), None) | (None, Some(one)) => one.1,
+        (None, None) => board_nm,
+    }
+}
+
 /// Minimum copper-to-copper clearance — no two pieces of copper on a shared
 /// layer belonging to *different* nets may lie closer than the profile's
 /// clearance. A trace is its swept rectangle; a via is its annular pad, which
 /// is copper on every layer the barrel passes through. Code:
-/// `E-SYNTH-DRC-002`.
+/// `E-SYNTH-DRC-002`. Where either piece has any part in an `area` that states
+/// its own `min_clearance`, the pair keeps that one.
 ///
 /// Slice 1A uses an O(n²) pairwise check via the segment
 /// bounding boxes inflated by half the clearance plus half
@@ -287,12 +361,22 @@ pub fn check_min_trace_width(routing: &Routing, profile: &ManufacturerProfile) -
 /// when the corpus needs it.
 #[must_use]
 pub fn check_min_copper_clearance(
+    board: &synth_ir::Board,
     routing: &Routing,
     profile: &ManufacturerProfile,
 ) -> Vec<Violation> {
     use rayon::prelude::*;
-    let clearance = profile.min_copper_clearance_nm;
+    let board_clearance = profile.min_copper_clearance_nm;
     let segs = &routing.segments;
+    let seg_areas: Vec<AreaClearance> = segs
+        .iter()
+        .map(|s| area_clearance(board, s.start, s.end, s.width_nm / 2, Some(s.layer.name())))
+        .collect();
+    let via_areas: Vec<AreaClearance> = routing
+        .vias
+        .iter()
+        .map(|v| area_clearance(board, v.at, v.at, v.pad_diameter_nm / 2, None))
+        .collect();
     // Pairwise O(n^2) check, parallel over the outer index. Each pair is
     // independent; the final sort restores deterministic order regardless
     // of thread count or scheduling.
@@ -306,6 +390,7 @@ pub fn check_min_copper_clearance(
                 if a.net == b.net || a.layer != b.layer {
                     continue;
                 }
+                let clearance = pair_clearance(board_clearance, seg_areas[i], seg_areas[j]);
                 let pad_a = i64::midpoint(a.width_nm, clearance) + 1;
                 let pad_b = i64::midpoint(b.width_nm, clearance) + 1;
                 let inflated_pad = pad_a + pad_b;
@@ -340,7 +425,13 @@ pub fn check_min_copper_clearance(
             local
         })
         .collect();
-    violations.extend(via_clearance_violations(routing, clearance));
+    violations.extend(via_clearance_violations(routing, |via, other| {
+        let other = match other {
+            ViaNeighbour::Segment(index) => seg_areas[index],
+            ViaNeighbour::Via(index) => via_areas[index],
+        };
+        pair_clearance(board_clearance, via_areas[via], other)
+    }));
     violations.sort_by(|a, b| a.message.cmp(&b.message).then(a.code.cmp(&b.code)));
     violations
 }
@@ -352,14 +443,25 @@ pub fn check_min_copper_clearance(
 /// radius. A via pad is round, so distances are Euclidean: Manhattan distance
 /// overstates a diagonal gap by up to ~41%, enough to pass two foreign vias
 /// whose pads physically overlap.
-fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation> {
+/// What a via is held against, by its place in the routing.
+#[derive(Clone, Copy)]
+enum ViaNeighbour {
+    Segment(usize),
+    Via(usize),
+}
+
+fn via_clearance_violations(
+    routing: &Routing,
+    clearance_of: impl Fn(usize, ViaNeighbour) -> i64,
+) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (i, v) in routing.vias.iter().enumerate() {
         let pad_r = v.pad_diameter_nm / 2;
-        for s in &routing.segments {
+        for (at, s) in routing.segments.iter().enumerate() {
             if s.net == v.net {
                 continue;
             }
+            let clearance = clearance_of(i, ViaNeighbour::Segment(at));
             let edge_dist =
                 point_to_segment_euclidean(v.at, s.start, s.end) - pad_r - s.width_nm / 2;
             if edge_dist < clearance {
@@ -383,10 +485,11 @@ fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation>
                 });
             }
         }
-        for w in &routing.vias[(i + 1)..] {
+        for (at, w) in routing.vias.iter().enumerate().skip(i + 1) {
             if w.net == v.net {
                 continue;
             }
+            let clearance = clearance_of(i, ViaNeighbour::Via(at));
             let edge_dist = euclidean(v.at, w.at) - pad_r - w.pad_diameter_nm / 2;
             if edge_dist < clearance {
                 violations.push(Violation {
@@ -511,7 +614,7 @@ pub fn check_min_drill_diameter(
 ) -> Vec<Violation> {
     let underpad = declared_via_in_pad_pads(board, placement);
     let ring = profile.via_in_pad_land_extra_nm / 2;
-    check_min_drill_diameter_in(routing, profile, |at, diameter| {
+    check_min_drill_diameter_on(Some(board), routing, profile, |at, diameter| {
         underpad
             .iter()
             .any(|rect| via_fits_pad_area(*rect, at, diameter, ring))
@@ -520,7 +623,19 @@ pub fn check_min_drill_diameter(
 
 /// [`check_min_drill_diameter`] with the via-in-pad test given: `in_declared_pad`
 /// says whether the via's hole lies in a declared pad.
+#[cfg(test)]
 fn check_min_drill_diameter_in(
+    routing: &Routing,
+    profile: &ManufacturerProfile,
+    in_declared_pad: impl Fn(Point, i64) -> bool,
+) -> Vec<Violation> {
+    check_min_drill_diameter_on(None, routing, profile, in_declared_pad)
+}
+
+/// The same on a board whose areas may state a smallest hole of their own:
+/// a via with any part in such an area is held to the area's.
+fn check_min_drill_diameter_on(
+    board: Option<&synth_ir::Board>,
     routing: &Routing,
     profile: &ManufacturerProfile,
     in_declared_pad: impl Fn(Point, i64) -> bool,
@@ -529,6 +644,9 @@ fn check_min_drill_diameter_in(
         .vias
         .iter()
         .filter_map(|v| {
+            if let Some(own) = via_area_limits(board, v).min_drill {
+                return (v.drill_nm < own.0).then(|| drill_violation(v, own.0));
+            }
             if v.drill_nm >= profile.min_drill_diameter_nm {
                 return None;
             }
@@ -549,25 +667,29 @@ fn check_min_drill_diameter_in(
                     floor_nm = profile.via_in_pad_drill_nm();
                 }
             }
-            Some(Violation {
-                code: "E-SYNTH-DRC-004".to_string(),
-                message: format!(
-                    "net {} via at ({:.2}, {:.2}) mm has drill {:.3} mm \
-                     (< {:.3} mm minimum)",
-                    v.net.0,
-                    nm_to_mm(v.at.x_nm),
-                    nm_to_mm(v.at.y_nm),
-                    nm_to_mm(v.drill_nm),
-                    nm_to_mm(floor_nm),
-                ),
-                witness: vec![v.at],
-                nets: vec![v.net],
-                components: Vec::new(),
-                pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
-                suggested_override: None,
-            })
+            Some(drill_violation(v, floor_nm))
         })
         .collect()
+}
+
+fn drill_violation(v: &Via, floor_nm: i64) -> Violation {
+    Violation {
+        code: "E-SYNTH-DRC-004".to_string(),
+        message: format!(
+            "net {} via at ({:.2}, {:.2}) mm has drill {:.3} mm \
+             (< {:.3} mm minimum)",
+            v.net.0,
+            nm_to_mm(v.at.x_nm),
+            nm_to_mm(v.at.y_nm),
+            nm_to_mm(v.drill_nm),
+            nm_to_mm(floor_nm),
+        ),
+        witness: vec![v.at],
+        nets: vec![v.net],
+        components: Vec::new(),
+        pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
+        suggested_override: None,
+    }
 }
 
 /// Minimum annular ring — half the difference between a via's
@@ -585,7 +707,7 @@ pub fn check_min_annular_ring(
 ) -> Vec<Violation> {
     let underpad = declared_via_in_pad_pads(board, placement);
     let ring = profile.via_in_pad_land_extra_nm / 2;
-    check_min_annular_ring_in(routing, profile, |at, diameter| {
+    check_min_annular_ring_on(Some(board), routing, profile, |at, diameter| {
         underpad
             .iter()
             .any(|rect| via_fits_pad_area(*rect, at, diameter, ring))
@@ -670,7 +792,21 @@ fn via_fits_pad_area(rect: Rect, at: Point, diameter_nm: i64, ring_nm: i64) -> b
 
 /// [`check_min_annular_ring`] with the via-in-pad test given: `in_declared_pad`
 /// says whether a point lies where a filled and capped via is declared.
+#[cfg(test)]
 fn check_min_annular_ring_in(
+    routing: &Routing,
+    profile: &ManufacturerProfile,
+    in_declared_pad: impl Fn(Point, i64) -> bool,
+) -> Vec<Violation> {
+    check_min_annular_ring_on(None, routing, profile, in_declared_pad)
+}
+
+/// The same on a board whose areas may state a narrowest ring of their own:
+/// a via with any part in such an area is held to the area's. An area that
+/// states a smallest via and a smallest hole and no ring states the ring that
+/// via leaves round that hole, as the board's own limits do.
+fn check_min_annular_ring_on(
+    board: Option<&synth_ir::Board>,
     routing: &Routing,
     profile: &ManufacturerProfile,
     in_declared_pad: impl Fn(Point, i64) -> bool,
@@ -680,7 +816,11 @@ fn check_min_annular_ring_in(
         .iter()
         .filter_map(|v| {
             let ring_nm = (v.pad_diameter_nm - v.drill_nm) / 2;
-            if ring_nm >= profile.min_annular_ring_nm {
+            let own = via_area_limits(board, v);
+            let floor_nm = own
+                .via_ring_nm(profile.min_annular_ring_nm)
+                .unwrap_or(profile.min_annular_ring_nm);
+            if ring_nm >= floor_nm {
                 return None;
             }
             // A via no wider than the process's via-in-pad land, with its hole
@@ -705,7 +845,7 @@ fn check_min_annular_ring_in(
                     nm_to_mm(v.at.x_nm),
                     nm_to_mm(v.at.y_nm),
                     nm_to_mm(ring_nm),
-                    nm_to_mm(profile.min_annular_ring_nm),
+                    nm_to_mm(floor_nm),
                 ),
                 witness: vec![v.at],
                 nets: vec![v.net],
@@ -1486,6 +1626,117 @@ mod tests {
 
     fn jlc() -> ManufacturerProfile {
         ManufacturerProfile::jlc_standard()
+    }
+
+    /// A board with nothing on it but the areas written in `body`.
+    fn board_with_areas(body: &str) -> synth_ir::Board {
+        let source = format!("board \"b\" {{\n  layers 4\n{body}\n}}\n");
+        let parsed = synth_parser::parse(&source, "areas.synth");
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        synth_ir::lower(
+            &parsed.ast.expect("an ast"),
+            &synth_registry::Registry::default(),
+            "areas.synth",
+        )
+        .board
+        .expect("a board")
+    }
+
+    fn square_placement() -> Placement {
+        Placement {
+            board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(50.0), mm_to_nm(50.0))),
+            components: Vec::new(),
+        }
+    }
+
+    /// Inside an area that states its own smallest hole and via, a via is
+    /// held to those: the 0.4 mm via over a 0.2 mm hole the board's limits
+    /// refuse is right under the grid, and refused beside it.
+    #[test]
+    fn a_via_in_an_area_is_held_to_the_areas_hole_and_ring() {
+        let board = board_with_areas(
+            "area \"underBGA\" { polygon (10mm, 10mm) (20mm, 10mm) (20mm, 20mm) (10mm, 20mm) limits { min_drill 0.2mm min_via_diameter 0.4mm } }",
+        );
+        let mut profile = jlc();
+        profile.min_drill_diameter_nm = 300_000;
+        profile.min_annular_ring_nm = 130_000;
+        let via = |x: f64, y: f64, drill: f64| Via {
+            net: NetId(1),
+            at: Point::new(mm_to_nm(x), mm_to_nm(y)),
+            drill_nm: mm_to_nm(drill),
+            pad_diameter_nm: mm_to_nm(0.4),
+        };
+        let mut r = empty_routing();
+        r.vias.push(via(15.0, 15.0, 0.2));
+        r.vias.push(via(30.0, 30.0, 0.2));
+        let placement = square_placement();
+
+        let holes = check_min_drill_diameter(&board, &placement, &r, &profile);
+        assert_eq!(holes.len(), 1, "{holes:?}");
+        assert!(holes[0].message.contains("(30.00, 30.00)"), "{holes:?}");
+        // The ring the area's via leaves round its hole, 0.1 mm, holds there;
+        // the board's 0.13 mm holds beside it.
+        let rings = check_min_annular_ring(&board, &placement, &r, &profile);
+        assert_eq!(rings.len(), 1, "{rings:?}");
+        assert!(rings[0].message.contains("(30.00, 30.00)"), "{rings:?}");
+
+        // Finer than even the area allows is refused in the area too, and
+        // the message names the area's figure.
+        let mut r = empty_routing();
+        r.vias.push(via(15.0, 15.0, 0.15));
+        let holes = check_min_drill_diameter(&board, &placement, &r, &profile);
+        assert_eq!(holes.len(), 1, "{holes:?}");
+        assert!(holes[0].message.contains("< 0.200 mm minimum"), "{holes:?}");
+    }
+
+    /// Inside an area that states its own clearance and track width, tracks
+    /// are held to those, looser or stricter than the board's.
+    #[test]
+    fn tracks_in_an_area_are_held_to_the_areas_width_and_clearance() {
+        let board = board_with_areas(
+            "area \"tight\" { polygon (10mm, 10mm) (20mm, 10mm) (20mm, 20mm) (10mm, 20mm) limits { min_clearance 0.09mm min_trace_width 0.09mm } }\n\
+             area \"wide\" { polygon (30mm, 30mm) (40mm, 30mm) (40mm, 40mm) (30mm, 40mm) layers \"F.Cu\" limits { min_clearance 0.3mm } }",
+        );
+        let mut profile = jlc();
+        profile.min_copper_clearance_nm = 127_000;
+        profile.min_trace_width_nm = 127_000;
+        // Two tracks of different nets, 0.1 mm wide, 0.1 mm of gap between.
+        let pair = |x: f64, y: f64, layer: Layer| {
+            let track = |net: u32, y: f64| Segment {
+                net: NetId(net),
+                layer,
+                start: Point::new(mm_to_nm(x), mm_to_nm(y)),
+                end: Point::new(mm_to_nm(x + 5.0), mm_to_nm(y)),
+                width_nm: mm_to_nm(0.1),
+            };
+            [track(1, y), track(2, y + 0.2)]
+        };
+        let count = |segments: [Segment; 2]| {
+            let mut r = empty_routing();
+            r.segments.extend(segments);
+            (
+                check_min_trace_width(&board, &r, &profile).len(),
+                check_min_copper_clearance(&board, &r, &profile).len(),
+            )
+        };
+        // In the tight area both are right; outside it both tracks are too
+        // narrow and the pair too close.
+        assert_eq!(count(pair(12.0, 15.0, Layer::Top)), (0, 0));
+        assert_eq!(count(pair(22.0, 25.0, Layer::Top)), (2, 1));
+        // One end in the area is in the area.
+        assert_eq!(count(pair(18.0, 15.0, Layer::Top)), (0, 0));
+        // The wide area asks more than the board, on the layer it is on.
+        let apart = |layer| {
+            let mut segments = pair(32.0, 35.0, layer);
+            segments[1].start.y_nm += mm_to_nm(0.1);
+            segments[1].end.y_nm += mm_to_nm(0.1);
+            for segment in &mut segments {
+                segment.width_nm = mm_to_nm(0.15);
+            }
+            count(segments)
+        };
+        assert_eq!(apart(Layer::Top), (0, 1));
+        assert_eq!(apart(Layer::Bottom), (0, 0));
     }
 
     fn empty_routing() -> Routing {

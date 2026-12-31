@@ -656,6 +656,27 @@ pub fn build_pcb_with(
         }
     }
 
+    // A declared `area "NAME" { polygon … }` is a rule area of that name that
+    // forbids nothing: the place a rule of the `.kicad_dru` names
+    // (`area_rules` in `export.rs`). The name is written as it is, so a rule
+    // the board came with still finds its area.
+    for area in &board.areas {
+        let polygon: Vec<Point> = area
+            .polygon
+            .iter()
+            .map(|(x, y)| Point::new(x.0, y.0))
+            .collect();
+        let mut layers: Vec<&str> = all_layers
+            .iter()
+            .copied()
+            .filter(|layer| area.layers.iter().any(|own| own == layer))
+            .collect();
+        if layers.is_empty() {
+            layers.clone_from(&all_layers);
+        }
+        children.push(build_limit_area(&polygon, &layers, project, &area.name));
+    }
+
     // The filled-via drill exception is limited to actual component pads.
     // KiCad custom rules cannot test a via hole against a footprint pad, so
     // export a named rule area for each declared under-pad escape pad: the
@@ -3183,6 +3204,53 @@ fn round_area(center: Point, radius_nm: i64) -> Vec<Point> {
             )
         })
         .collect()
+}
+
+/// A declared `area` as a rule area that forbids nothing. Its vertices are
+/// written to the nanometre: an area read from a board goes back where it
+/// was, and copper on its edge stays on the same side of it.
+fn build_limit_area(polygon: &[Point], layers: &[&str], project: &Uuid, name: &str) -> Sexp {
+    let exact = |nm: i64| {
+        let text = format!("{:.6}", nm_to_mm(nm));
+        let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+        Sexp::atom(if trimmed.is_empty() || trimmed == "-" {
+            "0"
+        } else {
+            trimmed
+        })
+    };
+    let points = polygon
+        .iter()
+        .map(|point| Sexp::list("xy", vec![exact(point.x_nm), exact(point.y_nm)]))
+        .collect();
+    Sexp::list(
+        "zone",
+        vec![
+            Sexp::list("net", vec![Sexp::atom("0")]),
+            str_pair("net_name", ""),
+            Sexp::list(
+                "layers",
+                layers.iter().map(|layer| Sexp::str(*layer)).collect(),
+            ),
+            str_pair(
+                "uuid",
+                derive_entity_uuid(project, "limit-area", name).to_string(),
+            ),
+            str_pair("name", name),
+            Sexp::list("hatch", vec![Sexp::atom("edge"), num(0.5)]),
+            Sexp::list(
+                "keepout",
+                vec![
+                    Sexp::list("tracks", vec![Sexp::atom("allowed")]),
+                    Sexp::list("vias", vec![Sexp::atom("allowed")]),
+                    Sexp::list("pads", vec![Sexp::atom("allowed")]),
+                    Sexp::list("copperpour", vec![Sexp::atom("allowed")]),
+                    Sexp::list("footprints", vec![Sexp::atom("allowed")]),
+                ],
+            ),
+            Sexp::list("polygon", vec![Sexp::list("pts", points)]),
+        ],
+    )
 }
 
 fn build_pad_rule_area(
@@ -7830,6 +7898,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7974,6 +8043,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -8075,6 +8145,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -8531,6 +8602,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             name: "revision_board".to_string(),
             layers: 2,
             outline: None,
@@ -8587,6 +8659,7 @@ mod tests {
             minimum: synth_ir::DesignMinimum::default(),
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
+            areas: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,

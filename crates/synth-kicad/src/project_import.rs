@@ -79,6 +79,19 @@ pub struct ImportedLimit {
     pub mm: f64,
 }
 
+/// A named rule area the import wrote as an `area`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImportedArea {
+    pub name: String,
+    /// The copper layers it covers; empty for all of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
+    /// The limits the board's rules state for it; empty for an area no
+    /// imported rule names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<ImportedLimit>,
+}
+
 /// A Tier-2 part the import wrote for a footprint the registry does not know.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GeneratedPart {
@@ -131,6 +144,13 @@ pub struct ImportReport {
     pub stackup: bool,
     /// Net classes whose values a `.kicad_dru` rule overrode.
     pub drc_rules: usize,
+    /// The named rule areas written into the source as `area` statements.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<ImportedArea>,
+    /// The `.kicad_dru` rules on named areas whose limits were written into
+    /// those areas.
+    #[serde(default)]
+    pub area_rules: usize,
     /// The manufacturing limits read from the `.kicad_pro` design rules and
     /// written into the source as a `limits` block. The imported board names
     /// no manufacturer, so these are the limits it is held to; one the
@@ -185,6 +205,8 @@ impl ImportReport {
             netclasses: Vec::new(),
             stackup: false,
             drc_rules: 0,
+            areas: Vec::new(),
+            area_rules: 0,
             limits: Vec::new(),
             limit_mismatches: Vec::new(),
             accepted_findings: Vec::new(),
@@ -314,6 +336,10 @@ pub fn import_kicad_project(
     // The copper the board was built with, held against the limits its
     // project states. Neither is changed to fit the other.
     let copper = copper_sizes(&board);
+    // The rules of the board's `.kicad_dru`, and the named areas some of
+    // them state limits for: copper inside such an area is held to its limit.
+    let drc_rules = rules::read(request.board);
+    net_classes.areas = import_areas(&board, &drc_rules, &mut report);
     net_classes.check_limits_against(&copper, &mut report);
     net_classes.raise_class_vias(&mut report);
     report.limits = net_classes
@@ -326,7 +352,7 @@ pub fn import_kicad_project(
         .collect();
     report.limit_mismatches.clone_from(&net_classes.mismatches);
     net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
-    rules::read(request.board).apply(&mut net_classes, &mut report);
+    drc_rules.apply(&mut net_classes, &mut report);
     let planes = planes(&board, &matched, outline.as_ref());
     for (net, layers) in &planes {
         net_classes.add_plane(net, layers.clone(), net_voltage(net) == Some(0.0));
@@ -414,20 +440,30 @@ pub fn import_kicad_project(
 /// the drill limit; only plated pads have annular copper to check.
 #[allow(clippy::cast_precision_loss)] // board dimensions are well below f64's exact-integer limit
 fn copper_sizes(board: &PcbBoard) -> settings::CopperSizes {
+    let at = |point: &synth_drc::pcb_read::Point| (point.x_nm, point.y_nm);
     let mut copper = settings::CopperSizes {
-        via_diameters: board.vias.iter().map(|via| via.size_nm).collect(),
-        via_drills: board.vias.iter().map(|via| via.drill_nm).collect(),
-        via_rings: board
+        vias: board
             .vias
             .iter()
-            .filter(|via| via.size_nm > 0 && via.drill_nm > 0)
-            .map(|via| ((via.size_nm - via.drill_nm) / 2).max(0))
+            .map(|via| settings::ViaSize {
+                at: at(&via.at),
+                diameter: via.size_nm,
+                drill: via.drill_nm,
+            })
             .collect(),
-        track_widths: board
+        tracks: board
             .segments
             .iter()
-            .map(|segment| segment.width_nm)
-            .chain(board.arcs.iter().map(|arc| arc.width_nm))
+            .map(|segment| settings::TrackSize {
+                path: vec![at(&segment.start), at(&segment.end)],
+                width: segment.width_nm,
+                layer: segment.layer.clone(),
+            })
+            .chain(board.arcs.iter().map(|arc| settings::TrackSize {
+                path: vec![at(&arc.start), at(&arc.mid), at(&arc.end)],
+                width: arc.width_nm,
+                layer: arc.layers.first().cloned().unwrap_or_default(),
+            }))
             .collect(),
         ..Default::default()
     };
@@ -1579,6 +1615,7 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
         planes,
         report,
     } = input;
+    let areas = net_classes.areas.as_slice();
     let mut out = String::new();
     let _ = writeln!(
         out,
@@ -1678,7 +1715,11 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
             let _ = writeln!(out, "    {name} {}mm", trim_mm(*value));
             // The board's own copper breaks this limit. It is written as
             // stated; the owner settles it one of two ways.
-            if let Some(broken) = net_classes.mismatches.iter().find(|m| m.limit == *name) {
+            if let Some(broken) = net_classes
+                .mismatches
+                .iter()
+                .find(|m| m.area.is_none() && m.limit == *name)
+            {
                 let _ = writeln!(
                     out,
                     "    // W-SYNTH-KICAD-110: {} {} below this limit, the smallest {}mm.",
@@ -1703,6 +1744,53 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
                     );
                 }
             }
+        }
+        let _ = writeln!(out, "  }}");
+    }
+
+    // The named rule areas, each with the limits the board's rules state
+    // for copper inside it.
+    for area in areas {
+        out.push('\n');
+        let _ = writeln!(out, "  area \"{}\" {{", escape(&area.name));
+        let vertices = area
+            .polygon
+            .iter()
+            .map(|(x, y)| format!("({}mm, {}mm)", exact_mm(x.0), exact_mm(y.0)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = writeln!(out, "    polygon {vertices}");
+        if !area.layers.is_empty() {
+            let layers = area
+                .layers
+                .iter()
+                .map(|layer| format!("\"{layer}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(out, "    layers {layers}");
+        }
+        if !area.limits.is_empty() {
+            let _ = writeln!(out, "    limits {{");
+            for (name, stated) in area.limits.entries() {
+                let Some(stated) = stated else {
+                    continue;
+                };
+                let _ = writeln!(out, "      {name} {}mm", exact_mm(stated.0));
+                if let Some(broken) = net_classes
+                    .mismatches
+                    .iter()
+                    .find(|m| m.area.as_deref() == Some(area.name.as_str()) && m.limit == name)
+                {
+                    let _ = writeln!(
+                        out,
+                        "      // W-SYNTH-KICAD-110: {} {} in this area below this limit, the smallest {}mm.",
+                        broken.items,
+                        broken.what,
+                        trim_mm(broken.found_mm)
+                    );
+                }
+            }
+            let _ = writeln!(out, "    }}");
         }
         let _ = writeln!(out, "  }}");
     }
@@ -1742,7 +1830,7 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
         let _ = writeln!(out, "  }}");
     }
 
-    for keepout in import_keepouts(board, report) {
+    for keepout in import_keepouts(board, areas, report) {
         out.push('\n');
         let _ = writeln!(out, "  keepout {} {{", keepout.name);
         let _ = writeln!(
@@ -2448,11 +2536,25 @@ struct ImportedKeepout {
 /// and vias excluded, everything else allowed. An area with different
 /// restrictions is reported, because Synth's keepout always blocks tracks and
 /// vias and a polygon would silently change what is allowed.
-fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedKeepout> {
+fn import_keepouts(
+    board: &PcbBoard,
+    areas: &[synth_ir::LimitArea],
+    report: &mut ImportReport,
+) -> Vec<ImportedKeepout> {
     let mut out = Vec::new();
     for (index, zone) in board.zones.iter().filter(|zone| zone.rule_area).enumerate() {
         let allows_tracks = zone.keepout.get("tracks").map(String::as_str) != Some("not_allowed");
         let allows_vias = zone.keepout.get("vias").map(String::as_str) != Some("not_allowed");
+        // A named area that forbids nothing is no keepout: it is a place the
+        // board's rules name, and was imported as an `area`.
+        if forbids_nothing(zone)
+            && zone
+                .name
+                .as_deref()
+                .is_some_and(|name| areas.iter().any(|area| area.name == name))
+        {
+            continue;
+        }
         if allows_tracks || allows_vias {
             report.warn(
                 "W-SYNTH-KICAD-103",
@@ -2762,6 +2864,184 @@ fn trim_nm(value_nm: i64) -> String {
         magnitude % 1_000_000
     );
     text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// Whether a rule area keeps nothing out: a place with a name, for rules to
+/// refer to.
+fn forbids_nothing(zone: &synth_drc::pcb_read::Zone) -> bool {
+    zone.keepout.values().all(|value| value != "not_allowed")
+}
+
+/// The board's named rule areas as Synth areas, each with the limits the
+/// rules of the `.kicad_dru` state for it.
+///
+/// An area is imported when a rule that maps names it, or when it forbids
+/// nothing: such an area exists only to be named. Its limits are those of
+/// the rules that name it, a later rule over an earlier one, as KiCad takes
+/// the last rule that matches. Whatever cannot be carried is reported.
+fn import_areas(
+    board: &PcbBoard,
+    rules: &rules::DrcRules,
+    report: &mut ImportReport,
+) -> Vec<synth_ir::LimitArea> {
+    let copper = board.copper_layers();
+    let named = |name: &str| {
+        rules
+            .area_rules
+            .iter()
+            .any(|rule| rule.areas.iter().any(|area| area == name))
+    };
+    let mut out: Vec<synth_ir::LimitArea> = Vec::new();
+    for zone in board.zones.iter().filter(|zone| zone.rule_area) {
+        let Some(name) = zone.name.as_deref().filter(|name| !name.is_empty()) else {
+            continue;
+        };
+        if !forbids_nothing(zone) && !named(name) {
+            continue;
+        }
+        if out.iter().any(|area| area.name == name) {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "area",
+                name,
+                "a second rule area of this name; a Synth area's name is its own, so only the first was imported and the rules that name it do not hold in this one",
+            );
+            continue;
+        }
+        let Some((_, first)) = zone.outlines.first() else {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "area",
+                name,
+                "the rule area has no polygon; it was not imported",
+            );
+            continue;
+        };
+        if zone.outlines.iter().any(|(_, points)| points != first) {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "area",
+                name,
+                "the rule area has different outlines per layer; the first was imported for all its layers",
+            );
+        }
+        let mut polygon: Vec<(synth_ir::Length, synth_ir::Length)> = first
+            .iter()
+            .map(|point| (synth_ir::Length(point.x_nm), synth_ir::Length(point.y_nm)))
+            .collect();
+        // A polygon written closed names its first vertex twice.
+        if polygon.len() > 1 && polygon.first() == polygon.last() {
+            polygon.pop();
+        }
+        if polygon.len() < 3 {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "area",
+                name,
+                "the rule area's polygon has fewer than three vertices; it was not imported",
+            );
+            continue;
+        }
+        let mut layers: Vec<String> = copper
+            .iter()
+            .filter(|layer| zone.layers.iter().any(|own| own == *layer))
+            .cloned()
+            .collect();
+        if layers.len() == copper.len() {
+            // Every copper layer is what an area with no `layers` covers.
+            layers.clear();
+        } else if layers.is_empty() {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "area",
+                name,
+                "the rule area is on no copper layer; it was not imported",
+            );
+            continue;
+        }
+        let mut limits = synth_ir::DesignLimits::default();
+        for rule in rules
+            .area_rules
+            .iter()
+            .filter(|rule| rule.areas.iter().any(|area| area == name))
+        {
+            for (limit, mm) in &rule.limits {
+                let stated = Some(synth_ir::Length(synth_geometry::mm_to_nm(*mm)));
+                match *limit {
+                    "min_trace_width" => limits.min_trace_width = stated,
+                    "min_clearance" => limits.min_clearance = stated,
+                    "min_via_diameter" => limits.min_via_diameter = stated,
+                    "min_drill" => limits.min_drill = stated,
+                    _ => limits.min_annular_ring = stated,
+                }
+            }
+        }
+        out.push(synth_ir::LimitArea {
+            name: name.to_string(),
+            polygon,
+            layers,
+            limits,
+            source_span: Span::new(0, 0),
+        });
+    }
+    // A rule that names an area the board does not have as a rule area
+    // holds nowhere in the import, and says so.
+    let mut rules_imported = 0;
+    for rule in &rules.area_rules {
+        let missing: Vec<&str> = rule
+            .areas
+            .iter()
+            .map(String::as_str)
+            .filter(|name| !out.iter().any(|area| area.name == *name))
+            .collect();
+        if missing.len() < rule.areas.len() {
+            rules_imported += 1;
+        }
+        if !missing.is_empty() {
+            report.warn_in(
+                &rules.file,
+                "W-SYNTH-KICAD-103",
+                "drc_rule",
+                &rule.name,
+                format!(
+                    "the rule names `{}`, which is not a rule area with a polygon on this board; its limits were not imported there",
+                    missing.join("`, `")
+                ),
+            );
+        }
+    }
+    report.area_rules = rules_imported;
+    report.areas = out
+        .iter()
+        .map(|area| ImportedArea {
+            name: area.name.clone(),
+            layers: area.layers.clone(),
+            limits: area
+                .limits
+                .entries()
+                .iter()
+                .filter_map(|(name, stated)| {
+                    Some(ImportedLimit {
+                        name: (*name).to_string(),
+                        mm: (*stated)?.to_mm(),
+                    })
+                })
+                .collect(),
+        })
+        .collect();
+    out
+}
+
+/// A length in millimetres to the nanometre, without a trailing run of
+/// zeros: a polygon is written where the board has it.
+fn exact_mm(nm: i64) -> String {
+    let text = format!("{:.6}", synth_geometry::nm_to_mm(nm));
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    if trimmed.is_empty() || trimmed == "-" {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 /// A millimetre value without a trailing run of zeros, which keeps the

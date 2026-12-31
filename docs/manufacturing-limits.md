@@ -93,6 +93,67 @@ board "carrier" {
 
 A file is read once however many imports reach it, so two files that both import `fabs.synth` do not make its definitions duplicates.
 
+## Limits inside an area
+
+A board can state limits that hold only in one place. The usual case is the ground under a fine-pitch ball grid, where the fabricator drills a smaller hole and holds a smaller gap than on the rest of the board, and the tracks cannot leave the pads without them.
+
+```synth
+board "carrier" {
+  layers 12
+  limits {
+    min_clearance 0.125mm
+    min_drill 0.3mm
+  }
+  area "underFPGA" {
+    polygon (138.7mm, 206.3mm) (163.5mm, 206.3mm) (163.5mm, 230.5mm) (138.7mm, 230.5mm)
+    layers "F.Cu", "In2.Cu"
+    limits {
+      min_clearance 0.1mm
+      min_drill 0.2mm
+      min_via_diameter 0.4mm
+    }
+  }
+}
+```
+
+- **`polygon`** is the outline, three vertices or more, in board millimetres: the frame of the part placements and of a keepout's `at`.
+- **`layers`** are the copper layers the area covers. Left out, it covers all of them.
+- **`limits`** are the limits that hold inside. An area may state `min_trace_width`, `min_clearance`, `min_via_diameter`, `min_drill` and `min_annular_ring`; the ring of a part's hole, the gap to a hole and the gap to the board edge are the board's alone (`E-SYNTH-PARSE-012`). An area with no `limits` is only a named place.
+
+Inside the area each limit it states replaces the board's, looser or stricter; a limit it does not state is the board's. Copper is in the area when any part of it is: a via whose ring reaches over the edge, a track with one end inside. For a gap between two pieces of copper, either one being in the area is enough. Where two areas overlap and both state a limit, the later one in the source holds. These are the rules KiCad applies to the exported board, so Synth's checks and KiCad's agree.
+
+Each area has its own name (`E-SYNTH-BOARD-018`). Two places that share limits are two areas, each stating them. A malformed block is `E-SYNTH-PARSE-057`; a layer the board does not have, or a polygon that encloses nothing, is `E-SYNTH-AREA-001`.
+
+**A named manufacturer is never undercut.** On a board that names a manufacturer, an area limit looser than the manufacturer's is an error (`E-SYNTH-AREA-002`). On a board held to its own `limits`, or to the default profile, the area is the owner's statement and stands.
+
+### In the exported project
+
+Each area is written to the `.kicad_pcb` as a rule area of the same name that forbids nothing, on its layers. Limits are written as scope-specific rules in the `.kicad_dru`:
+
+```
+(rule "underFPGA clearance"
+  (constraint clearance (min 0.1mm))
+  (condition "A.intersectsArea('underFPGA') || B.intersectsArea('underFPGA')"))
+(rule "underFPGA via limits"
+  (constraint hole_size (min 0.2mm))
+  (constraint via_diameter (min 0.4mm))
+  (condition "A.Type == 'Via' && A.intersectsArea('underFPGA')"))
+```
+
+| Area limit | Constraint |
+| --- | --- |
+| `min_clearance` | `clearance` |
+| `min_drill` (vias) | `hole_size` |
+| `min_via_diameter` | `via_diameter` |
+| `min_trace_width` | `track_width` |
+| `min_annular_ring` (vias) | `annular_width` |
+
+The board-wide rules in the `.kicad_pro` stay the board's own. KiCad takes the last rule that matches, and a custom rule over a board-wide minimum: with `min_through_hole_diameter` 0.3 mm in the project, KiCad 10 accepts a 0.4 mm via over a 0.2 mm hole inside the area and refuses the same via outside it, and likewise a 0.11 mm gap under a 0.125 mm `min_clearance`. The router reads the same two files. Since KiCad's `hole_size` and `annular_width` also constrain plated through-hole pads, the area rules restrict them to vias, matching Synth's area-limit model; through-hole pad drilling and annular width remain governed by the board limits.
+
+The area's rule comes after the board's own rules and before the rules that are narrower than a place: a filled via in a pad, the spacing a net's voltage needs, a net class's length. Those still win inside the area. Synth's own fan-out rule, which lets the grid of a fine-pitch package be escaped at the fabricator's minimum clearance, is not written for a package under an area that states a clearance: there the area's figure holds, looser or stricter.
+
+`synth import kicad` reads named rule areas and the rules on them back into `area` blocks; see [KiCad workflows](kicad-workflows.md).
+
 ## A manufacturer and limits together
 
 A board that names a manufacturer and also has a `limits` block is held to the manufacturer's limits. `W-SYNTH-PROCESS-002` reports it and names each stated limit that is looser than the manufacturer's. Synth never accepts a limit looser than a named manufacturer's.
