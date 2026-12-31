@@ -1104,7 +1104,28 @@ fn courtyard_box(module: &str, layer: &str) -> Option<[f64; 4]> {
         if !drawing.contains(&on_layer) {
             continue;
         }
-        for key in ["(start ", "(end ", "(xy ", "(center ", "(mid "] {
+        let mut reach = |x: f64, y: f64| {
+            let b = found.get_or_insert([x, y, x, y]);
+            *b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        };
+        let first = |key: &str| -> Option<(f64, f64)> {
+            let mut numbers = drawing[drawing.find(key)? + key.len()..]
+                .split(')')
+                .next()?
+                .split_whitespace()
+                .filter_map(|token| token.parse::<f64>().ok());
+            Some((numbers.next()?, numbers.next()?))
+        };
+        // A circle is its centre and any one point on it.
+        if drawing.starts_with("(fp_circle") {
+            if let (Some((x, y)), Some((ex, ey))) = (first("(center "), first("(end ")) {
+                let radius = (ex - x).hypot(ey - y);
+                reach(x - radius, y - radius);
+                reach(x + radius, y + radius);
+            }
+            continue;
+        }
+        for key in ["(start ", "(end ", "(xy ", "(mid "] {
             let mut rest = drawing;
             while let Some(at) = rest.find(key) {
                 rest = &rest[at + key.len()..];
@@ -1115,8 +1136,7 @@ fn courtyard_box(module: &str, layer: &str) -> Option<[f64; 4]> {
                     .split_whitespace()
                     .filter_map(|token| token.parse::<f64>().ok());
                 if let (Some(x), Some(y)) = (numbers.next(), numbers.next()) {
-                    let b = found.get_or_insert([x, y, x, y]);
-                    *b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+                    reach(x, y);
                 }
             }
         }
@@ -4650,5 +4670,13 @@ mod tests {
             &crystal(1.4),
             "(footprint \"X\")"
         ));
+        // A circle is one circle whichever point on it is written down.
+        let round = |end: &str| format!("(fp_circle (center 0 0) (end {end}) (layer \"F.CrtYd\"))");
+        assert_eq!(
+            super::courtyard_box(&round("0 2"), "F.CrtYd"),
+            Some([-2.0, -2.0, 2.0, 2.0])
+        );
+        assert!(!super::courtyards_differ(&round("0 2"), &round("-2 0")));
+        assert!(super::courtyards_differ(&round("0 2"), &round("0 2.5")));
     }
 }
