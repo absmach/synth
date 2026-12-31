@@ -3159,15 +3159,17 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
                     })
                 })
         }) else {
-            // Nowhere to put it. A via that carries no track and has a neighbour of
-            // its net close by, one the pad does not swallow, only joins the pours
-            // that the neighbour joins as well, so it can simply go.
-            // A surface pad needs its via to stay joined unless something else
-            // reaches the pad.
+            // A nearby via can land on a different island of the same
+            // pour. Without refilling and checking connectivity we cannot
+            // discard this layer change, even if a track reaches the pad.
+            let poured = board.zones.iter().any(|zone| {
+                net_of(&board, zone.net, zone.net_name.as_ref()).as_deref() == Some(&net)
+            });
             let joined_otherwise = stub_layer
                 .as_ref()
                 .is_none_or(|layer| pad_otherwise_joined(&board, host, via, &net, layer));
             let spare = attached.is_empty()
+                && !poured
                 && joined_otherwise
                 && board.vias.iter().any(|other| {
                     other != via
@@ -6136,6 +6138,17 @@ mod tests {
             (after.vias[0].at.x_mm() - 11.5).abs() < 0.01,
             "the other stays"
         );
+
+        // The pad also connects to a separate island on the back. The
+        // neighbouring via is outside that island.
+        let poured = format!(
+            r#"{} (zone (net 1) (net_name "GND") (layer "B.Cu") (fill yes)
+                (polygon (pts (xy 9 9) (xy 11 9) (xy 11 11) (xy 9 11)))))"#,
+            text.trim_end().strip_suffix(')').unwrap()
+        );
+        std::fs::write(&path, &poured).unwrap();
+        assert_eq!(move_vias_off_pads(&path), Ok(0));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), poured);
     }
 
     /// A surface pad whose only link was the via in it stays joined: the via moves
