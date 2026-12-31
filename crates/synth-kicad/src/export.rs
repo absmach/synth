@@ -528,6 +528,17 @@ fn placement_from_sidecar(
     })
 }
 
+/// The placement a sidecar fixes, when it decides where every part goes and
+/// what the board's edge is: the board as imported, or as placed exactly by
+/// hand. `None` when anything is left for the placer.
+#[must_use]
+pub fn fixed_placement(
+    board: &Board,
+    sidecar: &synth_layout::sidecar::SidecarLayout,
+) -> Option<synth_place::Placement> {
+    placement_from_sidecar(board, sidecar)
+}
+
 /// Whether the placement sidecar decides where every part goes and what the
 /// board's edge is. Nothing is left to place then: every export of the design
 /// is the same board.
