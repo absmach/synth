@@ -1431,6 +1431,7 @@ fn without_stacked_pads(body: &str) -> String {
         end: usize,
         key: String,
         shape: String,
+        turn: f64,
         size: (f64, f64),
         drill: (f64, f64),
         every_layer: bool,
@@ -1461,6 +1462,14 @@ fn without_stacked_pads(body: &str) -> String {
         else {
             continue;
         };
+        // Where the copper is not the plain shape round the hole, the size
+        // does not say how far it reaches: such a pad stays.
+        if ["(offset ", "(primitives", "(rect_delta ", "(chamfer"]
+            .iter()
+            .any(|clause| pad.contains(clause))
+        {
+            continue;
+        }
         let (at, size, drill) = (
             numbers(pad, "(at "),
             numbers(pad, "(size "),
@@ -1476,6 +1485,7 @@ fn without_stacked_pads(body: &str) -> String {
             end,
             key: format!("{number} {x} {y}"),
             shape: shape.to_string(),
+            turn: at.get(2).copied().unwrap_or(0.0),
             size: (*w, size.get(1).copied().unwrap_or(*w)),
             drill: (*d, drill.get(1).copied().unwrap_or(*d)),
             every_layer: pad.contains("\"*.Cu\""),
@@ -1483,7 +1493,7 @@ fn without_stacked_pads(body: &str) -> String {
     }
     // Whether `over` hides `under`: copper on every layer, a hole at least as
     // large, and copper that reaches at least as far whichever way either is
-    // turned (or the very same shape, no smaller).
+    // turned (or the very same shape turned the same way, no smaller).
     let hides = |over: &Stacked, under: &Stacked| {
         let reach = (under.size.0 / 2.0).hypot(under.size.1 / 2.0);
         let reach = if under.shape == "circle" {
@@ -1491,8 +1501,10 @@ fn without_stacked_pads(body: &str) -> String {
         } else {
             reach
         };
-        let same =
-            over.shape == under.shape && over.size.0 >= under.size.0 && over.size.1 >= under.size.1;
+        let same = over.shape == under.shape
+            && (over.turn - under.turn).rem_euclid(180.0) < 1e-6
+            && over.size.0 >= under.size.0
+            && over.size.1 >= under.size.1;
         over.every_layer
             && over.drill.0 >= under.drill.0
             && over.drill.1 >= under.drill.1
@@ -4752,6 +4764,20 @@ mod tests {
             pad("1", "rect", "0 0", 1.9, 0.8),
         );
         assert_eq!(super::without_stacked_pads(&apart), apart);
+        // A cross of two long pads, and a pad whose copper is off its hole,
+        // each reach where the other does not.
+        let long = |at: &str, drill: &str| {
+            format!(
+                "  (pad \"1\" thru_hole oval (at {at}) (size 1 3) (drill {drill}) (layers \"*.Cu\"))\n"
+            )
+        };
+        for pair in [
+            long("0 0", "0.8") + &long("0 0 90", "0.8"),
+            long("0 0", "0.8") + &long("0 0", "0.8 (offset 0 1)"),
+        ] {
+            let body = format!("(footprint \"X\"\n{pair})");
+            assert_eq!(super::without_stacked_pads(&body), body);
+        }
     }
 
     #[test]
