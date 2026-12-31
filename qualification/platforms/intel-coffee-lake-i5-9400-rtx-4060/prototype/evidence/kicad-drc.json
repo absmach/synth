@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-30T21:13:09",
+    "date": "2026-12-31T11:12:07",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -105,46 +105,23 @@
     ],
     "violations": [
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Rear solder mask aperture bridges items with different nets",
             "items": [
                 {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 1.0000 mm",
+                    "description": "Via [net_249] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 11.0,
-                        "y": 29.0
+                        "x": 135.0,
+                        "y": 95.4
                     },
-                    "uuid": "22a58179-ea5a-591c-a2b6-5422430c2515"
+                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
                 },
                 {
-                    "description": "Pad 13 [<no net>] of J14 on F.Cu",
+                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
                     "pos": {
-                        "x": 10.0,
-                        "y": 28.75
+                        "x": 135.0625,
+                        "y": 94.95
                     },
-                    "uuid": "4992810a-af34-5077-8b18-3cc520115615"
-                }
-            ],
-            "severity": "error",
-            "type": "solder_mask_bridge"
-        },
-        {
-            "description": "Front solder mask aperture bridges items with different nets",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 11.0,
-                        "y": 29.0
-                    },
-                    "uuid": "22a58179-ea5a-591c-a2b6-5422430c2515"
-                },
-                {
-                    "description": "Pad 14 [<no net>] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 28.25
-                    },
-                    "uuid": "4fb487ef-966e-54ae-ad86-462df58882c7"
+                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
                 }
             ],
             "severity": "error",
@@ -168,29 +145,6 @@
                         "y": 177.675
                     },
                     "uuid": "66fdde73-5dc3-5511-b7f4-15b270860061"
-                }
-            ],
-            "severity": "error",
-            "type": "solder_mask_bridge"
-        },
-        {
-            "description": "Rear solder mask aperture bridges items with different nets",
-            "items": [
-                {
-                    "description": "Via [net_249] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 135.0,
-                        "y": 95.4
-                    },
-                    "uuid": "1b266e75-2c4b-56da-8fea-d2d475c99d60"
-                },
-                {
-                    "description": "Pad 1 [PCH_VCCPRIM_1P05] of Q1 on B.Cu",
-                    "pos": {
-                        "x": 135.0625,
-                        "y": 94.95
-                    },
-                    "uuid": "e0b52167-6ae1-5446-85c7-2a27ec396940"
                 }
             ],
             "severity": "error",
@@ -312,6 +266,52 @@
             "type": "courtyards_overlap"
         },
         {
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0761 mm)",
+            "items": [
+                {
+                    "description": "Pad 4 [<no net>] of U24 on B.Cu",
+                    "pos": {
+                        "x": 133.35,
+                        "y": 178.095
+                    },
+                    "uuid": "60882d07-d6b7-5e8b-9ad0-cc729c56c588"
+                },
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 134.1,
+                        "y": 177.5
+                    },
+                    "uuid": "de74c475-f8b8-599d-b907-a1b2342e5bd8"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0415 mm)",
+            "items": [
+                {
+                    "description": "Track [PCH_SLP_S3_N] on F.Cu, length 19.0000 mm",
+                    "pos": {
+                        "x": 132.25,
+                        "y": 177.95
+                    },
+                    "uuid": "23b3e2e4-0165-56e9-b630-128a96f00c28"
+                },
+                {
+                    "description": "Pad BD49 [VCCRTC] of U2 on F.Cu",
+                    "pos": {
+                        "x": 135.925,
+                        "y": 177.675
+                    },
+                    "uuid": "66fdde73-5dc3-5511-b7f4-15b270860061"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0250 mm)",
             "items": [
                 {
@@ -404,144 +404,6 @@
             "type": "clearance"
         },
         {
-            "description": "Items shorting two nets (nets HDMI_DDC_HIGH_SCL and <no net>)",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 11.0,
-                        "y": 29.0
-                    },
-                    "uuid": "22a58179-ea5a-591c-a2b6-5422430c2515"
-                },
-                {
-                    "description": "Pad 14 [<no net>] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 28.25
-                    },
-                    "uuid": "4fb487ef-966e-54ae-ad86-462df58882c7"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0618 mm)",
-            "items": [
-                {
-                    "description": "Pad 14 [<no net>] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 28.25
-                    },
-                    "uuid": "4fb487ef-966e-54ae-ad86-462df58882c7"
-                },
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 0.2828 mm",
-                    "pos": {
-                        "x": 11.0,
-                        "y": 28.0
-                    },
-                    "uuid": "71e9d1cf-3ab0-5944-a47e-09909c4d9195"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0561 mm)",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 9.1924 mm",
-                    "pos": {
-                        "x": 17.5,
-                        "y": 35.5
-                    },
-                    "uuid": "473888b2-41c0-5d62-a57e-a53cd1aa0392"
-                },
-                {
-                    "description": "Pad 12 [net_365] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 29.25
-                    },
-                    "uuid": "dbbd6277-098a-5eb2-b11d-b253f9e0b7fb"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0618 mm)",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 11.0,
-                        "y": 29.0
-                    },
-                    "uuid": "22a58179-ea5a-591c-a2b6-5422430c2515"
-                },
-                {
-                    "description": "Pad 12 [net_365] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 29.25
-                    },
-                    "uuid": "dbbd6277-098a-5eb2-b11d-b253f9e0b7fb"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0618 mm)",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 9.1924 mm",
-                    "pos": {
-                        "x": 17.5,
-                        "y": 35.5
-                    },
-                    "uuid": "473888b2-41c0-5d62-a57e-a53cd1aa0392"
-                },
-                {
-                    "description": "Pad 13 [<no net>] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 28.75
-                    },
-                    "uuid": "4992810a-af34-5077-8b18-3cc520115615"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Items shorting two nets (nets HDMI_DDC_HIGH_SCL and <no net>)",
-            "items": [
-                {
-                    "description": "Track [HDMI_DDC_HIGH_SCL] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 11.0,
-                        "y": 29.0
-                    },
-                    "uuid": "22a58179-ea5a-591c-a2b6-5422430c2515"
-                },
-                {
-                    "description": "Pad 13 [<no net>] of J14 on F.Cu",
-                    "pos": {
-                        "x": 10.0,
-                        "y": 28.75
-                    },
-                    "uuid": "4992810a-af34-5077-8b18-3cc520115615"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.2200 mm)",
             "items": [
                 {
@@ -588,29 +450,6 @@
             "type": "hole_clearance"
         },
         {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0761 mm)",
-            "items": [
-                {
-                    "description": "Pad 4 [<no net>] of U24 on B.Cu",
-                    "pos": {
-                        "x": 133.35,
-                        "y": 178.095
-                    },
-                    "uuid": "60882d07-d6b7-5e8b-9ad0-cc729c56c588"
-                },
-                {
-                    "description": "Via [+3V3] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 134.1,
-                        "y": 177.5
-                    },
-                    "uuid": "de74c475-f8b8-599d-b907-a1b2342e5bd8"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
             "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0812 mm)",
             "items": [
                 {
@@ -628,29 +467,6 @@
                         "y": 32.1
                     },
                     "uuid": "c78880f0-53ea-545e-b3f9-e21b4f335065"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0415 mm)",
-            "items": [
-                {
-                    "description": "Track [PCH_SLP_S3_N] on F.Cu, length 19.0000 mm",
-                    "pos": {
-                        "x": 132.25,
-                        "y": 177.95
-                    },
-                    "uuid": "23b3e2e4-0165-56e9-b630-128a96f00c28"
-                },
-                {
-                    "description": "Pad BD49 [VCCRTC] of U2 on F.Cu",
-                    "pos": {
-                        "x": 135.925,
-                        "y": 177.675
-                    },
-                    "uuid": "66fdde73-5dc3-5511-b7f4-15b270860061"
                 }
             ],
             "severity": "error",

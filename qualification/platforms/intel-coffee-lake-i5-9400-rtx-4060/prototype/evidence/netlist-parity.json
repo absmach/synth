@@ -8,10 +8,10 @@
   "source_file": "i5_9400_b360_microatx_ddr4_pinmap_candidate.synth",
   "source_sha256": "8bdb7dff397cf3a2bcc5979eccf13a38c6ba047224ed55ae1fd06adc444fa2d2",
   "board_file": "i5_9400_b360_ddr_signal_150_217.kicad_pcb",
-  "board_sha256": "e19a033766f06a5906da9262fa2c244d3224fec5d5120a8f801df1f15a1ce54f",
+  "board_sha256": "a91cac33da6e3d2cac005dbfde6beb87a34496fbd62270004f6b0135879aa154",
   "component_count_matches": true,
   "missing_in_pcb": [],
   "extra_in_pcb": [],
   "drc_file": "kicad-drc.json",
-  "drc_report_sha256": "951b670049ecff1f9354430064eb4caa0e292ea4dbc5114850b080e5b58c5f17"
+  "drc_report_sha256": "d8949757dcacb3ebff5cb53039f7645de08240761e54e1c9b699778edb7b8333"
 }

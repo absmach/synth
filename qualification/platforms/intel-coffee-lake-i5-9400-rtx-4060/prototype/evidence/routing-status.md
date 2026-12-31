@@ -2,13 +2,13 @@
 
 ## Canonical checkpoint
 
-The single canonical candidate remains the tracked 14-layer Synth source and KiCad board in this directory. The saved source and PCB each have 230 components. The existing parity report records 488 nets and 1,711 connected pin endpoints; this pass verified all 2,224 PCB pad identities, positions, and net assignments remained unchanged from the parity-checked parent checkpoint. The report now binds the current source, board, and DRC artifact by SHA-256.
+The single canonical candidate remains the tracked 14-layer Synth source and KiCad board in this directory. The saved source and PCB each have 230 components. The parity report records 487 nets and 1,710 connected pin endpoints; this pass verified all 2,224 PCB pad identities, positions, and net assignments remained unchanged from the parity-checked parent checkpoint. The report binds the current source, board, and DRC artifact by SHA-256.
 
 ## Latest KiCad DRC
 
-KiCad 10.0.9 was rerun with zone refill and all track errors on the exact tracked PCB after updating its project footprint libraries. It reports 33 error-severity violations, 53 warnings, and three unconnected GND-zone items. Two error-severity short findings are the `HDMI_DDC_HIGH_SCL` F.Cu track contacting J14 pads 13 and 14, which have no assigned net. The two +3V3 escape segments that were below the declared 0.10 mm minimum are now 0.10 mm. J10 EPS ground pad 2 now uses a solid zone connection; this removed its starved-thermal finding, but the three separate ground-zone unconnected findings remain. The current DRC JSON is `kicad-drc.json`; its hash is recorded in `netlist-parity.json`.
+KiCad 10.0.9 was rerun with zone refill and all track errors on the exact tracked PCB after updating its project footprint libraries. It reports 25 error-severity violations, 53 warnings, and three unconnected GND-zone items. A bounded KRT reroute of `HDMI_DDC_HIGH_SCL` cleared both shorts to J14 pads 13 and 14. The two +3V3 escape segments that were below the declared 0.10 mm minimum are now 0.10 mm. J10 EPS ground pad 2 now uses a solid zone connection; this removed its starved-thermal finding, but the three separate ground-zone unconnected findings remain. The current DRC JSON is `kicad-drc.json`; its hash is recorded in `netlist-parity.json`.
 
-Other errors include 15 clearances, seven hole-clearance findings, six solder-mask bridges, and three courtyard overlaps. The next concrete hotspots are the PCH BD49 escape, Q1/L10 vias, HDMI connector breakout, net_44/net_63 clearances, and the regulator/inductor courtyards. Do not treat routing completion or zero unconnected nets as manufacturing clearance.
+Other errors include 11 clearances, seven hole-clearance findings, four solder-mask bridges, and three courtyard overlaps. The remaining concrete hotspots are the PCH BD49 escape, Q1/L10 vias, net_44/net_63 clearances, and regulator/inductor courtyards. Do not treat routing completion or zero unconnected nets as manufacturing clearance.
 
 ## Routing and circuit status
 
