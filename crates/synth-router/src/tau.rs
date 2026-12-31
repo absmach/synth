@@ -1060,8 +1060,7 @@ fn board(
     let decisions = plan(request, &nets);
     let plan_path = work.join("plan.json");
     crate::write_artifact(&plan_path, &decisions).map_err(io)?;
-    let name = baseline.file_name().expect("baseline filename");
-    let routed = work.join(name);
+    let routed = work.join(baseline.file_name().expect("baseline filename"));
     let (input, removed, carried) = write_input(request, &source, &work)?;
     let search = search_secs(request.limits.wall_clock);
     let mut args: Vec<String> = ["autoroute", &input.display().to_string()]
