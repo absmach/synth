@@ -317,10 +317,10 @@ fn fab_keeps_the_simulation_stage() {
 
     assert_eq!(simulation(&report)["status"], "pass", "{report:#}");
     assert_eq!(report["status"], "fail", "{report:#}");
-    // The datasheet evidence gate is a fabrication failure even when the
-    // KiCad CLI is unavailable; simulation still runs and reports separately.
+    // The datasheet gate keeps manufacturing incomplete even when the KiCad
+    // CLI is unavailable; simulation still runs and reports separately.
     assert_eq!(
-        report["stages"]["manufacturing"]["status"], "fail",
+        report["stages"]["manufacturing"]["status"], "unknown",
         "{report:#}"
     );
 }

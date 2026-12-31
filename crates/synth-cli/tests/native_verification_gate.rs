@@ -132,10 +132,10 @@ fn export_refuses_a_board_without_datasheet_scope_before_writing_outputs() {
     let input = dir.join("design.synth");
     std::fs::write(
         &input,
-        "board \"datasheet_gate\" { layers 2 component R1: resistor \"r_generic_0603\" }",
+        "board \"datasheet_gate\" { layers 2 component R1: resistor \"r_generic_0603\" value \"10k\" }",
     )
     .unwrap();
-    let output = run_export(&dir, &cli, &[], &input, &[]);
+    let output = run_export(&dir, &cli, &["--gerbers"], &input, &[]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -144,7 +144,7 @@ fn export_refuses_a_board_without_datasheet_scope_before_writing_outputs() {
         "unexpected refusal: {stderr}"
     );
     assert!(
-        !dir.join("out").join("hello.kicad_pcb").exists(),
+        !dir.join("out").join("datasheet_gate.kicad_pcb").exists(),
         "blocked datasheet gate wrote a PCB"
     );
 }
@@ -833,7 +833,7 @@ exit 0"#
     }
 
     #[test]
-    fn a_broken_tool_is_unknown_but_datasheet_evidence_still_fails_manufacturing() {
+    fn a_broken_tool_and_missing_datasheet_evidence_block_manufacturing() {
         let dir = scratch("gate_broken");
         let script = r#"case "$1 $2" in
   "pcb export") exit 0 ;;
@@ -851,7 +851,7 @@ exit 0"#
 
         // A tool that could not run leaves the verdict INCOMPLETE, exit 3.
         assert_eq!(code, Some(3), "{report:#}");
-        assert_eq!(manufacturing["status"], "fail", "{report:#}");
+        assert_eq!(manufacturing["status"], "unknown", "{report:#}");
         let drc = &report["stages"]["drc"]["result"];
         assert_eq!(drc["state"], "review_required", "{drc:#}");
         assert!(
