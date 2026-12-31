@@ -730,8 +730,8 @@ mod release_gate {
         let (code, report) = check_fab("missing", &dir.join("does-not-exist"));
         let manufacturing = &report["stages"]["manufacturing"];
 
-        // Missing KiCad remains unknown, while missing datasheet evidence is
-        // an independent fabrication failure. Both must keep release blocked.
+        // Missing KiCad and missing datasheet evidence keep release
+        // incomplete; neither result can be promoted to a pass.
         assert_eq!(
             code,
             Some(3),
@@ -739,8 +739,8 @@ mod release_gate {
         );
         assert_eq!(report["verdict"], "INCOMPLETE", "{report:#}");
         assert_eq!(
-            manufacturing["status"], "fail",
-            "missing datasheets fail fabrication readiness: {report:#}"
+            manufacturing["status"], "unknown",
+            "missing datasheets keep fabrication readiness incomplete: {report:#}"
         );
         let drc_gate = report["gates"]
             .as_array()
@@ -776,11 +776,11 @@ exit 0"#
         let manufacturing = &report["stages"]["manufacturing"];
 
         assert_eq!(
-            manufacturing["status"], "fail",
+            manufacturing["status"], "unknown",
             "clean KiCad checks cannot replace datasheet evidence: {report:#}"
         );
         assert_eq!(report["status"], "fail", "{report:#}");
-        assert_eq!(code, Some(1), "{report:#}");
+        assert_eq!(code, Some(3), "{report:#}");
         let drc_gate = report["gates"]
             .as_array()
             .expect("release gates")
@@ -893,9 +893,9 @@ exit 0"#
             .output()
             .expect("run synth check");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        assert_eq!(output.status.code(), Some(1), "{stdout}");
+        assert_eq!(output.status.code(), Some(3), "{stdout}");
         assert!(stdout.contains("drc: fail"), "{stdout}");
-        assert!(stdout.contains("manufacturing: fail"), "{stdout}");
+        assert!(stdout.contains("manufacturing: unknown"), "{stdout}");
     }
 }
 
