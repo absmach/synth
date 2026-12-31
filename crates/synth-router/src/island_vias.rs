@@ -3973,19 +3973,29 @@ fn end_touches_copper(board: &PcbBoard, alive: &[bool], index: usize, p: (f64, f
     };
     let half = nm_to_mm(segment.width_nm) / 2.0;
     let at = Point::new(mm_to_nm(p.0), mm_to_nm(p.1));
-    // A branch can end on the interior of a track at a T-junction.
-    // Keep the endpoint tolerance and measure to the whole centreline.
-    // Counting the full trace width would also keep loose slivers.
+    let ends = [&segment.start, &segment.end].map(|e| (e.x_mm(), e.y_mm()));
+    let far = if ends[0] == p { ends[1] } else { ends[0] };
+    // A branch can end on the interior of a track at a T-junction, so this
+    // measures to the whole centreline. A router may also end a track beside
+    // another with only their copper overlapping, and KiCad joins the two. That
+    // counts where this end is what reaches the other track: the loose end of a
+    // sliver that leaves a track overlaps it too, but its far end is nearer.
     let track = board.segments.iter().enumerate().any(|(j, other)| {
         j != index
             && alive[j]
             && other.layer == segment.layer
             && net_of(board, other.net, other.net_name.as_ref()).as_deref() == Some(net.as_str())
-            && point_segment(
-                p,
-                (other.start.x_mm(), other.start.y_mm()),
-                (other.end.x_mm(), other.end.y_mm()),
-            ) < 0.01
+            && {
+                let away = |q| {
+                    point_segment(
+                        q,
+                        (other.start.x_mm(), other.start.y_mm()),
+                        (other.end.x_mm(), other.end.y_mm()),
+                    )
+                };
+                let here = away(p);
+                here < 0.01 || (here < half + nm_to_mm(other.width_nm) / 2.0 && here < away(far))
+            }
     });
     let via = board.vias.iter().any(|via| {
         net_of(board, via.net, via.net_name.as_ref()).as_deref() == Some(net.as_str())
@@ -6656,6 +6666,20 @@ mod tests {
                 r#"(net 2 "OTHER")
                 (segment (start 4 6) (end 6 4) (width 0.127) (layer "{layer}") (net {net}))
                 {branch}"#
+            ));
+            assert_eq!(pruned(&text, name), expected, "{name}");
+        }
+    }
+
+    /// Tau closed a gap with a short track that ends 0.09 mm from the end of
+    /// the next one. Both are 0.2 mm wide, so their copper overlaps and KiCad
+    /// joins them. The prune took the short one for loose, and opened the net.
+    #[test]
+    fn a_short_track_whose_copper_overlaps_the_next_is_kept() {
+        for (name, start, expected) in [("overlap", 0.22, (0, 3)), ("apart", 0.46, (1, 2))] {
+            let text = stub_text(&format!(
+                r#"(segment (start 3 0) (end 3 0.15) (width 0.2) (layer "F.Cu") (net 1))
+                   (segment (start 3.06 {start}) (end 8 5) (width 0.2) (layer "F.Cu") (net 1))"#
             ));
             assert_eq!(pruned(&text, name), expected, "{name}");
         }
