@@ -2309,6 +2309,7 @@ dependencies = [
  "synth-cost",
  "synth-diagnostics",
  "synth-drc",
+ "synth-electrical",
  "synth-geometry",
  "synth-ir",
  "synth-kicad",
