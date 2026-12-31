@@ -162,26 +162,157 @@ fn asks_about_an_area(condition: &str) -> bool {
         .any(|test| condition.contains(test))
 }
 
-/// The area an area test names: `A.intersectsArea('X')`, the same on `B`,
-/// and `enclosedByArea` or the older `insideArea` in its place.
-fn area_test(term: &str) -> Option<String> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AreaItem {
+    A,
+    B,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AreaScope {
+    /// Pairwise clearance is in scope if either object is in the area.
+    Pair,
+    /// Unary track-width constraints apply to the tested object A.
+    ItemA,
+    /// Drill/via/ring constraints apply only to vias.
+    Via,
+}
+
+/// Parse one exact `intersectsArea` term. Other KiCad predicates deliberately
+/// remain unsupported: `enclosedByArea` requires full containment, while
+/// Synth's area checks cover any overlap; the legacy `insideArea` predicate is
+/// not assumed equivalent.
+fn area_test(term: &str) -> Option<(AreaItem, String)> {
     let term = term.trim();
-    let rest = term
-        .strip_prefix("A.")
-        .or_else(|| term.strip_prefix("B."))?;
-    let rest = ["intersectsArea", "enclosedByArea", "insideArea"]
-        .iter()
-        .find_map(|test| rest.strip_prefix(test))?;
+    let (item, rest) = if let Some(rest) = term.strip_prefix("A.") {
+        (AreaItem::A, rest)
+    } else {
+        (AreaItem::B, term.strip_prefix("B.")?)
+    };
+    let rest = rest.strip_prefix("intersectsArea")?;
     let inner = rest.trim().strip_prefix('(')?.strip_suffix(')')?.trim();
-    let area = inner
-        .strip_prefix('\'')
-        .and_then(|inner| inner.strip_suffix('\''))
-        .or_else(|| {
-            inner
-                .strip_prefix('"')
-                .and_then(|inner| inner.strip_suffix('"'))
-        })?;
-    (!area.is_empty() && !area.contains(['\'', '"', '(', ')'])).then(|| area.to_string())
+    let quote = inner.chars().next()?;
+    if !matches!(quote, '\'' | '"') || !inner.ends_with(quote) || inner.len() < 2 {
+        return None;
+    }
+    let area = unescape_area_name(&inner[quote.len_utf8()..inner.len() - quote.len_utf8()])?;
+    (!area.is_empty()).then_some((item, area))
+}
+
+fn unescape_area_name(value: &str) -> Option<String> {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            out.push(chars.next()?);
+        } else {
+            out.push(ch);
+        }
+    }
+    Some(out)
+}
+
+/// Split a KiCad expression at a top-level operator without splitting inside
+/// quoted area names.
+fn split_expression<'a>(condition: &'a str, operator: &str) -> Option<Vec<&'a str>> {
+    let mut terms = Vec::new();
+    let (mut start, mut quote, mut escaped) = (0, None, false);
+    let mut i = 0;
+    while i < condition.len() {
+        let ch = condition[i..].chars().next()?;
+        if escaped {
+            escaped = false;
+            i += ch.len_utf8();
+            continue;
+        }
+        if ch == '\\' && quote.is_some() {
+            escaped = true;
+            i += ch.len_utf8();
+            continue;
+        }
+        if let Some(q) = quote {
+            if ch == q {
+                quote = None;
+            }
+            i += ch.len_utf8();
+            continue;
+        }
+        if matches!(ch, '\'' | '"') {
+            quote = Some(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        if condition[i..].starts_with(operator) {
+            terms.push(condition[start..i].trim());
+            i += operator.len();
+            start = i;
+        } else {
+            i += ch.len_utf8();
+        }
+    }
+    if quote.is_some() || escaped {
+        return None;
+    }
+    terms.push(condition[start..].trim());
+    (!terms.iter().any(|term| term.is_empty())).then_some(terms)
+}
+
+fn area_condition(condition: &str) -> Option<(AreaScope, Vec<String>)> {
+    if let Some(rest) = condition
+        .strip_prefix("A.Type == 'Via' && ")
+        .or_else(|| condition.strip_prefix("A.Type == \"Via\" && "))
+    {
+        let mut areas = Vec::new();
+        for term in split_expression(rest, "||")? {
+            let (item, area) = area_test(term)?;
+            if item != AreaItem::A {
+                return None;
+            }
+            if !areas.contains(&area) {
+                areas.push(area);
+            }
+        }
+        // The exporter writes one area per via rule. Requiring exactly one
+        // avoids accepting an ungrouped `||` expression where the Via test
+        // would apply only to its first branch.
+        return (areas.len() == 1).then_some((AreaScope::Via, areas));
+    }
+
+    let terms = split_expression(condition, "||")?;
+    let mut sides: Vec<(String, bool, bool)> = Vec::new();
+    for term in terms {
+        let (item, area) = area_test(term)?;
+        let index = sides
+            .iter()
+            .position(|(known, _, _)| *known == area)
+            .unwrap_or_else(|| {
+                sides.push((area.clone(), false, false));
+                sides.len() - 1
+            });
+        let (_, has_a, has_b) = &mut sides[index];
+        match item {
+            AreaItem::A => *has_a = true,
+            AreaItem::B => *has_b = true,
+        }
+    }
+    if sides.is_empty() {
+        return None;
+    }
+    let has_b = sides.iter().any(|(_, _, b)| *b);
+    if has_b {
+        if !sides.iter().all(|(_, a, b)| *a && *b) {
+            return None;
+        }
+        Some((
+            AreaScope::Pair,
+            sides.into_iter().map(|(name, _, _)| name).collect(),
+        ))
+    } else {
+        Some((
+            AreaScope::ItemA,
+            sides.into_iter().map(|(name, _, _)| name).collect(),
+        ))
+    }
 }
 
 /// A rule that asks about an area. It maps where its whole condition is area
@@ -195,19 +326,12 @@ fn read_area_rule(
     rules: &mut DrcRules,
 ) {
     let mut refuse = |why: String| rules.unmapped.push((name.to_string(), why));
-    let mut areas: Vec<String> = Vec::new();
-    for term in condition.split("||") {
-        let Some(area) = area_test(term) else {
-            refuse(format!(
-                "the condition has a part that is not a test of a named area joined by `||`: `{}`; Synth cannot express it, so the rule was not imported and stays in KiCad",
-                term.trim()
-            ));
-            return;
-        };
-        if !areas.contains(&area) {
-            areas.push(area);
-        }
-    }
+    let Some((scope, areas)) = area_condition(condition) else {
+        refuse(format!(
+            "the condition `{condition}` does not match a supported area scope: clearance needs A and B intersection tests, track width needs A intersection tests, and via geometry needs an A-side Via test; the rule was not imported and stays in KiCad"
+        ));
+        return;
+    };
     // A rule held to some layers, or one that only warns, would become a
     // limit on every layer that fails the board: not what the rule says.
     for clause in ["layer", "severity"] {
@@ -238,7 +362,19 @@ fn read_area_rule(
             .iter()
             .find(|(known, _)| *known == kind)
             .map(|(_, limit)| *limit);
-        match (limit, constraint_min_mm(constraint)) {
+        let scope_matches = matches!(
+            (scope, kind),
+            (AreaScope::Pair, "clearance")
+                | (AreaScope::ItemA, "track_width")
+                | (
+                    AreaScope::Via,
+                    "hole_size" | "via_diameter" | "annular_width"
+                )
+        );
+        match (
+            limit.filter(|_| scope_matches),
+            constraint_min_mm(constraint),
+        ) {
             (Some(limit), Some((_, min_mm))) if min_mm > 0.0 => {
                 limits.retain(|(known, _)| *known != limit);
                 limits.push((limit, min_mm));
@@ -391,46 +527,74 @@ mod tests {
         rules
     }
 
-    /// The rule a board relaxes its limits under a ball grid with: every
-    /// constraint maps, for both areas the condition names.
+    /// Pairwise clearance and via geometry import only when their KiCad
+    /// conditions have the same scope as Synth's area limits.
     #[test]
     fn a_rule_on_named_areas_gives_those_areas_its_limits() {
         let rules = read_text(
-            "(version 1)\n(rule \"clearance_under_fpga\"\n\t(constraint clearance (min 0.1mm) )\n\t(constraint hole_size (min 0.2mm) )\n\t(constraint via_diameter (min 0.4mm) )\n\t(condition \"A.intersectsArea('underFPGA') || A.intersectsArea('underDDR')\" )\n)\n",
+            "(version 1)\n(rule \"clearance_under_fpga\"\n\t(constraint clearance (min 0.1mm) )\n\t(condition \"A.intersectsArea('underFPGA') || B.intersectsArea('underFPGA') || A.intersectsArea('underDDR') || B.intersectsArea('underDDR')\" )\n)\n\
+             (rule \"via_under_fpga\"\n\t(constraint hole_size (min 0.2mm) )\n\t(constraint via_diameter (min 0.4mm) )\n\t(condition \"A.Type == 'Via' && A.intersectsArea('underFPGA')\" )\n)\n",
         );
         assert_eq!(
             rules.area_rules,
-            [AreaRule {
-                name: "clearance_under_fpga".to_string(),
-                areas: vec!["underFPGA".to_string(), "underDDR".to_string()],
-                limits: vec![
-                    ("min_clearance", 0.1),
-                    ("min_drill", 0.2),
-                    ("min_via_diameter", 0.4)
-                ],
-            }]
+            [
+                AreaRule {
+                    name: "clearance_under_fpga".to_string(),
+                    areas: vec!["underFPGA".to_string(), "underDDR".to_string()],
+                    limits: vec![("min_clearance", 0.1)],
+                },
+                AreaRule {
+                    name: "via_under_fpga".to_string(),
+                    areas: vec!["underFPGA".to_string()],
+                    limits: vec![("min_drill", 0.2), ("min_via_diameter", 0.4)],
+                },
+            ]
         );
         assert!(rules.unmapped.is_empty(), "{:?}", rules.unmapped);
         assert!(rules.overrides.is_empty());
     }
 
-    /// Either item of a pair, and an item enclosed by the area, are the same
-    /// family; the area is named once.
+    /// Clearance is pairwise; unary track and via constraints use distinct
+    /// scopes. Full enclosure/inside predicates are not partial intersection.
     #[test]
-    fn the_condition_may_test_either_item_and_enclosure() {
+    fn predicates_and_constraint_scopes_must_match() {
         let rules = read_text(
-            "(rule \"fan-out U1\"\n  (constraint clearance (min 0.09mm))\n  (constraint track_width (min 0.09mm))\n  (constraint annular_width (min 0.075mm))\n  (condition \"A.intersectsArea('fan-out U1') || B.intersectsArea('fan-out U1') || A.enclosedByArea('fan-out U1')\"))",
+            "(rule \"pair\"\n  (constraint clearance (min 0.09mm))\n  (condition \"A.intersectsArea('fan-out U1') || B.intersectsArea('fan-out U1')\"))\n\
+             (rule \"trace\"\n  (constraint track_width (min 0.09mm))\n  (condition \"A.intersectsArea('fan-out U1')\"))\n\
+             (rule \"vias\"\n  (constraint hole_size (min 0.2mm))\n  (constraint annular_width (min 0.075mm))\n  (condition \"A.Type == 'Via' && A.intersectsArea('fan-out U1')\"))\n\
+             (rule \"enclosed\"\n  (constraint clearance (min 0.09mm))\n  (condition \"A.enclosedByArea('fan-out U1')\"))\n\
+             (rule \"only A clearance\"\n  (constraint clearance (min 0.09mm))\n  (condition \"A.intersectsArea('fan-out U1')\"))\n\
+             (rule \"pad holes\"\n  (constraint hole_size (min 0.2mm))\n  (condition \"A.intersectsArea('fan-out U1')\"))",
         );
-        assert_eq!(rules.area_rules.len(), 1, "{:?}", rules.unmapped);
+        assert_eq!(rules.area_rules.len(), 3, "{:?}", rules.unmapped);
         assert_eq!(rules.area_rules[0].areas, ["fan-out U1"]);
         assert_eq!(
-            rules.area_rules[0].limits,
+            rules
+                .area_rules
+                .iter()
+                .map(|rule| rule.limits.as_slice())
+                .collect::<Vec<_>>(),
             [
-                ("min_clearance", 0.09),
-                ("min_trace_width", 0.09),
-                ("min_annular_ring", 0.075)
+                &[("min_clearance", 0.09)][..],
+                &[("min_trace_width", 0.09)][..],
+                &[("min_drill", 0.2), ("min_annular_ring", 0.075)][..],
             ]
         );
+        assert_eq!(rules.unmapped.len(), 3, "{:?}", rules.unmapped);
+        assert!(rules.unmapped[0].1.contains("enclosedByArea"));
+        assert!(rules.unmapped[1].1.contains("`clearance`"));
+        assert!(rules.unmapped[2].1.contains("hole_size"));
+    }
+
+    #[test]
+    fn quoted_area_names_round_trip_in_rule_conditions() {
+        let rules = read_text(
+            r#"(rule "quoted"
+  (constraint track_width (min 0.1mm))
+  (condition "A.intersectsArea(\"FPGA's north\")"))"#,
+        );
+        assert_eq!(rules.area_rules.len(), 1, "{:?}", rules.unmapped);
+        assert_eq!(rules.area_rules[0].areas, ["FPGA's north"]);
     }
 
     /// A part of such a rule that an area cannot say is named in the report,
@@ -445,10 +609,7 @@ mod tests {
         );
         assert_eq!(rules.area_rules.len(), 1);
         assert_eq!(rules.area_rules[0].name, "mixed");
-        assert_eq!(
-            rules.area_rules[0].limits,
-            [("min_clearance", 0.1), ("min_trace_width", 0.1)]
-        );
+        assert_eq!(rules.area_rules[0].limits, [("min_trace_width", 0.1)]);
         let said: Vec<(&str, &str)> = rules
             .unmapped
             .iter()
@@ -458,6 +619,7 @@ mod tests {
         assert_eq!(said[0].0, "mixed");
         assert!(said[0].1.contains("the `opt` of `track_width`"), "{said:?}");
         assert!(said[0].1.contains("`diff_pair_gap`"), "{said:?}");
+        assert!(said[0].1.contains("`clearance`"), "{said:?}");
         assert!(
             said[0].1.contains("the rest of the rule was imported"),
             "{said:?}"

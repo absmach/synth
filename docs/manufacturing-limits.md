@@ -128,25 +128,27 @@ Each area has its own name (`E-SYNTH-BOARD-018`). Two places that share limits a
 
 ### In the exported project
 
-Each area is written to the `.kicad_pcb` as a rule area of the same name that forbids nothing, on its layers, and its limits as one rule in the `.kicad_dru`:
+Each area is written to the `.kicad_pcb` as a rule area of the same name that forbids nothing, on its layers. Limits are written as scope-specific rules in the `.kicad_dru`:
 
 ```
-(rule "underFPGA"
+(rule "underFPGA clearance"
   (constraint clearance (min 0.1mm))
+  (condition "A.intersectsArea('underFPGA') || B.intersectsArea('underFPGA')"))
+(rule "underFPGA via limits"
   (constraint hole_size (min 0.2mm))
   (constraint via_diameter (min 0.4mm))
-  (condition "A.intersectsArea('underFPGA') || B.intersectsArea('underFPGA')"))
+  (condition "A.Type == 'Via' && A.intersectsArea('underFPGA')"))
 ```
 
 | Area limit | Constraint |
 | --- | --- |
 | `min_clearance` | `clearance` |
-| `min_drill` | `hole_size` |
+| `min_drill` (vias) | `hole_size` |
 | `min_via_diameter` | `via_diameter` |
 | `min_trace_width` | `track_width` |
-| `min_annular_ring` | `annular_width` |
+| `min_annular_ring` (vias) | `annular_width` |
 
-The board-wide rules in the `.kicad_pro` stay the board's own. KiCad takes the last rule that matches, and a custom rule over a board-wide minimum: with `min_through_hole_diameter` 0.3 mm in the project, KiCad 10 accepts a 0.4 mm via over a 0.2 mm hole inside the area and refuses the same via outside it, and likewise a 0.11 mm gap under a 0.125 mm `min_clearance`. The router reads the same two files. KiCad's `annular_width` covers the ring of a part's hole as well as a via's, so an area that states `min_annular_ring` relaxes both there.
+The board-wide rules in the `.kicad_pro` stay the board's own. KiCad takes the last rule that matches, and a custom rule over a board-wide minimum: with `min_through_hole_diameter` 0.3 mm in the project, KiCad 10 accepts a 0.4 mm via over a 0.2 mm hole inside the area and refuses the same via outside it, and likewise a 0.11 mm gap under a 0.125 mm `min_clearance`. The router reads the same two files. Since KiCad's `hole_size` and `annular_width` also constrain plated through-hole pads, the area rules restrict them to vias, matching Synth's area-limit model; through-hole pad drilling and annular width remain governed by the board limits.
 
 The area's rule comes after the board's own rules and before the rules that are narrower than a place: a filled via in a pad, the spacing a net's voltage needs, a net class's length. Those still win inside the area. Synth's own fan-out rule, which lets the grid of a fine-pitch package be escaped at the fabricator's minimum clearance, is not written for a package under an area that states a clearance: there the area's figure holds, looser or stricter.
 

@@ -99,15 +99,18 @@ A net class that asks for less than a stated limit, where no copper on the board
 **Limits inside a named area.** A board may relax its limits in one place with a custom rule on a named rule area, most often under a ball grid:
 
 ```
-(rule "clearance_under_fpga"
+(rule "clearance under FPGA and DDR"
 	(constraint clearance (min 0.1mm) )
+	(condition "A.intersectsArea('underFPGA') || B.intersectsArea('underFPGA') || A.intersectsArea('underDDR') || B.intersectsArea('underDDR')" )
+)
+(rule "via limits under FPGA"
 	(constraint hole_size (min 0.2mm) )
 	(constraint via_diameter (min 0.4mm) )
-	(condition "A.intersectsArea('underFPGA') || A.intersectsArea('underDDR')" )
+	(condition "A.Type == 'Via' && A.intersectsArea('underFPGA')" )
 )
 ```
 
-The import reads every rule area that has a name and forbids nothing, and every rule of the `.kicad_dru` whose whole condition asks whether an item is in one or several named areas: `A.intersectsArea('X')`, `B.intersectsArea('X')`, `A.enclosedByArea('X')` (and the older `insideArea`), joined by `||`. Each area is written as an `area` with its outline, its layers where it is not on all of them, and the limits of the rules that name it:
+The import reads every rule area that has a name and forbids nothing, and imports only area rules whose condition matches the constraint's scope: pairwise `clearance` needs `A.intersectsArea('X') || B.intersectsArea('X')`; unary `track_width` needs an A-side intersection; `hole_size`, `via_diameter` and `annular_width` need an A-side intersection explicitly restricted to `A.Type == 'Via'`. `enclosedByArea` means full containment, so it is not treated as an intersection; the legacy `insideArea` predicate is also left unmapped rather than assumed equivalent. Each area is written as an `area` with its outline, its layers where it is not on all of them, and the limits of the rules that name it:
 
 ```synth
 area "underFPGA" {
@@ -123,22 +126,22 @@ area "underFPGA" {
 | Constraint (`min`) | Area limit |
 | --- | --- |
 | `clearance` | `min_clearance` |
-| `hole_size` | `min_drill` |
+| `hole_size` on a via | `min_drill` |
 | `via_diameter` | `min_via_diameter` |
 | `track_width` | `min_trace_width` |
-| `annular_width` | `min_annular_ring` |
+| `annular_width` on a via | `min_annular_ring` |
 
 A rule that names several areas gives each of them its limits. A named area no rule refers to is imported with no limits: it is still a place on the board. The report lists the areas under `areas` and counts the rules under `area_rules`.
 
 Nothing of such a rule is dropped in silence. Each of these is reported as `W-SYNTH-KICAD-103` with the rule's name and what was left out:
 
-- a condition with any part that is not an area test joined by `||` (`A.Type == 'Via' && A.enclosedByArea('X')`): the rule is not imported;
+- a condition that does not match the scope required by its constraints, or uses `enclosedByArea`/`insideArea`: the rule is not imported;
 - a rule held to some layers (`(layer outer)`) or one that only warns (`(severity warning)`): not imported, since an area's limits hold on all its layers and fail the board;
 - a constraint an area has no limit for (`diff_pair_gap`, `length`), or the `max` or `opt` of one it has: left out, and the rest of the rule is imported;
 - a rule that names an area the board does not have as a rule area;
 - a second rule area of a name already read.
 
-An area's limits hold for copper with any part in it, which is what `intersectsArea` asks. A rule written with `enclosedByArea` is read the same way, so copper that straddles the edge of the area is held to the area's limits where KiCad held it to the board's.
+An area's limits hold for copper with any part in it, which is what `intersectsArea` asks. For a clearance, either item of the pair may intersect the area. Via drill and annular limits are emitted for vias only; KiCad's corresponding constraints also cover plated through-hole pads, which Synth areas do not override.
 
 The check of the board's own copper against its limits (`W-SYNTH-KICAD-110`) judges each via and track by the limit that holds where it lies. A via drilled 0.2 mm inside an area whose rule allows 0.2 mm breaks nothing, under a board-wide 0.3 mm. Copper below an area's own limit is reported with the area's name. See [limits inside an area](manufacturing-limits.md#limits-inside-an-area) for how the areas are exported again.
 

@@ -743,7 +743,7 @@ fn named_areas_and_the_rule_on_them_are_imported_as_areas_with_limits() {
 
     // What was read, and what was not: the second rule tests more than an
     // area, and is named with the part that could not be said.
-    assert_eq!(report["area_rules"], 1, "{report}");
+    assert_eq!(report["area_rules"], 3, "{report}");
     let areas: Vec<&str> = report["areas"]
         .as_array()
         .expect("areas")
@@ -809,10 +809,14 @@ fn named_areas_and_the_rule_on_them_are_imported_as_areas_with_limits() {
     let rules =
         std::fs::read_to_string(exported.join("area_rules.kicad_dru")).expect("the rules file");
     for name in ["underBGA", "underRAM"] {
-        let rule = format!(
-            "(rule \"{name}\"\n  (constraint clearance (min 0.1mm))\n  (constraint hole_size (min 0.2mm))\n  (constraint via_diameter (min 0.4mm))\n  (condition \"A.intersectsArea('{name}') || B.intersectsArea('{name}')\"))\n"
+        let clearance = format!(
+            "(rule \"{name} clearance\"\n  (constraint clearance (min 0.1mm))\n  (condition \"A.intersectsArea('{name}') || B.intersectsArea('{name}')\"))\n"
         );
-        assert!(rules.contains(&rule), "{rule}\nnot in\n{rules}");
+        let via = format!(
+            "(rule \"{name} via limits\"\n  (constraint hole_size (min 0.2mm))\n  (constraint via_diameter (min 0.4mm))\n  (condition \"A.Type == 'Via' && A.intersectsArea('{name}')\"))\n"
+        );
+        assert!(rules.contains(&clearance), "{clearance}\nnot in\n{rules}");
+        assert!(rules.contains(&via), "{via}\nnot in\n{rules}");
     }
     assert!(!rules.contains("inner only"), "{rules}");
     let pcb = std::fs::read_to_string(exported.join("area_rules.kicad_pcb")).expect("the board");
@@ -842,7 +846,7 @@ fn named_areas_and_the_rule_on_them_are_imported_as_areas_with_limits() {
             "{area}\nnot in\n{source_again}"
         );
     }
-    assert_eq!(report_again["area_rules"], 2, "{report_again}");
+    assert_eq!(report_again["area_rules"], 4, "{report_again}");
     assert!(
         !source_again.contains("W-SYNTH-KICAD-110"),
         "{source_again}"
