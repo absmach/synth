@@ -740,7 +740,7 @@ fn check_board(run: &crate::process::Invocation) -> Result<Value, RouterFailure>
 }
 
 /// Rounds without a new low in the room nets still share, after which a search
-/// has stopped getting anywhere. Tau alone goes on for 20.
+/// has stopped getting anywhere when timing information is unavailable.
 const STUCK_ROUNDS: u64 = 10;
 
 /// What part of the first round's conflicts has to be left for a search to be
@@ -801,10 +801,15 @@ impl Follow {
         let Some((best, low)) = self.low else {
             return false;
         };
-        let stale = self.limit > 0.0
-            && round >= best + STALE_ROUNDS
-            && (seconds - self.since) * STALE_SHARE > self.limit;
-        if low.saturating_mul(STUCK_SHARE) > self.first && (round >= best + STUCK_ROUNDS || stale) {
+        // The stop file cancels repair as well as negotiation. A burst of
+        // cheap local rounds can hit the round count while there is still
+        // ample time to finish. Prefer the elapsed budget when available.
+        let stale = if self.limit > 0.0 && seconds > 0.0 {
+            round >= best + STALE_ROUNDS && (seconds - self.since) * STALE_SHARE > self.limit
+        } else {
+            round >= best + STUCK_ROUNDS
+        };
+        if low.saturating_mul(STUCK_SHARE) > self.first && stale {
             self.ended = Some(format!(
                 "nets still shared {low} cells after round {round}, no fewer than after round {best}"
             ));
@@ -1575,8 +1580,8 @@ mod tests {
             .collect();
         assert_eq!(ended, [false, false, false, false, false, false, true]);
         assert!(slow.ended.as_ref().unwrap().contains("7000 cells"));
-        // The same rounds at two seconds each wait for the tenth, and so
-        // does a search whose limit is not known.
+        // Cheap rounds do not cancel the later repair. Without a time
+        // budget the fallback still ends a run after ten flat rounds.
         let mut quick = Follow {
             limit: 2400.0,
             ..Follow::default()
@@ -1586,6 +1591,11 @@ mod tests {
             assert!(!quick.hear(&line(i + 1, shared[i as usize], (i + 1) * 2)));
             assert!(!unknown.hear(&line(i + 1, shared[i as usize], (i + 1) * 200)));
         }
+        for round in 8..=13 {
+            assert!(!quick.hear(&line(round, 7100, round * 2)));
+            assert_eq!(unknown.hear(&line(round, 7100, round * 200)), round == 13);
+        }
+        assert!(quick.hear(&line(14, 7100, 607)));
         // Still falling is never stale, however slow.
         let mut gains = Follow {
             limit: 2400.0,
