@@ -1001,7 +1001,13 @@ fn copy_board_footprint(
 /// Numbers are rounded to a tenth of a micrometre and an angle is taken as a
 /// turn from 0 to 360, so the two ways KiCad writes one pad compare equal.
 fn pad_signature(footprint: &Footprint) -> Vec<String> {
-    footprint_module(footprint, "").map_or_else(Vec::new, |module| pad_keys(&module))
+    footprint_module(footprint, "").map_or_else(Vec::new, |module| {
+        // Two instances with the same pads, one with a clearance of its own,
+        // are not one footprint either.
+        let mut signature = pad_keys(&module);
+        signature.extend(own_rules(&module));
+        signature
+    })
 }
 
 /// The key of every pad in a footprint's text, sorted.
@@ -5461,6 +5467,19 @@ mod tests {
         assert_eq!(
             super::own_rules(board),
             ["clearance 0.18", "solder_mask_margin 0.05"]
+        );
+        // Two instances that differ only so do not share a copy.
+        let placed = |rule: &str| {
+            super::PcbBoard::parse(&format!(
+                "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n (layers (0 \"F.Cu\" signal))\n \
+                 (footprint \"L:QFN\" (layer \"F.Cu\") (at 5 5) {rule}\n  \
+                 (pad \"1\" smd rect (at 0 0) (size 0.9 0.2) (layers \"F.Cu\"))))"
+            ))
+            .expect("the board parses")
+        };
+        assert_ne!(
+            pad_signature(&placed("(clearance 0.18)").footprints[0]),
+            pad_signature(&placed("").footprints[0])
         );
         // The same settings laid out another way are the same footprint.
         assert_eq!(
