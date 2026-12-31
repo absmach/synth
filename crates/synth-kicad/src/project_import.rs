@@ -796,6 +796,18 @@ struct GeneratedPin {
 fn footprint_pins(footprint: &Footprint, report: &mut ImportReport) -> Vec<GeneratedPin> {
     let mut numbers: Vec<String> = Vec::new();
     for pad in &footprint.pads {
+        // A plated pad that is only a hole is written as a plain hole (see
+        // `bare_holes_unplated`): nothing lands on it, so it is no pin.
+        let bare_hole = pad.kind == "thru_hole"
+            && pad.drill_nm.0 > 0
+            && pad.size_nm.0 <= pad.drill_nm.0 + 1_000
+            && pad.size_nm.1 <= pad.drill_nm.1.max(pad.drill_nm.0) + 1_000
+            && pad.net.unwrap_or(0) == 0
+            && pad.net_name.as_deref().unwrap_or("").is_empty()
+            && pad.copper_extensions.is_empty();
+        if bare_hole {
+            continue;
+        }
         if pad.number.is_empty() {
             report.warn(
                 "W-SYNTH-KICAD-103",
@@ -1067,9 +1079,10 @@ fn library_has_other_pads(footprint: &Footprint) -> bool {
 /// another count, number or kind of pad, another outline, or a place, size,
 /// turn, hole or corner further off than a library release nudges one. A
 /// rounded rectangle and a square-cornered one of the same size are one
-/// outline, and layers are not compared: the library and a board write the
-/// same layers in different ways. Nor is anything a board adds to a pad that
-/// is not its copper, such as the pin it stands for.
+/// outline. Of a surface pad's layers only the side its copper is on is
+/// compared: the library and a board write the same layers in different ways.
+/// Nor is anything a board adds to a pad that is not its copper, such as the
+/// pin it stands for.
 fn pads_differ(a: &str, b: &str) -> bool {
     let (a, mut b) = (pad_shapes(a), pad_shapes(b));
     if a.len() != b.len() {
@@ -1095,7 +1108,7 @@ const SAME_PAD_RATIO: f64 = 0.01;
 
 /// The copper of a pad, for [`pads_differ`].
 struct PadShape {
-    /// Number, kind and outline.
+    /// Number, kind and outline, and the sides a surface pad is on.
     identity: String,
     at: Vec<f64>,
     turn: f64,
@@ -1181,9 +1194,17 @@ fn pad_shapes(module: &str) -> Vec<PadShape> {
             "rect" | "oval" => 180.0,
             _ => 360.0,
         };
+        let layers = clause("(layers ");
+        let on = |side: &str| {
+            !kind.ends_with("thru_hole")
+                && [side, "*.Cu", "F&B.Cu"]
+                    .iter()
+                    .any(|name| layers.contains(name))
+        };
+        let (front, back) = (on("F.Cu"), on("B.Cu"));
         let at = numbers(pad, "(at ");
         pads.push(PadShape {
-            identity: format!("{name} {kind} {outline}"),
+            identity: format!("{name} {kind} {outline} {front} {back}"),
             at: at.iter().take(2).copied().collect(),
             turn: at.get(2).copied().unwrap_or(0.0),
             symmetry,
@@ -1356,7 +1377,9 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
         (body, -placed_deg)
     };
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
+    let body = bare_holes_unplated(&body);
     let body = strip_pad_nets(&body)?;
+    let body = without_stacked_pads(&body);
     let body = with_closed_courtyards(&with_welded_courtyards(&body));
     Some(format!(
         "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
@@ -1401,6 +1424,185 @@ fn leave_boundary_to_the_board(board: &mut PcbBoard) {
         }
     }
     board.edge_cuts.retain(|edge| !kept.contains(edge));
+}
+
+/// `body` without the through-hole pads that lie wholly under another pad of
+/// the same number at the same centre.
+///
+/// Some footprints draw one pin as several pads on one spot: the same pad
+/// twice over, or a small pad under a larger one with a larger hole. The
+/// board drills one hole there and the larger pad is the copper. KiCad
+/// measures each pad against every hole on the spot, and reports the covered
+/// pad as having no ring at all. Taking it out changes no copper.
+fn without_stacked_pads(body: &str) -> String {
+    struct Stacked {
+        start: usize,
+        end: usize,
+        key: String,
+        shape: String,
+        turn: f64,
+        size: (f64, f64),
+        drill: (f64, f64),
+        every_layer: bool,
+    }
+    let numbers = |pad: &str, key: &str| -> Vec<f64> {
+        pad.find(key).map_or_else(Vec::new, |at| {
+            pad[at + key.len()..]
+                .split(')')
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .filter_map(|word| word.parse().ok())
+                .collect()
+        })
+    };
+    let mut pads: Vec<Stacked> = Vec::new();
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(pad ") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        pos = end;
+        let pad = &body[start..end];
+        let mut head = pad[5..].split_whitespace();
+        let (Some(number), Some("thru_hole"), Some(shape)) =
+            (head.next(), head.next(), head.next())
+        else {
+            continue;
+        };
+        // Where the copper is not the plain shape round the hole, the size
+        // does not say how far it reaches: such a pad stays.
+        if ["(offset ", "(primitives", "(rect_delta ", "(chamfer"]
+            .iter()
+            .any(|clause| pad.contains(clause))
+        {
+            continue;
+        }
+        let (at, size, drill) = (
+            numbers(pad, "(at "),
+            numbers(pad, "(size "),
+            numbers(pad, "(drill "),
+        );
+        let (Some(x), Some(y), Some(w), Some(d)) =
+            (at.first(), at.get(1), size.first(), drill.first())
+        else {
+            continue;
+        };
+        pads.push(Stacked {
+            start,
+            end,
+            key: format!("{number} {x} {y}"),
+            shape: shape.to_string(),
+            turn: at.get(2).copied().unwrap_or(0.0),
+            size: (*w, size.get(1).copied().unwrap_or(*w)),
+            drill: (*d, drill.get(1).copied().unwrap_or(*d)),
+            every_layer: pad.contains("\"*.Cu\""),
+        });
+    }
+    // Whether `over` hides `under`: copper on every layer, a hole at least as
+    // large, and copper that reaches at least as far whichever way either is
+    // turned (or the very same shape turned the same way, no smaller).
+    let hides = |over: &Stacked, under: &Stacked| {
+        let reach = (under.size.0 / 2.0).hypot(under.size.1 / 2.0);
+        let reach = if under.shape == "circle" {
+            under.size.0 / 2.0
+        } else {
+            reach
+        };
+        let same = over.shape == under.shape
+            && (over.turn - under.turn).rem_euclid(180.0) < 1e-6
+            && over.size.0 >= under.size.0
+            && over.size.1 >= under.size.1;
+        over.every_layer
+            && over.drill.0 >= under.drill.0
+            && over.drill.1 >= under.drill.1
+            && (same || over.size.0.min(over.size.1) / 2.0 >= reach)
+    };
+    let mut dropped: Vec<usize> = Vec::new();
+    for (i, under) in pads.iter().enumerate() {
+        let hidden = pads.iter().enumerate().any(|(j, over)| {
+            i != j
+                && !dropped.contains(&j)
+                && over.key == under.key
+                && hides(over, under)
+                // Of two that hide each other, the first written stays.
+                && !(hides(under, over) && i < j)
+        });
+        if hidden {
+            dropped.push(i);
+        }
+    }
+    let mut out = body.to_string();
+    for &i in dropped.iter().rev() {
+        let from = out[..pads[i].start].trim_end().len();
+        out.replace_range(from..pads[i].end, "");
+    }
+    out
+}
+
+/// Whether a pad is on a net: `(net 0 "")` and `(net "")` name none.
+fn pad_has_net(pad: &str) -> bool {
+    let Some(at) = pad.find("(net ") else {
+        return false;
+    };
+    let named = pad[at + 5..].split(')').next().unwrap_or("");
+    named
+        .split_whitespace()
+        .any(|word| !matches!(word, "0" | "\"\""))
+}
+
+/// `body` with every through-hole pad that is only a hole written as one.
+///
+/// A mounting hole is often drawn as a plated pad the size of its drill: no
+/// copper round it, no net on it. A fab drills such a pad as a plain hole,
+/// and KiCad, taking the word for it, reports a plated hole with no annular
+/// ring. A pad with no copper past its hole and no net is written as the
+/// unplated hole it is. One with a net, or with any ring, stays as drawn.
+fn bare_holes_unplated(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(pad ") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        let pad = &body[start..end];
+        let numbers = |key: &str| -> Vec<f64> {
+            pad.find(key)
+                .map(|at| &pad[at + key.len()..])
+                .and_then(|rest| rest.split(')').next())
+                .map_or_else(Vec::new, |list| {
+                    list.split_whitespace()
+                        .filter_map(|token| token.parse::<f64>().ok())
+                        .collect()
+                })
+        };
+        let (size, drill) = (numbers("(size "), numbers("(drill "));
+        let hole = (
+            drill.first().copied().unwrap_or(0.0),
+            drill.get(1).or(drill.first()).copied().unwrap_or(0.0),
+        );
+        let bare = hole.0 > 0.0
+            && size.len() == 2
+            && size[0] <= hole.0 + 1e-3
+            && size[1] <= hole.1 + 1e-3
+            && !pad_has_net(pad)
+            && !pad.contains("(primitives");
+        out.push_str(&body[pos..start]);
+        if bare && let Some(kind) = pad.find(" thru_hole ") {
+            // A plain hole has no number: nothing lands on it, and the board
+            // is written with it unnumbered, so the library copy must match.
+            out.push_str("(pad \"\"");
+            out.push_str(" np_thru_hole ");
+            out.push_str(&pad[kind + " thru_hole ".len()..]);
+        } else {
+            out.push_str(pad);
+        }
+        pos = end;
+    }
+    out.push_str(&body[pos..]);
+    out
 }
 
 /// How near two ends of courtyard lines must be to count as joined, in
@@ -4370,7 +4572,7 @@ mod tests {
             "(pad \"1\" smd rect (at -0.9 0) (size 0.8 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" smd rect (at -0.8 0) (size 1.0 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" thru_hole rect (at -0.8 0) (size 0.8 0.95) (drill 0.4) (layers \"*.Cu\"))",
-            "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95)) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\")) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" smd rect (at -0.8 0 90) (size 0.8 0.95) (layers \"F.Cu\"))",
             "(pad \"1\" smd roundrect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\") (roundrect_rratio 0.4))",
         ] {
@@ -4390,6 +4592,12 @@ mod tests {
                 "thru_hole circle (at 0 0) (size 1 1) (drill 0.4 (offset 0.1 0))",
             ),
         ];
+        let front = "(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\" \"F.Mask\"))";
+        assert!(super::pads_differ(front, &front.replace("F.", "B.")));
+        assert!(!super::pads_differ(
+            front,
+            &front.replace("\"F.Cu\" \"F.Mask\"", "F.Mask F.Cu")
+        ));
         for (one, other) in pairs {
             let pad = |rest: &str| format!("(pad \"1\" {rest} (layers \"F.Cu\"))");
             assert!(super::pads_differ(&pad(one), &pad(other)), "{other}");
@@ -4518,6 +4726,73 @@ mod tests {
             + &line((0.0, 1.0), (0.0, 0.0))
             + ")";
         assert_eq!(super::with_welded_courtyards(&exact), exact);
+    }
+
+    #[test]
+    fn a_plated_pad_that_is_only_a_hole_becomes_a_plain_hole() {
+        let pad = |rest: &str| {
+            format!("(pad \"1\" thru_hole circle (at 0 0) {rest} (layers \"*.Cu\" \"*.Mask\"))")
+        };
+        // No copper past the drill and no net: a mounting hole.
+        let hole = super::bare_holes_unplated(&pad("(size 3.2 3.2) (drill 3.2)"));
+        assert!(hole.starts_with("(pad \"\" np_thru_hole circle"), "{hole}");
+        let unnamed = super::bare_holes_unplated(&pad("(size 3.2 3.2) (drill 3.2) (net 0 \"\")"));
+        assert!(unnamed.contains(" np_thru_hole "), "{unnamed}");
+        let slot = super::bare_holes_unplated(&pad("(size 1 2) (drill oval 1 2)"));
+        assert!(slot.contains(" np_thru_hole "), "{slot}");
+        // A ring, however thin, or a net, and it stays the plated pad it is.
+        for kept in [
+            pad("(size 3.4 3.4) (drill 3.2)"),
+            pad("(size 3.2 3.2) (drill 3.2) (net 2 \"GND\")"),
+            pad("(size 1 2.4) (drill oval 1 2)"),
+            "(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\"))".to_string(),
+        ] {
+            assert_eq!(super::bare_holes_unplated(&kept), kept);
+        }
+    }
+
+    /// One pin drawn as several pads on one spot keeps the pad that is the
+    /// copper: the same pad four times over is one pad, and a small pad under
+    /// a larger one with a larger hole is gone.
+    #[test]
+    fn pads_stacked_on_one_spot_leave_the_one_that_is_the_copper() {
+        let pad = |number: &str, shape: &str, at: &str, size: f64, drill: f64| {
+            format!(
+                "  (pad \"{number}\" thru_hole {shape} (at {at}) (size {size} {size}) (drill {drill}) (layers \"*.Cu\" \"*.Mask\"))\n"
+            )
+        };
+        let same = pad("1", "rect", "-13.97 -3.175 270", 1.7272, 1.016);
+        let body = format!("(footprint \"J\"\n{same}{same}{same}{same})");
+        let kept = super::without_stacked_pads(&body);
+        assert_eq!(kept.matches("(pad ").count(), 1, "{kept}");
+        let small = pad("1", "rect", "0 0 90", 1.578, 1.29794);
+        let large = pad("1", "circle", "0 0 90", 2.79, 1.778);
+        let kept = super::without_stacked_pads(&format!("(footprint \"JP\"\n{small}{large})"));
+        assert_eq!(kept.matches("(pad ").count(), 1, "{kept}");
+        assert!(kept.contains("(size 2.79 2.79)"), "{kept}");
+        // Another pin, another spot, or a pad that sticks out: all stay.
+        let apart = format!(
+            "(footprint \"K\"\n{}{}{}{})",
+            pad("1", "circle", "0 0", 2.0, 1.0),
+            pad("2", "circle", "0 0", 1.5, 0.8),
+            pad("1", "circle", "2.54 0", 1.5, 0.8),
+            pad("1", "rect", "0 0", 1.9, 0.8),
+        );
+        assert_eq!(super::without_stacked_pads(&apart), apart);
+        // A cross of two long pads, and a pad whose copper is off its hole,
+        // each reach where the other does not.
+        let long = |at: &str, drill: &str| {
+            format!(
+                "  (pad \"1\" thru_hole oval (at {at}) (size 1 3) (drill {drill}) (layers \"*.Cu\"))\n"
+            )
+        };
+        for pair in [
+            long("0 0", "0.8") + &long("0 0 90", "0.8"),
+            long("0 0", "0.8") + &long("0 0", "0.8 (offset 0 1)"),
+        ] {
+            let body = format!("(footprint \"X\"\n{pair})");
+            assert_eq!(super::without_stacked_pads(&body), body);
+        }
     }
 
     #[test]
