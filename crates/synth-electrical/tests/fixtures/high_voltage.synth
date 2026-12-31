@@ -1,0 +1,11 @@
+// A 48 V rail with a stated current: the routed rules have requirements to
+// judge on it.
+board "hv" {
+  layers 2
+  netclass "PWR" { current 2A }
+  component J1: connector "jst_xh_2pin"
+  component R1: resistor "r_generic_0603" value "100k"
+  power "+48V" 48v
+  net "+48V" class "PWR" { J1.p1 R1.p1 }
+  net "GND" { J1.p2 R1.p2 }
+}

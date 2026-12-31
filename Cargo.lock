@@ -2390,6 +2390,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "synth-electrical"
+version = "0.1.8"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "synth-diagnostics",
+ "synth-drc",
+ "synth-ir",
+ "synth-parser",
+ "synth-registry",
+ "synth-sim",
+ "synth-validate",
+]
+
+[[package]]
 name = "synth-geometry"
 version = "0.1.8"
 dependencies = [
