@@ -230,7 +230,18 @@ fn exemption_allowed_without_mpn(kind: &str) -> bool {
             | "mounting_hole"
             | "fiducial"
             | "test_point"
+            | "testpoint"
     )
+}
+
+fn normalized_pin_name(name: &str) -> String {
+    let normalized = name.trim().to_ascii_lowercase();
+    normalized
+        .rsplit_once('_')
+        .filter(|(_, suffix)| {
+            !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        .map_or(normalized.clone(), |(base, _)| base.to_owned())
 }
 
 /// Stable identity for a component's datasheet review. Placement, routing,
@@ -597,7 +608,9 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
             part.pins.iter().map(|pin| pin.number.0.clone()).collect();
         let reviewed_pin_numbers: BTreeSet<String> =
             item.reviewed_pin_map.values().cloned().collect();
-        if reviewed_pin_numbers != expected_pin_numbers {
+        if reviewed_pin_numbers != expected_pin_numbers
+            || item.reviewed_pin_map.len() != reviewed_pin_numbers.len()
+        {
             let supplied_numbers: Vec<_> = item.reviewed_pin_map.values().collect();
             let has_conflict = supplied_numbers.len() != reviewed_pin_numbers.len()
                 || reviewed_pin_numbers
@@ -616,6 +629,27 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
                 ));
                 incomplete = true;
             }
+            continue;
+        }
+        if let Some((datasheet_name, number)) =
+            item.reviewed_pin_map.iter().find(|(name, number)| {
+                !part.pins.iter().any(|pin| {
+                    pin.number.0 == **number
+                        && normalized_pin_name(&pin.name) == normalized_pin_name(name)
+                })
+            })
+        {
+            let registry_names = part
+                .pins
+                .iter()
+                .filter(|pin| pin.number.0 == *number)
+                .map(|pin| pin.name.as_str())
+                .collect::<Vec<_>>();
+            findings.push(format!(
+                "{}: pin_map_name_mismatch (datasheet label '{}' at package pin {} does not match registry label(s) {:?})",
+                component.refdes, datasheet_name, number, registry_names
+            ));
+            failed = true;
             continue;
         }
         let complete = item
@@ -678,7 +712,14 @@ mod tests {
 
     #[test]
     fn only_explicit_generic_kinds_are_exemptible_without_an_mpn() {
-        for kind in ["resistor", "capacitor", "inductor", "connector", "crystal"] {
+        for kind in [
+            "resistor",
+            "capacitor",
+            "inductor",
+            "connector",
+            "crystal",
+            "testpoint",
+        ] {
             assert!(exemption_allowed_without_mpn(kind), "{kind}");
         }
         for kind in [

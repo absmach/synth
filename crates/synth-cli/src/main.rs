@@ -3068,6 +3068,7 @@ fn check(
     let unverified = unverified_claims(&source, input, registry)?;
     let gates = check_gates(design_empty, &stages, &drc_json);
     let gate_report = synth_diagnostics::GateReport::new(gates);
+    let has_known_failure = !gate_report.failing_gates.is_empty();
     let mut report = serde_json::json!({
         "schema_version": "synth.check.v1",
         "status": if pass { "pass" } else { "fail" },
@@ -3162,6 +3163,7 @@ fn check(
         synth_diagnostics::Verdict::Ready | synth_diagnostics::Verdict::NotReady => {
             EXIT_VALIDATION_ERRORS
         }
+        synth_diagnostics::Verdict::Incomplete if has_known_failure => EXIT_VALIDATION_ERRORS,
         synth_diagnostics::Verdict::Incomplete => EXIT_INCOMPLETE,
         synth_diagnostics::Verdict::Empty => EXIT_EMPTY,
     })
@@ -7829,6 +7831,15 @@ fn export_kicad(
         }
         None => board,
     };
+    // Structural part defects are independent of datasheet coverage. Report
+    // them first so the evidence gate cannot hide a wrong pin map or exposed
+    // pad from the user.
+    if !fab.is_empty()
+        && let Some(refusal) = structural_refusal(board)
+    {
+        error!("{refusal}");
+        return Ok(1);
+    }
     let (datasheet_gate, datasheet_findings) =
         synth_mcp::datasheet::gate(board, &synth_mcp::datasheet::evidence_path(&file));
     if !matches!(
@@ -8219,10 +8230,6 @@ fn export_kicad(
         // preview/validation stay non-blocking (`W-SYNTH-PART-UNVERIFIED`
         // is a warning there); manufacturing export is where it becomes a
         // hard gate, per §18.8.2.
-        if let Some(refusal) = structural_refusal(board) {
-            error!("{refusal}");
-            return Ok(1);
-        }
         let unverified = parts_unverified(board);
         if !unverified.is_empty() {
             let list = unverified.join(", ");

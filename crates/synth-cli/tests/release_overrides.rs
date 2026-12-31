@@ -127,6 +127,102 @@ fn flags(manifest: &serde_json::Value) -> Vec<String> {
     })
 }
 
+fn record_reviewed_datasheet(board: &Path, registry: &Path, pdf: &Path, refdes: &str) {
+    let source_url = "https://manufacturer.example/REL-R-0603.pdf";
+    let evidence_path = synth_mcp::datasheet::evidence_path(board.to_str().unwrap());
+    let digest = synth_mcp::datasheet::hash_pdf(pdf).expect("fixture PDF hash");
+    synth_mcp::datasheet::record_inspection(
+        &evidence_path,
+        &digest,
+        source_url,
+        &[(
+            1,
+            "Fixture datasheet for REL-R-0603. Pin p1 is package pin 1. Pin p2 is package pin 2. Rated resistance is 10 kOhm.".into(),
+        )],
+    )
+    .expect("record inspected fixture page");
+
+    let record = serde_json::json!({
+        "refdes": refdes,
+        "classification": "required",
+        "status": "reviewed",
+        "mpn": "REL-R-0603",
+        "package": "Rel:R-0603",
+        "source_url": source_url,
+        "document_id": "REL-R-0603 datasheet",
+        "document_revision": "Rev A",
+        "document_sha256": digest,
+        "reviewed_pages": [1],
+        "reviewed_sections": ["package pin map", "electrical characteristics"],
+        "extracted_facts": [
+            "Pin p1 is package pin 1.",
+            "Pin p2 is package pin 2.",
+            "Rated resistance is 10 kOhm."
+        ],
+        "claim_citations": [
+            { "fact": "Pin p1 is package pin 1.", "page": 1, "quote": "Pin p1 is package pin 1." },
+            { "fact": "Pin p2 is package pin 2.", "page": 1, "quote": "Pin p2 is package pin 2." },
+            { "fact": "Rated resistance is 10 kOhm.", "page": 1, "quote": "Rated resistance is 10 kOhm." }
+        ],
+        "design_decisions": ["Confirmed package pins and resistor value against the reviewed source."],
+        "reviewed_pin_map": { "p1": "1", "p2": "2" },
+        "reviewer": "test reviewer"
+    });
+    synth_mcp::call_tool(
+        "synth_record_datasheet_evidence",
+        &serde_json::json!({
+            "file_path": board,
+            "registry_path": registry,
+            "document_path": pdf,
+            "record": record
+        }),
+        None,
+    )
+    .expect("record reviewed fixture evidence");
+}
+
+#[test]
+fn reviewed_evidence_allows_a_real_board_to_pass_the_cli_release_gate() {
+    let dir = scratch("reviewed_release");
+    let router = stub_router::install(&dir);
+    let cli = kicad_stub(&dir);
+    let registry = fixture_root().join("reviewed");
+    let board = design(&dir, "rel_reviewed");
+    let pdf = dir.join("REL-R-0603.pdf");
+    std::fs::write(&pdf, b"%PDF-1.4\nfixture datasheet bytes\n%%EOF\n").unwrap();
+    for refdes in ["R1", "R2"] {
+        record_reviewed_datasheet(&board, &registry, &pdf, refdes);
+    }
+
+    let out = dir.join("out");
+    let output = stub_router::registry_isolation::synth()
+        .envs(router.envs())
+        .arg("export-kicad")
+        .arg(&board)
+        .arg("--registry")
+        .arg(&registry)
+        .arg("--out")
+        .arg(&out)
+        .arg("--gerbers")
+        .env("KICAD_CLI", &cli)
+        .env("KICAD_FOOTPRINT_DIR", fixture_root().join("footprints"))
+        .output()
+        .expect("run reviewed fabrication export");
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(out.join("release.json")).expect("release manifest written"),
+    )
+    .expect("release manifest parses");
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(manifest["release_ready"], true, "{manifest:#}");
+    assert_eq!(manifest["production_status"], "production", "{manifest:#}");
+}
+
 #[test]
 fn a_clean_looking_export_without_datasheet_review_is_only_a_draft() {
     let run = export("clean", "reviewed", "rel_reviewed", true, &[]);

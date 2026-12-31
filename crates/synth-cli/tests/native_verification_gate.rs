@@ -872,7 +872,7 @@ exit 0"#
 
         assert_eq!(code, Some(1), "{report:#}");
         assert_eq!(report["status"], "fail", "{report:#}");
-        assert_eq!(manufacturing["status"], "fail", "{report:#}");
+        assert_eq!(manufacturing["status"], "unknown", "{report:#}");
         let drc = &report["stages"]["drc"]["result"]["validation"]["kicad_drc"];
         assert_eq!(drc["unconnected"], 3, "{drc:#}");
     }
@@ -893,7 +893,7 @@ exit 0"#
             .output()
             .expect("run synth check");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        assert_eq!(output.status.code(), Some(3), "{stdout}");
+        assert_eq!(output.status.code(), Some(1), "{stdout}");
         assert!(stdout.contains("drc: fail"), "{stdout}");
         assert!(stdout.contains("manufacturing: unknown"), "{stdout}");
     }

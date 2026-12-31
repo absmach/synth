@@ -157,7 +157,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_record_datasheet_evidence".into(),
-            description: "Record part scope/review. Look up exact MPNs, inspect PDFs, and cite returned pages/quotes. The PDF is copied into a project-relative datasheets/ path so the evidence sidecar works in another checkout.".into(),
+            description: "Record part scope/review. Look up exact MPNs, inspect PDFs, and cite returned pages/quotes. For a registry part without an MPN, add `mpn \"...\"` to that component in the SynthSpec first. The PDF is copied into a project-relative datasheets/ path.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -14424,7 +14424,7 @@ mod gate_outcome_tests {
             "reviewed_sections": ["electrical characteristics, p. 2", "package dimensions, p. 4"],
             "extracted_facts": ["Forward voltage is 2.0 V", "Package land pattern is 0603"],
             "design_decisions": ["Confirmed LED polarity and footprint package"],
-            "reviewed_pin_map": {"anode": "2", "cathode": "1"},
+            "reviewed_pin_map": {"ANODE": "2", "CATHODE": "1"},
             "reviewer": "test reviewer"
         });
         record_datasheet(&path, reviewed);
@@ -14581,13 +14581,18 @@ mod gate_outcome_tests {
             .find(|e| e.refdes == "D1")
             .unwrap()
             .status = crate::datasheet::ReviewStatus::Reviewed;
-        evidence
+        let pin_evidence = evidence
             .parts
             .iter_mut()
             .find(|e| e.refdes == "D1")
-            .unwrap()
+            .unwrap();
+        pin_evidence.reviewed_pin_map.clear();
+        pin_evidence
             .reviewed_pin_map
-            .insert("anode".into(), "1".into());
+            .insert("ANODE".into(), "1".into());
+        pin_evidence
+            .reviewed_pin_map
+            .insert("CATHODE".into(), "1".into());
         std::fs::write(
             &evidence_path,
             serde_json::to_vec_pretty(&evidence).unwrap(),
@@ -14603,16 +14608,52 @@ mod gate_outcome_tests {
         assert!(
             pin_conflict["datasheet_findings"]
                 .to_string()
-                .contains("pin_map_conflict")
+                .contains("pin_map_conflict"),
+            "{pin_conflict}"
         );
 
-        evidence
+        let pin_evidence = evidence
             .parts
             .iter_mut()
             .find(|e| e.refdes == "D1")
-            .unwrap()
+            .unwrap();
+        pin_evidence.reviewed_pin_map.clear();
+        pin_evidence
             .reviewed_pin_map
-            .insert("anode".into(), "2".into());
+            .insert("ANODE".into(), "1".into());
+        pin_evidence
+            .reviewed_pin_map
+            .insert("CATHODE".into(), "2".into());
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let swapped_pins =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(
+            datasheet_gate_status(&swapped_pins),
+            "fail",
+            "{swapped_pins}"
+        );
+        assert!(
+            swapped_pins["datasheet_findings"]
+                .to_string()
+                .contains("pin_map_name_mismatch")
+        );
+
+        let pin_evidence = evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap();
+        pin_evidence.reviewed_pin_map.clear();
+        pin_evidence
+            .reviewed_pin_map
+            .insert("ANODE".into(), "2".into());
+        pin_evidence
+            .reviewed_pin_map
+            .insert("CATHODE".into(), "1".into());
         evidence
             .parts
             .iter_mut()
