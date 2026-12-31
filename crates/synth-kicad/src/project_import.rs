@@ -624,10 +624,16 @@ fn match_parts<'a>(
             None
         } else {
             find_part(footprint, registry).filter(|(_, how)| {
-                !(matches!(*how, "footprint" | "footprint_value")
+                let by_footprint = matches!(*how, "footprint" | "footprint_value");
+                let other_pads = by_footprint
                     && *copy_differs
                         .entry(footprint.lib_id.clone())
-                        .or_insert_with(|| board_copy_differs(footprint, generated_dir)))
+                        .or_insert_with(|| board_copy_differs(footprint, generated_dir));
+                // A match by footprint name stands for the library's pads.
+                // When the board's are others, the board's own copy is the
+                // part.
+                let library_pads = by_footprint && library_has_other_pads(footprint);
+                !other_pads && !library_pads
             })
         };
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
@@ -899,7 +905,7 @@ fn copy_board_footprint(
     force_copy: bool,
 ) -> String {
     let in_library = footprint_in_kicad_library(&footprint.lib_id);
-    if in_library && !force_copy {
+    if in_library && !force_copy && !library_has_other_pads(footprint) {
         return footprint.lib_id.clone();
     }
     let (library, base) = footprint_copy_id(&footprint.lib_id);
@@ -977,14 +983,16 @@ fn copy_board_footprint(
 /// Numbers are rounded to a tenth of a micrometre and an angle is taken as a
 /// turn from 0 to 360, so the two ways KiCad writes one pad compare equal.
 fn pad_signature(footprint: &Footprint) -> Vec<String> {
-    let Some(module) = footprint_module(footprint, "") else {
-        return Vec::new();
-    };
+    footprint_module(footprint, "").map_or_else(Vec::new, |module| pad_keys(&module))
+}
+
+/// The key of every pad in a footprint's text, sorted.
+fn pad_keys(module: &str) -> Vec<String> {
     let mut pads = Vec::new();
     let mut from = 0;
     while let Some(found) = module[from..].find("(pad ") {
         let start = from + found;
-        let Some(end) = list_end(&module, start) else {
+        let Some(end) = list_end(module, start) else {
             break;
         };
         pads.push(pad_key(&module[start..end]));
@@ -1029,6 +1037,166 @@ fn differing_pad_signatures(board: &PcbBoard) -> BTreeMap<usize, Vec<String>> {
         }
     }
     variants
+}
+
+/// How far a pad may sit from, or differ in size or hole from, the library's
+/// pad of the same number and still be that pad. Library releases nudge pads
+/// by a few hundredths of a millimetre (an 0603's by 0.04 mm between two of
+/// them); that is the same land pattern, and the part stays the registry's.
+const SAME_PAD_MM: f64 = 0.05;
+
+/// True when KiCad's library has a footprint under this id whose pads are not
+/// the ones this board has under it.
+///
+/// A board keeps the footprint as it was when the part was placed, and the
+/// library moves on: a pad reshaped, resized or renumbered in a later
+/// release. The board was made with its own pads, so they are what comes
+/// in. A battery holder whose 8 mm rectangular land has since become a
+/// 17.8 mm circle is another footprint under an old name.
+fn library_has_other_pads(footprint: &Footprint) -> bool {
+    if !footprint_in_kicad_library(&footprint.lib_id) {
+        return false;
+    }
+    let Some(library) = synth_layout::kicad_footprint_loader::inline_body(&footprint.lib_id) else {
+        return false;
+    };
+    footprint_module(footprint, "").is_some_and(|module| pads_differ(&module, &library))
+}
+
+/// Whether two footprint texts have pads that are not the same land pattern:
+/// another count, number or kind of pad, another outline, or a place, size,
+/// turn, hole or corner further off than a library release nudges one. A
+/// rounded rectangle and a square-cornered one of the same size are one
+/// outline, and layers are not compared: the library and a board write the
+/// same layers in different ways. Nor is anything a board adds to a pad that
+/// is not its copper, such as the pin it stands for.
+fn pads_differ(a: &str, b: &str) -> bool {
+    let (a, mut b) = (pad_shapes(a), pad_shapes(b));
+    if a.len() != b.len() {
+        return true;
+    }
+    // Pads are paired as a set: two with one number on one spot, or a row of
+    // them nudged past each other, need not be written in the same order.
+    a.iter().any(
+        |pad| match b.iter().position(|other| pad.same_land(other)) {
+            Some(index) => {
+                b.swap_remove(index);
+                false
+            }
+            None => true,
+        },
+    )
+}
+
+/// How far two pads' turns, in degrees, and corner ratios may differ and
+/// still be one pad.
+const SAME_PAD_DEGREES: f64 = 0.05;
+const SAME_PAD_RATIO: f64 = 0.01;
+
+/// The copper of a pad, for [`pads_differ`].
+struct PadShape {
+    /// Number, kind and outline.
+    identity: String,
+    at: Vec<f64>,
+    turn: f64,
+    /// The turn, in degrees, that brings the pad's copper back onto itself.
+    /// Zero for a circle, which no turn changes.
+    symmetry: f64,
+    size: Vec<f64>,
+    drill: Vec<f64>,
+    drill_offset: Vec<f64>,
+    rect_delta: Vec<f64>,
+    corner_ratio: Option<f64>,
+    /// Chamfered corners and custom copper, as written.
+    details: String,
+}
+
+impl PadShape {
+    fn same_land(&self, other: &Self) -> bool {
+        let near = |x: &[f64], y: &[f64]| {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| (p - q).abs() <= SAME_PAD_MM)
+        };
+        let same_turn = self.symmetry == 0.0 || {
+            let past = (self.turn - other.turn).rem_euclid(self.symmetry);
+            past.min(self.symmetry - past) <= SAME_PAD_DEGREES
+        };
+        self.identity == other.identity
+            && self.details == other.details
+            && same_turn
+            && near(&self.at, &other.at)
+            && near(&self.size, &other.size)
+            && near(&self.drill, &other.drill)
+            && near(&self.drill_offset, &other.drill_offset)
+            && near(&self.rect_delta, &other.rect_delta)
+            && match (self.corner_ratio, other.corner_ratio) {
+                (Some(p), Some(q)) => (p - q).abs() <= SAME_PAD_RATIO,
+                _ => true,
+            }
+    }
+}
+
+/// The copper of each pad of a footprint text.
+fn pad_shapes(module: &str) -> Vec<PadShape> {
+    let mut pads = Vec::new();
+    let mut from = 0;
+    while let Some(found) = module[from..].find("(pad ") {
+        let start = from + found;
+        let Some(end) = list_end(module, start) else {
+            break;
+        };
+        let pad = &module[start..end];
+        let clause = |head: &str| {
+            pad.find(head)
+                .and_then(|at| list_end(pad, at).map(|end| &pad[at..end]))
+                .unwrap_or_default()
+        };
+        let numbers = |list: &str, head: &str| -> Vec<f64> {
+            list.find(head)
+                .map(|at| &list[at + head.len()..])
+                .and_then(|rest| rest.split(['(', ')']).next())
+                .map_or_else(Vec::new, |values| {
+                    values
+                        .split_whitespace()
+                        .filter_map(|token| token.parse::<f64>().ok())
+                        .collect()
+                })
+        };
+        let head: Vec<&str> = pad.split_whitespace().skip(1).take(3).collect();
+        let outline = match head.get(2).copied().unwrap_or_default() {
+            "roundrect" => "rect",
+            other => other,
+        };
+        let name = head.first().copied().unwrap_or_default().trim_matches('"');
+        let kind = head.get(1).copied().unwrap_or_default();
+        let details = ["(chamfer_ratio ", "(chamfer ", "(primitives"]
+            .iter()
+            .flat_map(|head| clause(head).split_whitespace())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let drill = clause("(drill ");
+        let drill_offset = numbers(drill, "(offset ");
+        let symmetry = match outline {
+            _ if !details.is_empty() || !drill_offset.is_empty() => 360.0,
+            "circle" => 0.0,
+            "rect" | "oval" => 180.0,
+            _ => 360.0,
+        };
+        let at = numbers(pad, "(at ");
+        pads.push(PadShape {
+            identity: format!("{name} {kind} {outline}"),
+            at: at.iter().take(2).copied().collect(),
+            turn: at.get(2).copied().unwrap_or(0.0),
+            symmetry,
+            size: numbers(pad, "(size "),
+            drill: numbers(drill, "(drill "),
+            drill_offset,
+            rect_delta: numbers(pad, "(rect_delta "),
+            corner_ratio: numbers(pad, "(roundrect_rratio ").first().copied(),
+            details,
+        });
+        from = end;
+    }
+    pads
 }
 
 /// One pad of [`pad_signature`].
@@ -3885,6 +4053,74 @@ mod tests {
         assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
         // Mirrored to the front: y negated, layers swapped.
         assert!(module.contains("(xy 1 -1)") && module.contains("F.SilkS"));
+    }
+
+    #[test]
+    fn a_pad_the_library_nudged_is_the_same_and_one_it_reshaped_is_not() {
+        let board = "(pad \"1\" smd roundrect (at -0.7875 0) (size 0.8 0.95) \
+                     (roundrect_rratio 0.2439) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\"))";
+        // Two releases of one 0603: 0.04 mm apart, corners rounded a shade more.
+        let nudged = "(pad \"1\" smd roundrect (at -0.825 0) (size 0.8 0.95) \
+                      (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (roundrect_rratio 0.25))";
+        assert!(!super::pads_differ(board, nudged));
+        // Square corners in an older release are the same land.
+        let square = "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\"))";
+        assert!(!super::pads_differ(board, square));
+        // A battery land that became a large circle is another footprint.
+        let land = "(pad \"2\" smd rect (at 0 0) (size 8 5.56) (layers \"F.Cu\"))";
+        let circle = "(pad \"2\" smd circle (at 0 0) (size 17.8 17.8) (layers \"F.Cu\"))";
+        assert!(super::pads_differ(land, circle));
+        // So is one that moved, grew, changed its hole or gained a pad.
+        for other in [
+            "(pad \"1\" smd rect (at -0.9 0) (size 0.8 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 1.0 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" thru_hole rect (at -0.8 0) (size 0.8 0.95) (drill 0.4) (layers \"*.Cu\"))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95)) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95))",
+            "(pad \"1\" smd rect (at -0.8 0 90) (size 0.8 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" smd roundrect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\") (roundrect_rratio 0.4))",
+        ] {
+            assert!(super::pads_differ(board, other), "{other}");
+        }
+        let pairs = [
+            (
+                "smd custom (at 0 0) (size 1 1) (primitives (gr_poly (pts (xy 0 0) (xy 1 0) (xy 1 1))))",
+                "smd custom (at 0 0) (size 1 1) (primitives (gr_poly (pts (xy 0 0) (xy 2 0) (xy 2 1))))",
+            ),
+            (
+                "smd trapezoid (at 0 0) (size 1 1) (rect_delta 0.1 0)",
+                "smd trapezoid (at 0 0) (size 1 1) (rect_delta 0.3 0)",
+            ),
+            (
+                "thru_hole circle (at 0 0) (size 1 1) (drill 0.4 (offset 0 0))",
+                "thru_hole circle (at 0 0) (size 1 1) (drill 0.4 (offset 0.1 0))",
+            ),
+        ];
+        for (one, other) in pairs {
+            let pad = |rest: &str| format!("(pad \"1\" {rest} (layers \"F.Cu\"))");
+            assert!(super::pads_differ(&pad(one), &pad(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_pad_whose_copper_is_the_same_is_the_same_pad() {
+        // The pin a board says a pad stands for is not copper.
+        let library = "(pad \"1\" smd rect (at 0 0) (size 1 2) (layers \"F.Cu\"))";
+        let wired = "(pad \"1\" smd rect (at 0 0) (size 1 2) (layers \"F.Cu\") \
+                     (pinfunction \"K\") (pintype \"passive\"))";
+        assert!(!super::pads_differ(library, wired));
+        // Neither is half a turn of a rectangle, or any turn of a circle.
+        let half = "(pad \"1\" smd rect (at 0 0 180) (size 1 2) (layers \"F.Cu\"))";
+        assert!(!super::pads_differ(library, half));
+        let circle = "(pad \"1\" thru_hole circle (at 0 0) (size 2 2) (drill 1))";
+        let turned = "(pad \"1\" thru_hole circle (at 0 0 45) (size 2 2) (drill 1))";
+        assert!(!super::pads_differ(circle, turned));
+        // Two pads of one number on one spot, written the other way round.
+        let small = "(pad \"1\" thru_hole rect (at 0 0) (size 1.5 1.5) (drill 1))";
+        let large = "(pad \"1\" thru_hole rect (at 0 0) (size 3 3) (drill 1))";
+        assert!(!super::pads_differ(
+            &format!("{small} {large}"),
+            &format!("{large} {small}")
+        ));
     }
 
     #[test]
