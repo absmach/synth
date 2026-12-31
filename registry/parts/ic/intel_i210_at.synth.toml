@@ -1,0 +1,429 @@
+id = "intel_i210_at"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "Intel I210-AT single-port 1000BASE-T PCIe 2.1 x1 Ethernet controller, 9x9 mm 64-pin QFN with exposed pad"
+mpn = "WGI210AT"
+kicad_symbol = "Interface_Ethernet:WGI210AT"
+kicad_footprint = "Package_DFN_QFN:QFN-64-1EP_9x9mm_P0.5mm_EP3.4x3.4mm"
+
+[footprint_dimensions]
+width_mm = 9.0
+height_mm = 9.0
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+min_voltage_v = 0.9
+max_voltage_v = 3.6
+max_current_ma = 740.0
+
+[provenance]
+source = "authored"
+datasheet_url = "https://cdrdv2-public.intel.com/333016/333016%20-%20I210_Datasheet_v_3_7.pdf"
+reviewed_by = ""
+
+[[pins]]
+name = "LAN_PWR_GOOD"
+number = "1"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "NC_SI_CLK_IN"
+number = "2"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "NC_SI_CRS_DV"
+number = "3"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "JTAG_TDO"
+number = "4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "NC_SI_RXD1"
+number = "5"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "NC_SI_RXD0"
+number = "6"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "NC_SI_TX_EN"
+number = "7"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "NC_SI_TXD1"
+number = "8"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "NC_SI_TXD0"
+number = "9"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "VDD3p3_10"
+number = "10"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VDD0p9_11"
+number = "11"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "NVM_SI"
+number = "12"
+electrical_type = "output"
+capabilities = ["spi_mosi"]
+required = false
+
+[[pins]]
+name = "NVM_SK"
+number = "13"
+electrical_type = "output"
+capabilities = ["spi_sck"]
+required = false
+
+[[pins]]
+name = "NVM_SO"
+number = "14"
+electrical_type = "input"
+capabilities = ["spi_miso"]
+required = false
+
+[[pins]]
+name = "NVM_CS_N"
+number = "15"
+electrical_type = "output"
+capabilities = ["spi_cs"]
+required = false
+
+[[pins]]
+name = "PE_WAKE_N"
+number = "16"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PE_RST_N"
+number = "17"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "JTAG_TMS"
+number = "18"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "JTAG_CLK"
+number = "19"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PE_Tn"
+number = "20"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "PE_Tp"
+number = "21"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "NC_Vext"
+number = "22"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "PE_Rn"
+number = "23"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "PE_Rp"
+number = "24"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "PECLKn"
+number = "25"
+electrical_type = "clock"
+required = false
+
+[[pins]]
+name = "PECLKp"
+number = "26"
+electrical_type = "clock"
+required = false
+
+[[pins]]
+name = "VDD3p3_27"
+number = "27"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "DEV_OFF_N"
+number = "28"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "JTAG_TDI"
+number = "29"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "LED1"
+number = "30"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "LED0"
+number = "31"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "VDD0p9_32"
+number = "32"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "LED2"
+number = "33"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "SMB_CLK"
+number = "34"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SMB_ALRT_N"
+number = "35"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SMB_DATA"
+number = "36"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CBOT"
+number = "37"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "VDD0p9_OUT"
+number = "38"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "VDD1p5_OUT"
+number = "39"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "CTOP"
+number = "40"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "VDD3p3_41"
+number = "41"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "VDD0p9_42"
+number = "42"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "NC_SI_ARB_IN"
+number = "43"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "NC_SI_ARB_OUT"
+number = "44"
+electrical_type = "do_not_connect"
+required = false
+
+[[pins]]
+name = "XTAL2"
+number = "45"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "XTAL1"
+number = "46"
+electrical_type = "clock"
+required = false
+
+[[pins]]
+name = "VDD1p5_47"
+number = "47"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "RSET"
+number = "48"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "MDI_MINUS_3_SER_N"
+number = "49"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "MDI_PLUS_3_SER_P"
+number = "50"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "VDD3p3_51"
+number = "51"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "MDI_MINUS_2_SET_N"
+number = "52"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "MDI_PLUS_2"
+number = "53"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "MDI_MINUS_1_SRDS_SIG_DET"
+number = "54"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "MDI_PLUS_1_SFP_I2C_CLK"
+number = "55"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "VDD1p5_56"
+number = "56"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "MDI_MINUS_0_SFP_I2C_DATA"
+number = "57"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = false
+
+[[pins]]
+name = "MDI_PLUS_0_NC"
+number = "58"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = false
+
+[[pins]]
+name = "VDD0p9_59"
+number = "59"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "SDP3"
+number = "60"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SDP1"
+number = "61"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SDP2"
+number = "62"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SDP0"
+number = "63"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "VDD3p3_64"
+number = "64"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "GND"
+number = "65"
+electrical_type = "power_input"
+required = false

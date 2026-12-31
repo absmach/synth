@@ -1,0 +1,44 @@
+{
+  "datasheet": "Micron MTA16ATF1G64AZ-2G1A1 Rev C 9/14 EN, Table 4",
+  "source_url": "https://datasheet.octopart.com/MTA16ATF1G64AZ-2G1A1-Micron-datasheet-180658579.pdf#page=3",
+  "part_id": "ddr4_udimm_288_micron_x64_reference",
+  "declared_pad_count": 288,
+  "unique_pad_numbers": 288,
+  "contact_counts": {
+    "NC": 31,
+    "VDD": 26,
+    "VDDSPD": 1,
+    "VPP": 5,
+    "VREFCA": 1,
+    "VSS": 94,
+    "VTT": 2,
+    "signal": 128
+  },
+  "mapping_mismatches": [],
+  "status": "pass",
+  "candidate_status": "routed_prototype_unverified",
+  "signal_contacts_without_declared_net_reference_per_slot": [
+    "BG1",
+    "CK1N",
+    "CK1P",
+    "CKE1",
+    "CS1",
+    "DM0",
+    "DM1",
+    "DM2",
+    "DM3",
+    "DM4",
+    "DM5",
+    "DM6",
+    "DM7",
+    "ODT1"
+  ],
+  "electrical_review": "All VDD/VSS/VPP/VTT/VDDSPD/VREFCA contact names are assigned in the isolated candidate; remaining signal contacts and startup sequencing are not complete.",
+  "synth_validation": {
+    "diagnostics": 189,
+    "errors": 0,
+    "warnings": 188,
+    "info": 1
+  },
+  "board_sha256": "40ea8d7e9c9b5f234f9ee8aaafaefbfd20fe2b926b51d60ca0b92523c600be8a"
+}

@@ -99,6 +99,7 @@ fn add_intended_stackup(board: &mut synth_ir::Board) {
                 thickness: synth_ir::Length::from_mm(0.2),
                 er: synth_ir::DielectricConstant::parse("4.2").expect("valid dielectric"),
                 material: Some("FR4".into()),
+                loss_tangent: None,
                 source_span: synth_diagnostics::Span::new(0, 0),
             },
             synth_ir::StackupLayer::Copper {

@@ -72,6 +72,36 @@ pub struct KrtReport {
     /// `--quick` level KRT was given; 0 for a shipping route.
     #[serde(default)]
     pub quick_level: Option<u8>,
+    /// The helper preserved a resumable board across bounded KRT passes.
+    #[serde(default)]
+    pub checkpointed: Option<bool>,
+    /// Whether the completed checkpoint selection covered the entire board.
+    #[serde(default)]
+    pub complete: Option<bool>,
+    /// Whether all selected net batches passed KRT's final connectivity check.
+    #[serde(default)]
+    pub selected_nets_complete: Option<bool>,
+    #[serde(default)]
+    pub completed_batches: Option<usize>,
+    /// Batches that wrote a board snapshot, including incomplete batches.
+    #[serde(default)]
+    pub saved_batches: Option<usize>,
+    #[serde(default)]
+    pub total_batches: Option<usize>,
+    #[serde(default)]
+    pub requested_nets: Option<usize>,
+    /// Net names connected on checkpoint readback, or reported by complete batches.
+    #[serde(default)]
+    pub completed_nets: Vec<String>,
+    /// Net names that still need a routing attempt or connectivity review.
+    #[serde(default)]
+    pub remaining_nets: Vec<String>,
+    /// Nets KRT reported as broken by any pass in this checkpoint.
+    #[serde(default)]
+    pub reported_reopened_nets: Vec<String>,
+    /// Whether the retry list was read from final checkpoint copper by KRT.
+    #[serde(default)]
+    pub checked_checkpoint_nets: bool,
 }
 
 impl KrtReport {
@@ -283,11 +313,29 @@ pub fn build_command(
         "--fab-overrides".to_string(),
         fab_overrides.display().to_string(),
     ]);
+    // Do not pass the fabrication floor as KRT's `--track-width`: that flag
+    // overrides every netclass width. Netclass widths are design targets;
+    // the profile floor is checked separately by DRC and fab validation.
     if options.strict_sizes {
         args.push("--strict-sizes".to_string());
     }
     if let Some(cost) = options.via_cost {
         args.extend(["--via-cost".to_string(), cost.to_string()]);
+    }
+    if let Some(step) = options.grid_step_mm {
+        args.extend(["--grid-step".to_string(), format!("{step:.4}")]);
+    }
+    for pattern in &options.net_patterns {
+        args.extend(["--net-pattern".to_string(), pattern.clone()]);
+    }
+    for pattern in &options.rip_existing_net_patterns {
+        args.push(format!("--rip-existing-net-pattern={pattern}"));
+    }
+    if options.checkpoint_batch_size > 0 {
+        args.extend([
+            "--checkpoint-batch-size".to_string(),
+            options.checkpoint_batch_size.to_string(),
+        ]);
     }
     // A pinned net is routed on its own layers before the general pass, so
     // the general router meets it as finished copper rather than free to
@@ -492,11 +540,43 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     };
     let argv = build_command(request, &python, &helper, &repo, &fab_overrides);
     let start = std::time::Instant::now();
-    let invocation = crate::process::run_in_process_group(
+    let mut report_progress = |line: &str| {
+        let line = line.trim();
+        if line.is_empty() {
+            return;
+        }
+        // Preserve useful per-net and per-batch status without flooding an
+        // interactive terminal with the router's A* diagnostics. The full
+        // transcript is still retained in the session log and JSON report.
+        let progress = line.starts_with("Routing net ")
+            || line.starts_with("escaping ")
+            || line.starts_with("Found ")
+            || line.starts_with("  Pads:")
+            || line.starts_with("  Grid:")
+            || line.starts_with("  Escaped:")
+            || line.starts_with("  Unescaped:")
+            || line.starts_with("  Via-in-pad:")
+            || line.starts_with("Single-ended:")
+            || line.starts_with("Differential:")
+            || line.starts_with("Rescue pass:")
+            || line.starts_with("Checkpoint batch ")
+            || line.starts_with("checkpoint batch ")
+            || line.starts_with("Saving checkpoint")
+            || line.starts_with("saved checkpoint")
+            || line.starts_with("KRT batch ")
+            || line.starts_with("Batch ")
+            || line.starts_with("ERROR:")
+            || line.starts_with("WARNING:");
+        if progress {
+            eprintln!("KRT progress: {line}");
+        }
+    };
+    let invocation = crate::process::run_heard(
         &python,
         &argv,
         request.limits.wall_clock,
         request.limits.max_output_bytes,
+        &mut report_progress,
     )
     .map_err(|error| {
         RouterFailure::for_stage(
@@ -740,6 +820,106 @@ fn read_report(path: &Path) -> Option<KrtReport> {
     serde_json::from_str(&text).ok()
 }
 
+fn checkpoint_findings(report: &KrtReport, findings: &mut BTreeMap<String, String>) {
+    let Some(checkpointed) = report.checkpointed else {
+        return;
+    };
+    findings.insert("checkpointed".to_string(), checkpointed.to_string());
+    findings.insert(
+        "checkpoint_complete".to_string(),
+        report.complete.unwrap_or(false).to_string(),
+    );
+    findings.insert(
+        "checkpoint_selected_nets_complete".to_string(),
+        report.selected_nets_complete.unwrap_or(false).to_string(),
+    );
+    for (key, value) in [
+        ("checkpoint_completed_batches", report.completed_batches),
+        ("checkpoint_saved_batches", report.saved_batches),
+        ("checkpoint_total_batches", report.total_batches),
+        ("checkpoint_requested_nets", report.requested_nets),
+    ] {
+        findings.insert(
+            key.to_string(),
+            value.map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+        );
+    }
+    for (key, value) in [
+        ("checkpoint_completed_nets", &report.completed_nets),
+        ("checkpoint_remaining_nets", &report.remaining_nets),
+        (
+            "checkpoint_reported_reopened_nets",
+            &report.reported_reopened_nets,
+        ),
+    ] {
+        findings.insert(
+            key.to_string(),
+            serde_json::to_string(value).unwrap_or_else(|_| "[]".to_string()),
+        );
+    }
+    findings.insert(
+        "checkpoint_retry_net_source".to_string(),
+        if report.checked_checkpoint_nets {
+            "krt_checkpoint_readback"
+        } else {
+            "batch_results"
+        }
+        .to_string(),
+    );
+}
+
+fn report_findings(report: &KrtReport) -> BTreeMap<String, String> {
+    let mut findings = BTreeMap::new();
+    for (key, value) in [
+        (
+            "claimed_successful",
+            report
+                .successful
+                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+        ),
+        (
+            "claimed_total_vias",
+            report
+                .total_vias
+                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+        ),
+        (
+            "via_cost",
+            report
+                .via_cost
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
+        ),
+        (
+            "requested_via_cost",
+            report
+                .requested_via_cost
+                .map_or_else(|| "none".to_string(), |cost| cost.to_string()),
+        ),
+        ("claimed_via_in_pad", report.via_in_pad.count.to_string()),
+    ] {
+        findings.insert(key.to_string(), value);
+    }
+    if report.fast.unwrap_or(false) {
+        findings.insert("fast_mode".to_string(), "true".to_string());
+        findings.insert(
+            "quick_level".to_string(),
+            report.quick_level.unwrap_or(0).to_string(),
+        );
+    }
+    checkpoint_findings(report, &mut findings);
+    let below = report.below_floor();
+    findings.insert(
+        "rules_below_board_floor".to_string(),
+        if below.is_empty() {
+            "none reported".to_string()
+        } else {
+            below.join("; ")
+        },
+    );
+    findings
+}
+
 /// Statistics for the candidate.
 ///
 /// Copper counts come from the board that was written. The engine's own
@@ -752,64 +932,18 @@ pub fn statistics_from(
     report: Option<&KrtReport>,
 ) -> RouteStatistics {
     let mut statistics = RouteStatistics::default();
-    let mut findings = BTreeMap::new();
     if let Some(report) = report {
         let open = report.open_nets();
         statistics.open_net_names.clone_from(&open);
         // A count-only failure names no net but still leaves the route incomplete.
         statistics.open_nets = open.len().max(report.failed.unwrap_or(0));
-        findings.insert(
-            "claimed_successful".to_string(),
-            report
-                .successful
-                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-        );
-        findings.insert(
-            "claimed_total_vias".to_string(),
-            report
-                .total_vias
-                .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
-        );
-        findings.insert(
-            "via_cost".to_string(),
-            report
-                .via_cost
-                .clone()
-                .unwrap_or_else(|| "unknown".to_string()),
-        );
-        findings.insert(
-            "requested_via_cost".to_string(),
-            report
-                .requested_via_cost
-                .map_or_else(|| "none".to_string(), |cost| cost.to_string()),
-        );
-        findings.insert(
-            "claimed_via_in_pad".to_string(),
-            report.via_in_pad.count.to_string(),
-        );
-        if report.fast.unwrap_or(false) {
-            findings.insert("fast_mode".to_string(), "true".to_string());
-            findings.insert(
-                "quick_level".to_string(),
-                report.quick_level.unwrap_or(0).to_string(),
-            );
-        }
-        let below = report.below_floor();
-        findings.insert(
-            "rules_below_board_floor".to_string(),
-            if below.is_empty() {
-                "none reported".to_string()
-            } else {
-                below.join("; ")
-            },
-        );
+        statistics.engine_findings = report_findings(report);
     }
     if let Some(board) = board {
         statistics.segments = board.segments.len();
         statistics.vias = board.vias.len();
         statistics.wire_length_mm = board.wire_length_mm();
     }
-    statistics.engine_findings = findings;
     statistics
 }
 
@@ -998,7 +1132,11 @@ mod tests {
                 same_net_pad_clearance_mm: 0.25,
                 strict_sizes: true,
                 ordering: None,
+                net_patterns: Vec::new(),
+                rip_existing_net_patterns: Vec::new(),
+                checkpoint_batch_size: 0,
                 via_cost: None,
+                grid_step_mm: None,
                 fast: false,
             },
             ..request()
@@ -1020,6 +1158,28 @@ mod tests {
         request.kicad_routing_tools.ordering = Some("inside_out".to_string());
         let joined = argv(&request);
         assert!(joined.contains("--ordering inside_out"), "{joined}");
+    }
+
+    #[test]
+    fn a_chosen_grid_step_reaches_the_engine() {
+        let mut request = request();
+        request.kicad_routing_tools.grid_step_mm = Some(0.05);
+        let joined = argv(&request);
+        assert!(joined.contains("--grid-step 0.0500"), "{joined}");
+    }
+
+    #[test]
+    fn selected_net_patterns_reach_the_engine() {
+        let mut request = request();
+        request.kicad_routing_tools.net_patterns = vec!["/CPU/*".to_string(), "+5V".to_string()];
+        request.kicad_routing_tools.rip_existing_net_patterns = vec!["/FPGA/TCK".to_string()];
+        let joined = argv(&request);
+        assert!(joined.contains("--net-pattern /CPU/*"), "{joined}");
+        assert!(joined.contains("--net-pattern +5V"), "{joined}");
+        assert!(
+            joined.contains("--rip-existing-net-pattern=/FPGA/TCK"),
+            "{joined}"
+        );
     }
 
     /// A baseline on disk, because the escape engine reads the board the
@@ -1158,6 +1318,10 @@ mod tests {
         ] {
             assert!(joined.contains(expected), "{expected} missing: {joined}");
         }
+        assert!(
+            !joined.contains("--track-width "),
+            "a board-wide KRT override would erase netclass widths: {joined}"
+        );
     }
 
     /// A zero floor is "no declared floor": the escape flags must be left off
@@ -1438,6 +1602,15 @@ mod tests {
         assert!(!argv(&request()).contains("--via-cost"));
     }
 
+    #[test]
+    fn checkpoint_batch_size_reaches_the_helper_only_when_requested() {
+        let mut checkpointed = request();
+        checkpointed.kicad_routing_tools.checkpoint_batch_size = 8;
+        let joined = argv(&checkpointed);
+        assert!(joined.contains("--checkpoint-batch-size 8"), "{joined}");
+        assert!(!argv(&request()).contains("--checkpoint-batch-size"));
+    }
+
     /// Fast mode is explicit: the adapter asks the helper for one quick pass
     /// and does not put its own via-cost ladder on top of it.
     #[test]
@@ -1636,6 +1809,39 @@ mod tests {
                 .get("claimed_via_in_pad")
                 .map(String::as_str),
             Some("2")
+        );
+    }
+
+    #[test]
+    fn statistics_identify_incomplete_checkpoint_batches() {
+        let report: KrtReport = serde_json::from_str(
+            r#"{"checkpointed":true,"complete":false,"completed_batches":1,"saved_batches":2,"total_batches":9,"requested_nets":267,"completed_nets":["N1"],"remaining_nets":["N2"],"reported_reopened_nets":["N3"]}"#,
+        )
+        .expect("checkpoint manifest parses as a route report");
+        let statistics = statistics_from(None, Some(&report));
+        assert_eq!(statistics.engine_findings["checkpointed"], "true");
+        assert_eq!(statistics.engine_findings["checkpoint_complete"], "false");
+        assert_eq!(
+            statistics.engine_findings["checkpoint_completed_batches"],
+            "1"
+        );
+        assert_eq!(statistics.engine_findings["checkpoint_saved_batches"], "2");
+        assert_eq!(statistics.engine_findings["checkpoint_total_batches"], "9");
+        assert_eq!(
+            statistics.engine_findings["checkpoint_requested_nets"],
+            "267"
+        );
+        assert_eq!(
+            statistics.engine_findings["checkpoint_completed_nets"],
+            r#"["N1"]"#
+        );
+        assert_eq!(
+            statistics.engine_findings["checkpoint_remaining_nets"],
+            r#"["N2"]"#
+        );
+        assert_eq!(
+            statistics.engine_findings["checkpoint_reported_reopened_nets"],
+            r#"["N3"]"#
         );
     }
 

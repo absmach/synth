@@ -253,6 +253,14 @@ impl Part {
 pub struct FootprintDimensions {
     pub width_mm: f64,
     pub height_mm: f64,
+    /// Centre of the physical footprint envelope relative to KiCad's origin.
+    /// This is the courtyard centre when present, otherwise the pad-bounds
+    /// centre. Most footprints are centred at the origin; imported connectors
+    /// and slots often put their origin at an end of the pad row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center_offset_x_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center_offset_y_mm: Option<f64>,
     #[serde(default)]
     pub courtyard_margin_mm: Option<f64>,
     /// Direction the connector's mating opening faces in the footprint's

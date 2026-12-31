@@ -1,0 +1,193 @@
+id = "nct6796d_super_io"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "Nuvoton NCT6796D-E desktop Super I/O with ATX power control, DDR4 power sequencing, CPU fan monitor/control, and motherboard status functions. Pin functions and pin numbers follow Nuvoton NCT6796D datasheet v0.6."
+mpn = "NCT6796D-E"
+kicad_footprint = "Package_QFP:LQFP-128_14x14mm_P0.4mm"
+
+[footprint_dimensions]
+width_mm = 16.8
+height_mm = 16.8
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.nuvoton.com/resource-files/NCT6796D_Datasheet_V0_6.pdf"
+revision = "Nuvoton NCT6796D datasheet v0.6, pin description and pin layout"
+reviewed_by = ""
+
+[[pins]]
+name = "VCC3V3"
+number = "1"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "ESPI_EN"
+number = "34"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "VSB_A_3V3"
+number = "46"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "PSOUT_N"
+number = "60"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "PSIN_N"
+number = "61"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "PSON_N"
+number = "63"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "SLP_S3_N"
+number = "64"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "DPWROK"
+number = "73"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "ATXPGD"
+number = "80"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "PWROK"
+number = "82"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "SLP_S5_N"
+number = "84"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "VSB_B_3V3"
+number = "85"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "VPP_EN"
+number = "86"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "VDDQ_EN"
+number = "87"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "VPP_PG"
+number = "95"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "PCHVSB"
+number = "97"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "VBAT"
+number = "99"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "RSMRST_N"
+number = "101"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "AVSB"
+number = "108"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "AGND"
+number = "118"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "VTT"
+number = "120"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "CPUFANIN"
+number = "124"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "CPUFANOUT"
+number = "125"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "VSS_16"
+number = "16"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "VSS_94"
+number = "94"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "PAD_VDD"
+number = "24"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "PAD_CAP"
+number = "62"
+electrical_type = "passive"
+required = true
+
+[[pins]]
+name = "DDR4_EN"
+number = "32"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "ADDR_SEL"
+number = "31"
+electrical_type = "input"
+required = true
+

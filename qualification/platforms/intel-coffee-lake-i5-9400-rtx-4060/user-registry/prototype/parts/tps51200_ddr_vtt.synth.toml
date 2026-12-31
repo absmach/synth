@@ -1,0 +1,111 @@
+id = "tps51200_ddr_vtt"
+kind = "regulator"
+version = 1
+lifecycle = "active"
+description = "TI TPS51200 3 A source/sink DDR termination regulator with buffered VTT reference; VSON-10 DRC package."
+mpn = "TPS51200DRCR"
+kicad_footprint = "Package_SON:VSON-10-1EP_3x3mm_P0.5mm_EP1.65x2.4mm"
+
+[footprint_dimensions]
+width_mm = 3.0
+height_mm = 3.0
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+min_voltage_v = 2.5
+max_voltage_v = 3.5
+max_current_ma = 3000.0
+
+[[pins]]
+name = "refin"
+number = "1"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "vldoin"
+number = "2"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "vo"
+number = "3"
+electrical_type = "power_output"
+required = true
+
+[[pins]]
+name = "pgnd"
+number = "4"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "vosns"
+number = "5"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "refout"
+number = "6"
+electrical_type = "output"
+required = true
+
+[[pins]]
+name = "en"
+number = "7"
+electrical_type = "input"
+capabilities = ["power_enable"]
+required = true
+
+[[pins]]
+name = "gnd"
+number = "8"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "pgood"
+number = "9"
+electrical_type = "open_drain_low"
+capabilities = ["power_good"]
+required = false
+
+[[pins]]
+name = "vin"
+number = "10"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "pad"
+number = "11"
+electrical_type = "power_input"
+required = true
+footprint_only = true
+joins = "gnd"
+
+[[required_decoupling]]
+net = "vin"
+value = "1uF"
+count = 1
+
+[[required_decoupling]]
+net = "vo"
+value = "10uF"
+count = 3
+
+[provenance]
+source = "imported"
+generator = "KiCad 10.0.9 Regulator_Linear:TPS51200DRC"
+license = "CC-BY-SA-4.0"
+datasheet_url = "https://www.ti.com/lit/ds/symlink/tps51200.pdf"
+datasheet_revision = "SLUS812E, Rev. E, September 2025"
+reviewed_by = ""
+
+[[provenance.references]]
+purpose = "Pin functions, 3 A DDR4 VTT source/sink, buffered reference, and output capacitor requirement"
+url = "https://www.ti.com/lit/ds/symlink/tps51200.pdf"
+revision = "SLUS812E, Rev. E, September 2025"
+license = "NOASSERTION"

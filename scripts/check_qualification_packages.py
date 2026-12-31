@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import json
 import math
 import os
 import re
@@ -203,6 +204,74 @@ def check_board(board_id: str, board_dir: Path) -> list[str]:
     return problems
 
 
+def check_prototype_manifest(
+    manifest_path: Path, repo_root: Path = REPO_ROOT
+) -> list[str]:
+    """Check a prototype package without requiring a fabrication bundle."""
+    label = rel(manifest_path)
+    problems: list[str] = []
+    try:
+        manifest = tomllib.loads(manifest_path.read_text())
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        return [f"{label}: cannot read prototype manifest: {error}"]
+
+    for key, expected in (
+        ("schema_version", "synth.platform-prototype.v1"),
+        ("class", "platform"),
+        ("status", "unverified-prototype"),
+    ):
+        if manifest.get(key) != expected:
+            problems.append(f"{label}: {key} must be {expected!r}")
+    if manifest.get("release_matrix") is not False:
+        problems.append(f"{label}: prototype must stay outside the fabrication release matrix")
+
+    artifacts = manifest.get("artifacts", {})
+    required = ("source", "board", "parity", "drc", "schematic", "erc", "erc_report")
+    paths: dict[str, Path] = {}
+    for key in required:
+        relative = artifacts.get(key)
+        if not isinstance(relative, str):
+            problems.append(f"{label}: artifacts.{key} is required")
+            continue
+        path = repo_root / relative
+        paths[key] = path
+        if not path.is_file():
+            problems.append(f"{label}: artifacts.{key} does not exist: {relative}")
+
+    if all(key in paths and paths[key].is_file() for key in ("source", "board", "parity", "drc")):
+        try:
+            parity = json.loads(paths["parity"].read_text())
+            expected_hashes = {
+                "source_sha256": sha256_of(paths["source"]),
+                "board_sha256": sha256_of(paths["board"]),
+                "drc_report_sha256": sha256_of(paths["drc"]),
+            }
+            for field, actual in expected_hashes.items():
+                if parity.get(field) != actual:
+                    problems.append(f"{label}: parity {field} does not match the current artifact")
+        except (OSError, ValueError) as error:
+            problems.append(f"{label}: parity report is not valid JSON: {error}")
+
+    sums_path = manifest_path.parent / "SHA256SUMS"
+    if not sums_path.is_file():
+        problems.append(f"{label}: prototype package has no SHA256SUMS")
+    else:
+        entries, malformed = parse_sums(sums_path.read_text())
+        problems.extend(f"{label}: malformed SHA256SUMS entry: {line}" for line in malformed)
+        for key, path in paths.items():
+            if not path.is_file():
+                continue
+            try:
+                relative = str(path.relative_to(manifest_path.parent))
+            except ValueError:
+                problems.append(f"{label}: artifacts.{key} is outside its prototype package")
+                continue
+            recorded = entries.get(relative)
+            if recorded != sha256_of(path):
+                problems.append(f"{label}: SHA256SUMS is missing or stale for {relative}")
+    return problems
+
+
 def rel(path: Path) -> str:
     try:
         return str(path.relative_to(REPO_ROOT))
@@ -258,11 +327,20 @@ def main() -> int:
         checked.append(board_id)
         problems.extend(check_board(board_id, (REPO_ROOT / design).parent))
 
+    prototype_manifests = sorted(
+        (REPO_ROOT / "qualification" / "platforms").glob("*/prototype/manifest.toml")
+    )
+    for manifest_path in prototype_manifests:
+        problems.extend(check_prototype_manifest(manifest_path))
+
     for line in skipped:
         print(f"skip  {line}")
     for board_id in checked:
         if not any(line.startswith(f"{board_id}: ") for line in problems):
             print(f"ok    {board_id}")
+    for manifest_path in prototype_manifests:
+        if not any(line.startswith(f"{rel(manifest_path)}:") for line in problems):
+            print(f"ok    prototype {rel(manifest_path)}")
 
     if problems:
         print(
@@ -282,7 +360,10 @@ def main() -> int:
         )
         return 1
 
-    print(f"\n{len(checked)} board package(s) complete and hash-verified.")
+    print(
+        f"\n{len(checked)} board package(s) and {len(prototype_manifests)} "
+        "prototype package(s) complete and hash-verified."
+    )
     return 0
 
 

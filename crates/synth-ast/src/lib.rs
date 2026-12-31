@@ -203,10 +203,23 @@ pub struct MinimumStmt {
     pub trace_width: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clearance: Option<ValueWithUnit>,
+    /// Minimum copper-to-drilled-hole spacing, distinct from copper clearance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole_clearance: Option<ValueWithUnit>,
+    /// Minimum copper-to-board-edge spacing, distinct from copper-to-copper clearance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_clearance: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_diameter: Option<ValueWithUnit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_drill: Option<ValueWithUnit>,
+    /// Minimum copper ring around a drilled via.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annular_ring: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_diameter: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub microvia_drill: Option<ValueWithUnit>,
     pub span: Span,
 }
 
@@ -296,6 +309,9 @@ pub enum StackupLayerAst {
         er: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         material: Option<String>,
+        /// Dielectric loss tangent as written (for example `0.02`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loss_tangent: Option<String>,
         span: Span,
     },
 }

@@ -27,6 +27,9 @@ pub(crate) struct NetClasses {
     /// The manufacturing limits the project states, by the name a `limits`
     /// block gives each, in mm.
     pub limits: Vec<(&'static str, f64)>,
+    /// Additional board-wide fabrication minima expressed with Synth's
+    /// `minimum` statement (currently the microvia floors).
+    pub minimums: Vec<(&'static str, f64)>,
     /// The stated limits the board's own copper breaks.
     pub mismatches: Vec<LimitMismatch>,
     /// The board's named rule areas, each with the limits the rules of its
@@ -186,8 +189,22 @@ impl NetClasses {
 
     /// Give `net` a class of its own that floods `layers`. It keeps the
     /// widths and clearance of the class the net was in, so its neighbours
-    /// there do not become planes with it.
+    /// there do not become planes with it. When the project's class only
+    /// names this net, keep that class and add the plane there; otherwise
+    /// create a dedicated class for the net.
     pub fn add_plane(&mut self, net: &str, layers: Vec<String>, ground: bool) {
+        let assigned = self.assignments.get(net).cloned();
+        if let Some(name) = assigned.as_deref()
+            && !self
+                .assignments
+                .iter()
+                .any(|(other, class)| other != net && class == name)
+            && let Some(class) = self.classes.iter_mut().find(|class| class.name == name)
+        {
+            class.plane_layers = layers;
+            class.ground = ground;
+            return;
+        }
         let base = self
             .assignments
             .get(net)
@@ -265,6 +282,10 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             return NetClasses::default();
         }
     };
+    let mut out = NetClasses {
+        minimums: minimums(&json),
+        ..NetClasses::default()
+    };
     let Some(settings) = json.get("net_settings") else {
         report.warn_in(
             &path.display().to_string(),
@@ -273,11 +294,10 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             &board_name,
             "the .kicad_pro carries no net_settings; net classes were not imported",
         );
-        return NetClasses::default();
+        return out;
     };
     let file = path.display().to_string();
 
-    let mut out = NetClasses::default();
     let mut diff_pair_classes: Vec<String> = Vec::new();
     let mut unmapped_fields: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for class in settings
@@ -776,14 +796,14 @@ const LIMIT_RULES: [(&str, &str); 8] = [
     ("min_edge_clearance", "min_copper_edge_clearance"),
 ];
 
+const MINIMUM_RULES: [(&str, &str); 2] = [
+    ("microvia_diameter", "min_microvia_diameter"),
+    ("microvia_drill", "min_microvia_drill"),
+];
+
 /// Design rules that bound copper or holes and have no limit in Synth. One
 /// the project sets is reported, not dropped in silence.
-const UNMAPPED_RULES: [&str; 4] = [
-    "min_hole_to_hole",
-    "min_microvia_diameter",
-    "min_microvia_drill",
-    "min_connection",
-];
+const UNMAPPED_RULES: [&str; 2] = ["min_hole_to_hole", "min_connection"];
 
 /// The board's own limits, exactly as its project states them. One that is
 /// zero or absent is not a limit and is left to the default profile.
@@ -813,8 +833,55 @@ fn limits(project: &Value, file: &str, report: &mut ImportReport) -> Vec<(&'stat
     out
 }
 
+/// Microvia minima are supported by Synth's `minimum` statement, not by the
+/// manufacturing `limits` block. Preserve the project's positive values as
+/// source minimums so the KiCad export does not silently drop them.
+fn minimums(project: &Value) -> Vec<(&'static str, f64)> {
+    let rules = &project["board"]["design_settings"]["rules"];
+    MINIMUM_RULES
+        .iter()
+        .filter_map(|(name, key)| {
+            rules[*key]
+                .as_f64()
+                .filter(|size| *size > 0.0)
+                .map(|size| (*name, size))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn board_edge_limits_and_microvia_minimums_are_retained_from_project_rules() {
+        let project = serde_json::json!({
+            "board": { "design_settings": { "rules": {
+                "min_copper_edge_clearance": 0.5,
+                "min_hole_clearance": 0.3,
+                "min_through_hole_diameter": 0.1,
+                "min_microvia_diameter": 0.2,
+                "min_microvia_drill": 0.1
+            }}}
+        });
+        let mut report = crate::project_import::ImportReport::empty(
+            std::path::Path::new("board.kicad_pcb"),
+            "board",
+        );
+        let limits = super::limits(&project, "board.kicad_pro", &mut report);
+        assert_eq!(
+            limits,
+            [
+                ("min_drill", 0.1),
+                ("min_hole_clearance", 0.3),
+                ("min_edge_clearance", 0.5),
+            ]
+        );
+        assert_eq!(
+            super::minimums(&project),
+            [("microvia_diameter", 0.2), ("microvia_drill", 0.1)]
+        );
+        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    }
+
     fn classes_with(limits: Vec<(&'static str, f64)>) -> super::NetClasses {
         super::NetClasses {
             limits,

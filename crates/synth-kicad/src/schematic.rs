@@ -3237,11 +3237,13 @@ fn build_symbol_unit(
     // the assembler, and its stock footprint carries no `exclude_from_bom`
     // (a Keystone 5000-series loop, a PEM nut), so only a feature with
     // nothing to buy leaves the BOM.
-    let in_bom = !(matches!(kind, "testpoint" | "mounting_hole" | "fiducial")
-        && component
-            .part
-            .as_ref()
-            .is_none_or(|part| part.mpn.is_none()));
+    let in_bom = !(matches!(
+        kind,
+        "testpoint" | "mounting_hole" | "mechanical" | "fiducial"
+    ) && component
+        .part
+        .as_ref()
+        .is_none_or(|part| part.mpn.is_none()));
     let mut fields = vec![
         str_pair("lib_id", lib_id),
         Sexp::list("at", vec![num(x), num(y), num(angle)]),

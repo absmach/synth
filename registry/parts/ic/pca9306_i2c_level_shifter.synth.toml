@@ -1,0 +1,84 @@
+id = "pca9306_i2c_level_shifter"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "Texas Instruments PCA9306 dual bidirectional I2C/SMBus voltage-level translator, 1.2-3.3 V side to 1.8-5.5 V side, VSSOP-8"
+mpn = "PCA9306DCUR"
+kicad_symbol = "Interface:PCA9306"
+kicad_footprint = "Package_SO:VSSOP-8_2.3x2mm_P0.5mm"
+
+[footprint_dimensions]
+width_mm = 2.3
+height_mm = 2.0
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+min_voltage_v = 1.2
+max_voltage_v = 5.5
+
+[[pins]]
+name = "gnd"
+number = "1"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "vref1"
+number = "2"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "scl1"
+number = "3"
+electrical_type = "bidirectional"
+capabilities = ["i2c_scl"]
+voltage_max_v = 3.3
+
+[[pins]]
+name = "sda1"
+number = "4"
+electrical_type = "bidirectional"
+capabilities = ["i2c_sda"]
+voltage_max_v = 3.3
+
+[[pins]]
+name = "sda2"
+number = "5"
+electrical_type = "bidirectional"
+capabilities = ["i2c_sda"]
+voltage_max_v = 5.5
+
+[[pins]]
+name = "scl2"
+number = "6"
+electrical_type = "bidirectional"
+capabilities = ["i2c_scl"]
+voltage_max_v = 5.5
+
+[[pins]]
+name = "vref2"
+number = "7"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "en"
+number = "8"
+electrical_type = "input"
+required = true
+
+[[required_decoupling]]
+net = "vref1"
+value = "100nf"
+count = 1
+
+[[required_decoupling]]
+net = "vref2"
+value = "100nf"
+count = 1
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.ti.com/lit/ds/symlink/pca9306.pdf"
+reviewed_by = ""

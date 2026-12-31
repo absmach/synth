@@ -2780,18 +2780,30 @@ fn layer_pin_rules(board: &Board, derived: &[crate::pcb::DerivedNetClass]) -> St
 fn design_settings(board: &Board) -> serde_json::Value {
     let profile = manufacturer_profile(board);
     let mm = synth_geometry::nm_to_mm;
-    // KiCad enforces the annular ring as (diameter - drill) / 2, so the
-    // smallest legal via diameter follows from the two minima the profile
-    // does carry rather than being a fourth number to pick.
-    let min_via_diameter = mm(profile.min_via_diameter_nm());
+    // The project may declare stricter floors than the selected fabrication
+    // profile. Preserve those instead of weakening them during export.
+    let min_via_diameter = mm(profile.min_via_diameter_nm()).max(
+        board
+            .minimum
+            .via_diameter
+            .map_or(0.0, synth_ir::Length::to_mm),
+    );
     let rules = json!({
-        "min_clearance": mm(profile.min_copper_clearance_nm),
-        "min_track_width": mm(profile.min_trace_width_nm),
-        "min_through_hole_diameter": mm(profile.min_drill_diameter_nm),
-        "min_via_annular_width": mm(profile.min_annular_ring_nm),
+        "min_clearance": mm(profile.min_copper_clearance_nm)
+            .max(board.minimum.clearance.map_or(0.0, synth_ir::Length::to_mm)),
+        "min_track_width": mm(profile.min_trace_width_nm)
+            .max(board.minimum.trace_width.map_or(0.0, synth_ir::Length::to_mm)),
+        "min_through_hole_diameter": mm(profile.min_drill_diameter_nm)
+            .max(board.minimum.via_drill.map_or(0.0, synth_ir::Length::to_mm)),
+        "min_via_drill": mm(profile.min_drill_diameter_nm)
+            .max(board.minimum.via_drill.map_or(0.0, synth_ir::Length::to_mm)),
+        "min_via_annular_width": mm(profile.min_annular_ring_nm)
+            .max(board.minimum.annular_ring.map_or(0.0, synth_ir::Length::to_mm)),
         "min_via_diameter": min_via_diameter,
-        "min_copper_edge_clearance": mm(profile.min_copper_to_edge_nm),
-        "min_hole_clearance": mm(profile.min_drill_to_copper_nm),
+        "min_copper_edge_clearance": mm(profile.min_copper_to_edge_nm)
+            .max(board.minimum.edge_clearance.map_or(0.0, synth_ir::Length::to_mm)),
+        "min_hole_clearance": mm(profile.min_drill_to_copper_nm)
+            .max(board.minimum.hole_clearance.map_or(0.0, synth_ir::Length::to_mm)),
     });
     // `defaults` seeds Board Setup for a human opening the project;
     // `rules` is the set DRC and the router read. KiCad 10 may discard
@@ -2802,10 +2814,16 @@ fn design_settings(board: &Board) -> serde_json::Value {
         "defaults": rules.clone(),
         "rules": rules,
     });
-    if profile.name == "jlc-hdi" {
+    let microvia_diameter = profile
+        .microvia_diameter_nm
+        .max(board.minimum.microvia_diameter.map_or(0, |value| value.0));
+    let microvia_drill = profile
+        .microvia_drill_nm
+        .max(board.minimum.microvia_drill.map_or(0, |value| value.0));
+    if microvia_diameter > 0 {
         settings["meta"] = json!({"version": 2});
-        settings["rules"]["min_microvia_diameter"] = json!(mm(profile.microvia_diameter_nm));
-        settings["rules"]["min_microvia_drill"] = json!(mm(profile.microvia_drill_nm));
+        settings["rules"]["min_microvia_diameter"] = json!(mm(microvia_diameter));
+        settings["rules"]["min_microvia_drill"] = json!(mm(microvia_drill));
     }
     json!({"design_settings": settings})
 }
@@ -3054,6 +3072,36 @@ fn library_layout(sheets: &[synth_layout::sheets::SheetLayout]) -> synth_layout:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn declared_edge_clearance_is_not_replaced_by_a_looser_profile_floor() {
+        let board = board_from(
+            r#"board "b" { layers 14 minimum { trace_width 0.10mm clearance 0.11mm edge_clearance 0.50mm via_diameter 0.46mm via_drill 0.10mm microvia_diameter 0.20mm microvia_drill 0.10mm } }"#,
+        );
+        let settings = design_settings(&board);
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_track_width"],
+            0.10
+        );
+        assert_eq!(settings["design_settings"]["rules"]["min_clearance"], 0.11);
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_via_diameter"],
+            0.46
+        );
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_copper_edge_clearance"],
+            0.50
+        );
+        assert_eq!(settings["design_settings"]["rules"]["min_via_drill"], 0.2);
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_microvia_diameter"],
+            0.2
+        );
+        assert_eq!(
+            settings["design_settings"]["rules"]["min_microvia_drill"],
+            0.1
+        );
+    }
 
     /// One rule a pair, naming both orders: KiCad may hand the two footprints
     /// to the rule either way round.
@@ -4465,12 +4513,14 @@ mod tests {
         );
         let filled = design_rules(&synth_drc::ManufacturerProfile::jlc_filled_via(), &board);
         assert!(
-            filled.contains("(constraint via_diameter (min 0.35mm))"),
-            "{filled}"
+            filled.contains(
+                "(constraint via_diameter (min 0.3mm))\n  (constraint hole_size (min 0.15mm))"
+            ),
+            "the filled-via option also has a dedicated drill floor: {filled}"
         );
         assert!(
-            !filled.contains("hole_size"),
-            "a tier with one hole floor states it once, board-wide: {filled}"
+            filled.contains("A.enclosedByArea('via-in-pad U1 pad"),
+            "the filled-via drill floor is scoped to the declared pads: {filled}"
         );
         assert!(
             !advanced.contains("enclosedByArea('via-in-pad U2"),

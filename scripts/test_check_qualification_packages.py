@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_qualification_packages import placement_problems
+from check_qualification_packages import check_prototype_manifest, placement_problems
 
 PCB = """(kicad_pcb
 \t(footprint "R_0603"
@@ -58,6 +58,15 @@ class PlacementFrameTests(unittest.TestCase):
         self.assertEqual(
             placement_problems(cpl(), PCB), ["fab/cpl.csv lists no parts"]
         )
+
+
+class PrototypePackageTests(unittest.TestCase):
+    def test_microatx_prototype_is_hash_bound_without_a_fab_bundle(self):
+        manifest = (
+            Path(__file__).resolve().parents[1]
+            / "qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/prototype/manifest.toml"
+        )
+        self.assertEqual(check_prototype_manifest(manifest), [])
 
 
 if __name__ == "__main__":

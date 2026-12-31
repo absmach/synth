@@ -77,7 +77,30 @@ fn user_footprint_roots() -> Vec<PathBuf> {
             roots.push(dir.clone());
         }
     }
+    // Platform packages may keep imported footprints beside the generated
+    // part definitions instead of in the registry-wide `footprints/` folder.
+    // The user-registry root is the parent of the registered `footprints/`
+    // directory, so include this conventional package-local location too.
+    let registry_roots: Vec<_> = roots
+        .iter()
+        .filter(|dir| dir.file_name().is_some_and(|name| name == "footprints"))
+        .filter_map(|dir| dir.parent().map(Path::to_path_buf))
+        .collect();
+    for registry in registry_roots {
+        if let Some(dir) = platform_part_footprint_root(&registry)
+            && !roots.contains(&dir)
+        {
+            // Package-local copies are the most specific user overlay and
+            // must win over a registry-wide library with the same nickname.
+            roots.insert(0, dir);
+        }
+    }
     roots
+}
+
+fn platform_part_footprint_root(registry: &Path) -> Option<PathBuf> {
+    let dir = registry.join("prototype/parts/footprints");
+    dir.is_dir().then_some(dir)
 }
 
 /// User footprint directories a surface resolved from an argument.
@@ -94,14 +117,19 @@ fn registered_roots() -> &'static Mutex<Vec<PathBuf>> {
 ///
 /// The caller has already chosen the registry for this import or export; this
 /// is what makes the board's own `.kicad_mod` copies resolvable when the user
-/// registry came from an argument rather than `SYNTH_USER_REGISTRY_DIR`.
+/// registry came from an argument rather than `SYNTH_USER_REGISTRY_DIR`. The
+/// most recently registered directory takes precedence, while earlier ones
+/// remain available as fallbacks for other boards handled by the same process.
 pub fn register_user_footprint_dir(dir: PathBuf) {
     let mut roots = registered_roots()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !roots.contains(&dir) {
-        roots.push(dir);
-    }
+    prioritize_user_footprint_root(&mut roots, dir);
+}
+
+fn prioritize_user_footprint_root(roots: &mut Vec<PathBuf>, dir: PathBuf) {
+    roots.retain(|root| root != &dir);
+    roots.insert(0, dir);
 }
 
 /// The variables that name KiCad's footprint directory: Synth's own override
@@ -189,6 +217,42 @@ pub fn bundled_footprint_exists(lib_id: &str) -> bool {
     stock_footprint_roots()
         .iter()
         .any(|root| footprint_file(root, lib, name).is_file())
+}
+
+/// Read the installed KiCad library's footprint text, ignoring user overlays.
+/// Project import uses this to detect board-local edits to a stock footprint.
+#[must_use]
+pub fn stock_footprint_text(lib_id: &str) -> Option<String> {
+    let (lib, name) = lib_id.split_once(':')?;
+    stock_footprint_roots()
+        .into_iter()
+        .map(|root| footprint_file(&root, lib, name))
+        .find_map(|path| std::fs::read_to_string(path).ok())
+}
+
+/// Read pad-specific zone-connection overrides from a KiCad footprint text.
+/// The map omits pads that inherit the footprint or zone default.
+#[must_use]
+pub fn pad_zone_connects_from_text(text: &str) -> std::collections::BTreeMap<String, u8> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut pos = 0;
+    while let Some(start) = find_next_block(text, pos, &["(pad "]) {
+        let Some(end) = balanced_paren_end(text, start) else {
+            break;
+        };
+        let block = &text[start..end];
+        let zone_connect = block
+            .find("(zone_connect ")
+            .and_then(|index| block[index + "(zone_connect ".len()..].split(')').next())
+            .and_then(|value| value.trim().parse::<u8>().ok());
+        if let Some(pad) = parse_pad(block)
+            && let Some(zone_connect) = zone_connect
+        {
+            out.insert(pad.number, zone_connect);
+        }
+        pos = end;
+    }
+    out
 }
 
 /// Whether `lib_id` resolves to a footprint, from the user's directories or
@@ -363,9 +427,13 @@ pub fn user_footprint_dir() -> Option<PathBuf> {
 /// nickname. The exporter registers these in the project's `fp-lib-table` so
 /// inlined footprint references resolve without a "library not found" warning.
 pub fn user_footprint_libs() -> Vec<(String, PathBuf)> {
+    user_footprint_libs_from_roots(&user_footprint_roots())
+}
+
+fn user_footprint_libs_from_roots(roots: &[PathBuf]) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
-    for dir in user_footprint_roots() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+    for dir in roots {
+        let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -954,6 +1022,14 @@ fn pad_angle_deg(pad_block: &str) -> f64 {
 /// when there is no pad.
 #[must_use]
 pub fn pads_extent_from_text(text: &str) -> Option<(f64, f64)> {
+    pads_rect_from_text(text).map(|(_, _, width, height)| (width, height))
+}
+
+/// The pad-copper bounds as `(center_x, center_y, width, height)`, including
+/// each pad's rotation and copper size. Unlike a courtyard, this is available
+/// on many imported footprints whose embedded definition has no courtyard.
+#[must_use]
+pub fn pads_rect_from_text(text: &str) -> Option<(f64, f64, f64, f64)> {
     let mut min = (f64::INFINITY, f64::INFINITY);
     let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut pos = 0;
@@ -972,7 +1048,12 @@ pub fn pads_extent_from_text(text: &str) -> Option<(f64, f64)> {
         }
         pos = end;
     }
-    any.then_some((max.0 - min.0, max.1 - min.1))
+    any.then_some((
+        f64::midpoint(min.0, max.0),
+        f64::midpoint(min.1, max.1),
+        max.0 - min.0,
+        max.1 - min.1,
+    ))
 }
 
 /// The `footprint_dimensions` (body width and height) of a footprint file's
@@ -1080,6 +1161,8 @@ pub struct Pad {
     pub center_mm: (f64, f64),
     /// Pad rectangle size in millimetres.
     pub size_mm: (f64, f64),
+    /// Drill size in millimetres, including oval drills.
+    pub drill_mm: Option<(f64, f64)>,
     /// Copper layers this pad exists on.
     pub copper_layers: PadCopperLayers,
     /// True when this pad is a non-plated through hole (NPTH mechanical mounting hole).
@@ -1247,6 +1330,7 @@ fn parse_pad(block: &str) -> Option<Pad> {
 
     let center = xy_after(block, "(at ").unwrap_or((0.0, 0.0));
     let size = xy_after(block, "(size ").unwrap_or((0.0, 0.0));
+    let drill = drill_after(block);
     let round = shape == "circle" || (shape == "oval" && (size.0 - size.1).abs() < 1e-9);
     let (mask_front, mask_back) = parse_mask_layers(block);
     let corner_ratio = if shape == "roundrect" {
@@ -1258,6 +1342,7 @@ fn parse_pad(block: &str) -> Option<Pad> {
         number,
         center_mm: center,
         size_mm: size,
+        drill_mm: drill,
         copper_layers,
         is_npth,
         is_plated_through: pad_type == "thru_hole" && block.contains("(drill "),
@@ -1298,6 +1383,17 @@ fn value_after(text: &str, key: &str) -> Option<f64> {
         .trim_end_matches(')')
         .parse::<f64>()
         .ok()
+}
+
+/// The pad drill width/height from `(drill D)` or `(drill oval W H)`.
+fn drill_after(text: &str) -> Option<(f64, f64)> {
+    let start = text.find("(drill ")? + "(drill ".len();
+    let end = text[start..].find(')')? + start;
+    let mut values = text[start..end]
+        .split_whitespace()
+        .filter_map(|token| token.parse::<f64>().ok());
+    let first = values.next()?;
+    Some((first, values.next().unwrap_or(first)))
 }
 
 /// Derive the copper layer set from a pad block's `(layers ...)`
@@ -1509,6 +1605,7 @@ fn synth_pad(number: &str, center_mm: (f64, f64), size_mm: (f64, f64)) -> Pad {
         number: number.to_string(),
         center_mm,
         size_mm,
+        drill_mm: None,
         copper_layers: PadCopperLayers::Front,
         is_npth: false,
         is_plated_through: false,
@@ -1618,6 +1715,20 @@ fn default_synth_dims(pin_count: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_registry_part_footprints_are_discovered() {
+        let registry = tempfile::tempdir().unwrap();
+        let library = registry
+            .path()
+            .join("prototype/parts/footprints/DesktopProto.pretty");
+        std::fs::create_dir_all(&library).unwrap();
+
+        let root = platform_part_footprint_root(registry.path()).unwrap();
+        assert_eq!(root, registry.path().join("prototype/parts/footprints"));
+        let libs = user_footprint_libs_from_roots(&[root]);
+        assert_eq!(libs, vec![("DesktopProto".to_string(), library)]);
+    }
     #[test]
     fn the_model_directory_is_the_named_one_or_the_one_beside_the_footprints() {
         let roots = [PathBuf::from("/opt/kicad/footprints")];
@@ -1759,6 +1870,20 @@ mod tests {
     }
 
     #[test]
+    fn the_latest_imported_footprint_directory_takes_precedence() {
+        let first = PathBuf::from("/tmp/first-board/footprints");
+        let second = PathBuf::from("/tmp/second-board/footprints");
+        let mut roots = Vec::new();
+
+        prioritize_user_footprint_root(&mut roots, first.clone());
+        prioritize_user_footprint_root(&mut roots, second.clone());
+        assert_eq!(roots, vec![second.clone(), first.clone()]);
+
+        prioritize_user_footprint_root(&mut roots, first.clone());
+        assert_eq!(roots, vec![first, second]);
+    }
+
+    #[test]
     fn footprints_are_found_by_kicads_own_variable_and_in_a_flatpak() {
         let flatpak = PathBuf::from(
             "/home/u/.local/share/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad/footprints",
@@ -1887,6 +2012,7 @@ electrical_type = "passive""#
         assert!((pad.center_mm.1).abs() < 1e-9);
         assert_eq!(pad.size_mm, (0.8, 0.95));
         assert_eq!(pad.copper_layers, PadCopperLayers::Front);
+        assert_eq!(pad.drill_mm, None);
         assert!(!pad.round, "a rounded rectangle is not a circle");
     }
 
@@ -1911,6 +2037,22 @@ electrical_type = "passive""#
         );
         // The size the library states is kept as it is.
         assert_eq!(pad("-0.385 -1 270").size_mm, (0.3, 0.55));
+    }
+
+    #[test]
+    fn parse_pad_extracts_round_and_oval_drills() {
+        assert_eq!(
+            parse_pad(r#"(pad "" np_thru_hole circle (size 4 4) (drill 4))"#)
+                .unwrap()
+                .drill_mm,
+            Some((4.0, 4.0))
+        );
+        assert_eq!(
+            parse_pad(r#"(pad "" np_thru_hole oval (size 3 5) (drill oval 2 4))"#)
+                .unwrap()
+                .drill_mm,
+            Some((2.0, 4.0))
+        );
     }
 
     #[test]

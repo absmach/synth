@@ -1171,6 +1171,11 @@ fn a_failed_krt_route_reports_the_session_log_it_wrote() {
     let repo = scratch.file("krt");
     std::fs::create_dir_all(repo.join("py_router")).expect("fake checkout");
     std::fs::write(repo.join("py_router/route.py"), "").expect("entrypoint");
+    // Discovery now verifies the Python dependency preflight script as well
+    // as the manifest and compiled router module. The fake interpreter below
+    // accepts those probes; provide the same checkout shape a real KRT clone
+    // has so this test reaches the simulated route crash.
+    std::fs::write(repo.join("py_router/startup_checks.py"), "").expect("startup checks");
     std::fs::write(repo.join("krt_capabilities.py"), "").expect("capability manifest");
 
     // Discovery probes the checkout before the route: it must answer the

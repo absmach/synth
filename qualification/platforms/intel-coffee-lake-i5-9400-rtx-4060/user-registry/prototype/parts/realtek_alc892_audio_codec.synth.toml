@@ -1,0 +1,309 @@
+id = "realtek_alc892_audio_codec"
+kind = "ic"
+version = 1
+lifecycle = "active"
+description = "Realtek ALC892 7.1-channel HD Audio codec; 48-pin LQFP pin functions from datasheet."
+kicad_footprint = "Package_QFP:LQFP-48_7x7mm_P0.5mm"
+mpn = "ALC892-GR"
+
+[footprint_dimensions]
+width_mm = 7
+height_mm = 7
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "tools/generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "DVDD"
+number = "1"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "GPIO0"
+number = "2"
+electrical_type = "bidirectional"
+capabilities = ["spi_mosi"]
+required = false
+
+[[pins]]
+name = "REGREF"
+number = "3"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "GPIO1"
+number = "4"
+electrical_type = "bidirectional"
+capabilities = ["spi_miso"]
+required = false
+
+[[pins]]
+name = "SDATA_OUT"
+number = "5"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "BITCLK"
+number = "6"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "DVSS"
+number = "7"
+electrical_type = "ground_reference"
+required = false
+
+[[pins]]
+name = "SDATA_IN"
+number = "8"
+electrical_type = "output"
+required = false
+
+[[pins]]
+name = "DVDD_IO"
+number = "9"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "SYNC"
+number = "10"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "RESETN"
+number = "11"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "PC_BEEP"
+number = "12"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "SENSE_A"
+number = "13"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "LINE2_L"
+number = "14"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "LINE2_R"
+number = "15"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "MIC2_L"
+number = "16"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "MIC2_R"
+number = "17"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CD_L"
+number = "18"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "CD_GND"
+number = "19"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "CD_R"
+number = "20"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "MIC1_L"
+number = "21"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "MIC1_R"
+number = "22"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "LINE1_L"
+number = "23"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "LINE1_R"
+number = "24"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "LDO_OUT1"
+number = "25"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "AVSS1"
+number = "26"
+electrical_type = "ground_reference"
+required = false
+
+[[pins]]
+name = "VREF"
+number = "27"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "MIC1_VREF_L"
+number = "28"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "LDO_IN"
+number = "29"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "MIC2_VREF"
+number = "30"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "LINE2_VREF"
+number = "31"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "MIC1_VREF_R"
+number = "32"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "SENSE_C"
+number = "33"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "SENSE_B"
+number = "34"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "FRONT_L"
+number = "35"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "FRONT_R"
+number = "36"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PIN37_VREF"
+number = "37"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "LDO_OUT2"
+number = "38"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SURR_L"
+number = "39"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "JDREF"
+number = "40"
+electrical_type = "power_output"
+required = false
+
+[[pins]]
+name = "SURR_R"
+number = "41"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "AVSS2"
+number = "42"
+electrical_type = "ground_reference"
+required = false
+
+[[pins]]
+name = "CENTER"
+number = "43"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "LFE"
+number = "44"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SIDE_L"
+number = "45"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SIDE_R"
+number = "46"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SPDIF_IN_EAPD"
+number = "47"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SPDIF_OUT"
+number = "48"
+electrical_type = "output"
+required = false

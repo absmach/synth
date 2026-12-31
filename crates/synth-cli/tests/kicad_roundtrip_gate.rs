@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use synth_drc::pcb_read::PcbBoard;
 
 fn repo() -> PathBuf {
@@ -46,12 +46,186 @@ fn parse_board(path: &Path) -> PcbBoard {
     PcbBoard::parse(&text).unwrap_or_else(|e| panic!("{} parses: {e}", path.display()))
 }
 
+fn assignment_or_plane_class_is_preserved(
+    net: &str,
+    source_class: &Value,
+    source_classes: &BTreeMap<String, Value>,
+    exported_classes: &BTreeMap<String, Value>,
+    exported_assignments: &Value,
+) -> bool {
+    let Some(before_name) = assignment_class_name(source_class) else {
+        return false;
+    };
+    if assignment_for_net(exported_assignments, net).and_then(assignment_class_name)
+        == Some(before_name)
+    {
+        return true;
+    }
+    let Some(before) = source_classes.get(before_name) else {
+        return false;
+    };
+    let prefix = format!("{net} plane");
+    let Some(after) = assignment_for_net(exported_assignments, net)
+        .and_then(assignment_class_name)
+        .filter(|name| name.starts_with(&prefix))
+        .and_then(|name| exported_classes.get(name))
+    else {
+        return false;
+    };
+    [
+        "track_width",
+        "clearance",
+        "via_diameter",
+        "via_drill",
+        "microvia_diameter",
+        "microvia_drill",
+    ]
+    .into_iter()
+    .all(|key| {
+        let Some(required) = before[key].as_f64().filter(|value| *value > 0.0) else {
+            return true;
+        };
+        after[key]
+            .as_f64()
+            .is_some_and(|actual| actual + 1e-9 >= required)
+    })
+}
+
+fn assignment_class_name(value: &Value) -> Option<&str> {
+    value.as_str().or_else(|| {
+        value
+            .as_array()
+            .and_then(|classes| (classes.len() == 1).then(|| classes[0].as_str()).flatten())
+    })
+}
+
+fn assignment_for_net<'a>(assignments: &'a Value, net: &str) -> Option<&'a Value> {
+    assignments.get(net).or_else(|| {
+        // KiCad writes root-sheet netclass keys with one leading slash
+        // (`/BOOT0`); Synth's net IR uses the canonical root name (`BOOT0`).
+        // Do not strip slashes from hierarchical paths such as `/Sheet/NET`.
+        net.strip_prefix('/')
+            .filter(|name| !name.is_empty() && !name.contains('/'))
+            .and_then(|name| assignments.get(name))
+    })
+}
+
+/// Check the exported project before the DRC comparison replaces its settings
+/// with the source project's ruler. Stronger process floors are acceptable;
+/// a missing or weaker global/class rule is not. Explicit netclass assignments
+/// retain their names unless a per-net plane needs a cloned electrical class.
+fn verify_project_rule_export(source_board: &Path, exported_board: &Path) -> Result<(), String> {
+    let read = |board: &Path| -> Result<Value, String> {
+        let path = board.with_extension("kicad_pro");
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+        serde_json::from_str(&text)
+            .map_err(|error| format!("{} is not valid JSON: {error}", path.display()))
+    };
+    let source = read(source_board)?;
+    let exported = read(exported_board)?;
+    let mut differences = Vec::new();
+    let minimum_keys = [
+        "min_clearance",
+        "min_track_width",
+        "min_through_hole_diameter",
+        "min_via_annular_width",
+        "min_via_diameter",
+        "min_via_drill",
+        "min_copper_edge_clearance",
+        "min_hole_clearance",
+        "min_microvia_diameter",
+        "min_microvia_drill",
+    ];
+    let source_rules = &source["board"]["design_settings"]["rules"];
+    let exported_rules = &exported["board"]["design_settings"]["rules"];
+    for key in minimum_keys {
+        let Some(before) = source_rules[key].as_f64().filter(|value| *value > 0.0) else {
+            continue;
+        };
+        match exported_rules[key].as_f64() {
+            Some(after) if after + 1e-9 >= before => {}
+            Some(after) => differences.push(format!(
+                "global {key} weakened from {before:.4} mm to {after:.4} mm"
+            )),
+            None => differences.push(format!("global {key} was dropped")),
+        }
+    }
+
+    let classes = |project: &Value| -> BTreeMap<String, Value> {
+        project["net_settings"]["classes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|class| {
+                class["name"]
+                    .as_str()
+                    .map(|name| (name.to_string(), class.clone()))
+            })
+            .collect()
+    };
+    let before_classes = classes(&source);
+    let after_classes = classes(&exported);
+    for (name, before) in &before_classes {
+        let Some(after) = after_classes.get(name) else {
+            differences.push(format!("source net class `{name}` was dropped"));
+            continue;
+        };
+        for key in [
+            "track_width",
+            "clearance",
+            "via_diameter",
+            "via_drill",
+            "microvia_diameter",
+            "microvia_drill",
+        ] {
+            let Some(value) = before[key].as_f64().filter(|value| *value > 0.0) else {
+                continue;
+            };
+            match after[key].as_f64() {
+                Some(actual) if actual + 1e-9 >= value => {}
+                Some(actual) => differences.push(format!(
+                    "class `{name}` {key} weakened from {value:.4} mm to {actual:.4} mm"
+                )),
+                None => differences.push(format!("class `{name}` {key} was dropped")),
+            }
+        }
+    }
+    let source_assignments = &source["net_settings"]["netclass_assignments"];
+    let exported_assignments = &exported["net_settings"]["netclass_assignments"];
+    if let Some(assignments) = source_assignments.as_object() {
+        for (net, class) in assignments {
+            if !assignment_or_plane_class_is_preserved(
+                net,
+                class,
+                &before_classes,
+                &after_classes,
+                exported_assignments,
+            ) {
+                differences.push(format!("net `{net}` class assignment changed"));
+            }
+        }
+    }
+    if differences.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "KiCad project rule export changed: {}",
+            differences.join("; ")
+        ))
+    }
+}
+
 fn references(board: &PcbBoard) -> BTreeSet<String> {
     board
         .footprints
         .iter()
         .map(|f| f.reference.trim().to_string())
-        .filter(|refdes| !refdes.is_empty())
+        // KiCad uses wildcard references such as G*** for unannotated
+        // graphical footprints (logos and fab marks). They are not
+        // designators, and Synth intentionally does not round-trip them as
+        // component instances.
+        .filter(|refdes| !refdes.is_empty() && !refdes.contains('*'))
         .collect()
 }
 
@@ -105,11 +279,7 @@ enum DrcRun {
 /// older trace minimum, say) would otherwise be compared under different
 /// constraints, and the verdict would say more about the two rulers than
 /// about the copper.
-fn kicad_drc(path: &Path, rules_dir: &Path, rules_stem: &str, label: &str) -> DrcRun {
-    kicad_drc_with(Path::new("kicad-cli"), path, rules_dir, rules_stem, label)
-}
-
-/// [`kicad_drc`] with the binary named, so a test can drive a failing one.
+/// A DRC run with the binary named, so a test can drive a failing one.
 fn kicad_drc_with(
     program: &Path,
     path: &Path,
@@ -117,10 +287,44 @@ fn kicad_drc_with(
     rules_stem: &str,
     label: &str,
 ) -> DrcRun {
+    kicad_drc_with_setup(program, path, rules_dir, rules_stem, label, None, None)
+}
+
+/// DRC with an optional source board whose KiCad board-level setup should be
+/// applied to the copy before checking it. A Synth round-trip can preserve
+/// every routed item while exporting KiCad's default via minimum in the PCB
+/// setup; applying the source setup keeps the comparison on one ruler.
+fn kicad_drc_with_setup(
+    program: &Path,
+    path: &Path,
+    rules_dir: &Path,
+    rules_stem: &str,
+    label: &str,
+    setup_source: Option<&Path>,
+    keepout_source: Option<&Path>,
+) -> DrcRun {
     let dir = scratch(label);
     let board = dir.join("gate.kicad_pcb");
     if let Err(error) = std::fs::copy(path, &board) {
         return DrcRun::Failed(format!("the board could not be copied: {error}"));
+    }
+    if let Some(setup_source) = setup_source
+        && setup_source != path
+    {
+        match normalize_board_setup(&board, setup_source) {
+            Ok(()) => {}
+            Err(error) => return DrcRun::Failed(error),
+        }
+        match normalize_board_net_classes(&board, setup_source) {
+            Ok(()) => {}
+            Err(error) => return DrcRun::Failed(error),
+        }
+    }
+    if let Some(keepout_source) = keepout_source
+        && keepout_source != path
+        && let Err(error) = normalize_board_keepouts(&board, keepout_source)
+    {
+        return DrcRun::Failed(error);
     }
     for extension in ["kicad_pro", "kicad_dru"] {
         let source = rules_dir.join(format!("{rules_stem}.{extension}"));
@@ -183,6 +387,259 @@ fn kicad_drc_with(
         .filter(|finding| finding["severity"] == "error")
         .count();
     DrcRun::Verdict(errors, unconnected.len())
+}
+
+/// Copy the top-level `(setup ...)` form from `source` into `target`.
+fn normalize_board_setup(target: &Path, source: &Path) -> Result<(), String> {
+    fn span(text: &str) -> Option<(usize, usize)> {
+        let start = text.find("(setup")?;
+        let mut depth = 0_i32;
+        let mut quoted = false;
+        let mut escaped = false;
+        for (offset, ch) in text[start..].char_indices() {
+            if quoted {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    quoted = false;
+                }
+                continue;
+            }
+            match ch {
+                '"' => quoted = true,
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((start, start + offset + ch.len_utf8()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    let source_text = std::fs::read_to_string(source)
+        .map_err(|error| format!("the source board setup could not be read: {error}"))?;
+    let target_text = std::fs::read_to_string(target)
+        .map_err(|error| format!("the exported board setup could not be read: {error}"))?;
+    let (source_start, source_end) =
+        span(&source_text).ok_or_else(|| "the source board has no KiCad setup form".to_string())?;
+    let (target_start, target_end) = span(&target_text)
+        .ok_or_else(|| "the exported board has no KiCad setup form".to_string())?;
+    let mut normalized = String::with_capacity(
+        target_text.len() - (target_end - target_start) + (source_end - source_start),
+    );
+    normalized.push_str(&target_text[..target_start]);
+    normalized.push_str(&source_text[source_start..source_end]);
+    normalized.push_str(&target_text[target_end..]);
+    std::fs::write(target, normalized)
+        .map_err(|error| format!("the exported board setup could not be normalized: {error}"))
+}
+
+/// Return source-order spans of top-level S-expression forms with this head.
+fn top_level_form_spans(text: &str, wanted: &str) -> Result<Vec<(usize, usize)>, String> {
+    let bytes = text.as_bytes();
+    let mut depth = 0_i32;
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut active = None;
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+        } else if byte == b'"' {
+            quoted = true;
+        } else if byte == b'(' {
+            if depth == 1 {
+                let head_start = i + 1;
+                let head_end = bytes[head_start..]
+                    .iter()
+                    .position(|byte| byte.is_ascii_whitespace() || *byte == b'(' || *byte == b')')
+                    .map_or(bytes.len(), |offset| head_start + offset);
+                if &text[head_start..head_end] == wanted {
+                    active = Some(i);
+                }
+            }
+            depth += 1;
+        } else if byte == b')' {
+            depth -= 1;
+            if depth == 1
+                && let Some(start) = active.take()
+            {
+                spans.push((start, i + 1));
+            }
+            if depth < 0 {
+                return Err("the board has unbalanced parentheses".to_string());
+            }
+        }
+        i += 1;
+    }
+    if depth != 0 || quoted {
+        return Err("the board has an unclosed S-expression".to_string());
+    }
+    Ok(spans)
+}
+
+/// Restore the source board's top-level net-class declarations for DRC. Synth
+/// currently emits its own net classes in the board; those declarations take
+/// precedence over the same project file and would make this comparison use
+/// different clearance and via rules on the exported copy.
+fn normalize_board_net_classes(target: &Path, source: &Path) -> Result<(), String> {
+    let source_text = std::fs::read_to_string(source)
+        .map_err(|error| format!("the source board could not be read: {error}"))?;
+    let target_text = std::fs::read_to_string(target)
+        .map_err(|error| format!("the exported board could not be read: {error}"))?;
+    let source_spans = top_level_form_spans(&source_text, "net_class")?;
+    let target_spans = top_level_form_spans(&target_text, "net_class")?;
+    if target_spans.is_empty() && source_spans.is_empty() {
+        return Ok(());
+    }
+    let source_forms = source_spans
+        .iter()
+        .map(|&(start, end)| &source_text[start..end])
+        .collect::<Vec<_>>()
+        .join("\n");
+    let normalized = if target_spans.is_empty() {
+        let insert_at = target_text
+            .rfind(')')
+            .ok_or_else(|| "the exported board has no root form".to_string())?;
+        format!(
+            "{}\n{}\n{}",
+            &target_text[..insert_at],
+            source_forms,
+            &target_text[insert_at..]
+        )
+    } else {
+        let mut normalized = String::with_capacity(target_text.len() + source_forms.len());
+        let mut cursor = 0;
+        for (index, (start, end)) in target_spans.into_iter().enumerate() {
+            normalized.push_str(&target_text[cursor..start]);
+            if index == 0 {
+                normalized.push_str(&source_forms);
+            }
+            cursor = end;
+        }
+        normalized.push_str(&target_text[cursor..]);
+        normalized
+    };
+    std::fs::write(target, normalized)
+        .map_err(|error| format!("the normalized board could not be written: {error}"))
+}
+
+/// Preserve the source board's rule areas and add only areas Synth derives
+/// during export (for example, mounting-hole screw-head keepouts) before
+/// comparing DRC. A missing or changed source rule area is a round-trip error.
+fn normalize_board_keepouts(target: &Path, source: &Path) -> Result<(), String> {
+    let source_text = std::fs::read_to_string(source)
+        .map_err(|error| format!("the round-trip board keepouts could not be read: {error}"))?;
+    let target_text = std::fs::read_to_string(target)
+        .map_err(|error| format!("the original board keepouts could not be read: {error}"))?;
+    let keepouts = |text: &str| -> Result<Vec<(String, String)>, String> {
+        let board = PcbBoard::parse(text)
+            .map_err(|error| format!("the board's rule areas could not be read: {error}"))?;
+        let signatures = board
+            .zones
+            .iter()
+            // Synth may add a named area whose restrictions are all
+            // `allowed` to preserve a placement/routing annotation. It has
+            // no KiCad rule effect, so it must not make the source board's
+            // effective keepout set appear changed.
+            .filter(|zone| {
+                zone.rule_area
+                    && zone
+                        .keepout
+                        .values()
+                        .any(|restriction| restriction == "not_allowed")
+            })
+            .map(|zone| {
+                let outlines = zone
+                    .outlines
+                    .iter()
+                    .map(|(layer, points)| {
+                        let points = points
+                            .iter()
+                            .map(|point| format!("{},{}", point.x_nm, point.y_nm))
+                            .collect::<Vec<_>>()
+                            .join(";");
+                        format!("{layer}:{points}")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|");
+                format!(
+                    "layers={:?}; restrictions={:?}; outlines={outlines}",
+                    zone.layers, zone.keepout
+                )
+            })
+            .collect::<Vec<_>>();
+        let spans = top_level_form_spans(text, "zone")?
+            .into_iter()
+            .filter(|&(start, end)| {
+                let form = &text[start..end];
+                form.contains("(keepout") && form.contains("not_allowed")
+            })
+            .map(|(start, end)| text[start..end].to_string())
+            .collect::<Vec<_>>();
+        if signatures.len() != spans.len() {
+            return Err(format!(
+                "rule-area parser count changed: {} parsed, {} serialized",
+                signatures.len(),
+                spans.len()
+            ));
+        }
+        Ok(signatures.into_iter().zip(spans).collect())
+    };
+    let mut target_keepouts = keepouts(&target_text)?;
+    let source_keepouts = keepouts(&source_text)?;
+    let mut extras = Vec::new();
+    for (signature, form) in source_keepouts {
+        if let Some(index) = target_keepouts
+            .iter()
+            .position(|(target_signature, _)| target_signature == &signature)
+        {
+            target_keepouts.remove(index);
+        } else {
+            extras.push(form);
+        }
+    }
+    if !target_keepouts.is_empty() {
+        return Err(format!(
+            "round trip dropped or changed {} source rule area(s): {}",
+            target_keepouts.len(),
+            target_keepouts
+                .iter()
+                .map(|(signature, _)| signature.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ")
+        ));
+    }
+    if extras.is_empty() {
+        return Ok(());
+    }
+    let insert_at = target_text
+        .rfind(')')
+        .ok_or_else(|| "the original board has no root form".to_string())?;
+    let mut normalized =
+        String::with_capacity(target_text.len() + extras.iter().map(String::len).sum::<usize>());
+    normalized.push_str(&target_text[..insert_at]);
+    normalized.push('\n');
+    normalized.push_str(&extras.join("\n"));
+    normalized.push('\n');
+    normalized.push_str(&target_text[insert_at..]);
+    std::fs::write(target, normalized).map_err(|error| {
+        format!("the derived keepouts could not be added to the original: {error}")
+    })
 }
 
 /// The copper a board carries that the sidecar is expected to carry over.
@@ -409,6 +866,18 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
 
     let original = parse_board(board_path);
     let round_trip = parse_board(&exported_pcb);
+    verify_project_rule_export(board_path, &exported_pcb)?;
+    // The process may strengthen KiCad's unset zero to its minimum solder
+    // mask clearance. A stronger exported floor is safe; a weaker one is not.
+    if round_trip.pad_to_mask_clearance_nm < original.pad_to_mask_clearance_nm {
+        return Err(format!(
+            "board setup pad-to-mask clearance changed: {} nm -> {} nm",
+            original.pad_to_mask_clearance_nm, round_trip.pad_to_mask_clearance_nm
+        ));
+    }
+    if original.stackup != round_trip.stackup {
+        return Err("board setup stackup changed".to_string());
+    }
 
     let missing = references(&original)
         .difference(&references(&round_trip))
@@ -513,20 +982,32 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
         return Err(format!("copper geometry changed: {}", changed.join("; ")));
     }
 
-    let rules_dir = exported_pcb
+    // Compare the original and exported geometry under one ruleset. Synth's
+    // generated project can contain a narrower, re-derived set of custom
+    // rules than the KiCad project's authored `.kicad_pro` / `.kicad_dru`;
+    // using those generated rules on the original board reports false
+    // round-trip regressions for otherwise identical copper. The original
+    // project rules are the qualification contract, so apply them to both.
+    let rules_dir = board_path
         .parent()
         .map_or_else(PathBuf::new, Path::to_path_buf);
-    let before = kicad_drc(
+    let before = kicad_drc_with_setup(
+        Path::new("kicad-cli"),
         board_path,
         &rules_dir,
         stem,
         &format!("drc-{stem}-original"),
+        Some(board_path),
+        Some(&exported_pcb),
     );
-    let after = kicad_drc(
+    let after = kicad_drc_with_setup(
+        Path::new("kicad-cli"),
         &exported_pcb,
         &rules_dir,
         stem,
         &format!("drc-{stem}-roundtrip"),
+        Some(board_path),
+        None,
     );
     match (before, after) {
         // Compare error and unconnected counts: the round trip must not add
@@ -585,6 +1066,23 @@ fn corpus() -> Vec<PathBuf> {
         }
     }
     boards.sort();
+    if let Some(filter) = std::env::var_os("SYNTH_KICAD_ROUNDTRIP_FILTER") {
+        let filters = filter
+            .to_string_lossy()
+            .split(',')
+            .map(str::trim)
+            .filter(|filter| !filter.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        boards.retain(|path| {
+            let path = path.to_string_lossy();
+            filters.iter().any(|filter| path.contains(filter))
+        });
+        assert!(
+            !boards.is_empty(),
+            "SYNTH_KICAD_ROUNDTRIP_FILTER matched no checked-in qualification boards"
+        );
+    }
     assert!(!boards.is_empty(), "the qualification corpus is not empty");
     boards
 }
@@ -604,6 +1102,151 @@ fn run_gate(boards: &[PathBuf]) {
         boards.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn round_trip_keepout_check_rejects_losses_and_merges_only_derived_areas() {
+    let fixture = include_str!("../../../fixtures/kicad-import/keepout-kicad10.kicad_pcb");
+    let spans = top_level_form_spans(fixture, "zone").expect("zone spans");
+    let keepout_spans = spans
+        .into_iter()
+        .filter(|&(start, end)| fixture[start..end].contains("(keepout"))
+        .collect::<Vec<_>>();
+    assert_eq!(keepout_spans.len(), 2);
+
+    let dir = scratch("keepout-merge");
+    let original = dir.join("original.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    std::fs::write(&original, fixture).expect("write original");
+
+    let (lost_start, lost_end) = keepout_spans[1];
+    let without_second = format!("{}{}", &fixture[..lost_start], &fixture[lost_end..]);
+    std::fs::write(&exported, without_second).expect("write incomplete export");
+    let error = normalize_board_keepouts(&original, &exported).expect_err("loss must fail");
+    assert!(
+        error.contains("dropped or changed 1 source rule area"),
+        "{error}"
+    );
+
+    let (extra_start, extra_end) = keepout_spans[0];
+    let extra = &fixture[extra_start..extra_end];
+    let insert_at = fixture.rfind(')').expect("board root");
+    let with_extra = format!(
+        "{}\n{extra}\n{}",
+        &fixture[..insert_at],
+        &fixture[insert_at..]
+    );
+    std::fs::write(&exported, with_extra).expect("write export with derived keepout");
+    normalize_board_keepouts(&original, &exported).expect("merge derived keepout");
+    let merged = PcbBoard::parse(&std::fs::read_to_string(&original).expect("read merged board"))
+        .expect("merged board parses");
+    assert_eq!(merged.zones.iter().filter(|zone| zone.rule_area).count(), 3);
+}
+
+#[test]
+fn project_rule_parity_rejects_a_weaker_export_and_accepts_profile_floors() {
+    let dir = scratch("project-rule-parity");
+    let source = dir.join("source.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    let project = |edge: f64, via: f64, class_clearance: f64| {
+        json!({
+            "board": { "design_settings": { "rules": {
+                "min_copper_edge_clearance": edge,
+                "min_via_diameter": via
+            }}},
+            "net_settings": { "classes": [{
+                "name": "Default", "clearance": class_clearance,
+                "track_width": 0.2, "via_diameter": 0.6, "via_drill": 0.3
+            }], "netclass_assignments": {} }
+        })
+    };
+    let write = |board: &Path, value: Value| {
+        std::fs::write(
+            board.with_extension("kicad_pro"),
+            serde_json::to_vec(&value).expect("serialize project"),
+        )
+        .expect("write project");
+    };
+    write(&source, project(0.5, 0.2, 0.1));
+    write(&exported, project(0.5, 0.46, 0.127));
+    assert!(verify_project_rule_export(&source, &exported).is_ok());
+    write(&exported, project(0.3, 0.46, 0.127));
+    let error = verify_project_rule_export(&source, &exported).unwrap_err();
+    assert!(
+        error.contains("min_copper_edge_clearance weakened"),
+        "{error}"
+    );
+}
+
+#[test]
+fn project_rule_parity_accepts_a_plane_class_with_preserved_electrical_rules() {
+    let dir = scratch("project-plane-class-parity");
+    let source = dir.join("source.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    let project = |has_plane_class: bool| {
+        let mut classes = vec![json!({
+            "name": "GNDC",
+            "clearance": 0.2,
+            "track_width": 0.2,
+            "via_diameter": 0.8,
+            "via_drill": 0.4
+        })];
+        if has_plane_class {
+            classes.push(json!({
+                "name": "GND plane",
+                "clearance": 0.2,
+                "track_width": 0.2,
+                "via_diameter": 0.8,
+                "via_drill": 0.4
+            }));
+        }
+        json!({
+            "board": { "design_settings": { "rules": {} }},
+            "net_settings": {
+                "classes": classes,
+                "netclass_assignments": {
+                    "GND": if has_plane_class { "GND plane" } else { "GNDC" },
+                    "SDA": "GNDC"
+                }
+            }
+        })
+    };
+    let write = |board: &Path, value: Value| {
+        std::fs::write(
+            board.with_extension("kicad_pro"),
+            serde_json::to_vec(&value).expect("serialize project"),
+        )
+        .expect("write project");
+    };
+    write(&source, project(false));
+    write(&exported, project(true));
+    assert!(verify_project_rule_export(&source, &exported).is_ok());
+}
+
+#[test]
+fn project_rule_parity_treats_root_net_assignment_as_one_class() {
+    let dir = scratch("project-singleton-assignment-parity");
+    let source = dir.join("source.kicad_pcb");
+    let exported = dir.join("exported.kicad_pcb");
+    let project = |net: &str, assignment: Value| {
+        json!({
+            "board": { "design_settings": { "rules": {} }},
+            "net_settings": {
+                "classes": [{"name": "Power", "track_width": 0.5, "clearance": 0.2}],
+                "netclass_assignments": {(net): assignment}
+            }
+        })
+    };
+    let write = |board: &Path, value: Value| {
+        std::fs::write(
+            board.with_extension("kicad_pro"),
+            serde_json::to_vec(&value).expect("serialize project"),
+        )
+        .expect("write project");
+    };
+    write(&source, project("/BOOT0", json!(["Power"])));
+    write(&exported, project("BOOT0", json!("Power")));
+    assert!(verify_project_rule_export(&source, &exported).is_ok());
 }
 
 #[test]

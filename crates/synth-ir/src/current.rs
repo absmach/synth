@@ -350,7 +350,7 @@ pub fn draw_ma(part: &synth_registry::Part) -> Option<f64> {
         || part_supplies_a_rail(part)
         || matches!(
             part.kind.as_str(),
-            "connector" | "jack" | "test_point" | "mounting_hole" | "fiducial"
+            "connector" | "jack" | "test_point" | "mounting_hole" | "mechanical" | "fiducial"
         )
     {
         return None;

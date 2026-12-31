@@ -3608,7 +3608,7 @@ fn accepted_refdes_prefixes(kind: &str) -> Option<&'static [&'static str]> {
         "ic" | "mcu" | "fpga" | "sensor" | "regulator" | "opamp" | "memory" | "modem"
         | "charger" | "secure_element" | "display" | "level_shifter" => &["U"][..],
         // Mechanical / test parts (Phase D2).
-        "mounting_hole" => &["H", "MH"][..],
+        "mounting_hole" | "mechanical" => &["H", "MH"][..],
         "testpoint" => &["TP"][..],
         "fiducial" => &["FID"][..],
         _ => return None,
@@ -3619,7 +3619,7 @@ fn accepted_refdes_prefixes(kind: &str) -> Option<&'static [&'static str]> {
 /// mechanical and test parts. They are exempt from the connectivity
 /// rules that assume a part must be wired (orphan, no-driver, …).
 fn is_non_electrical_kind(kind: &str) -> bool {
-    matches!(kind, "mounting_hole" | "fiducial")
+    matches!(kind, "mounting_hole" | "mechanical" | "fiducial")
 }
 
 struct RefdesPrefixRule;
@@ -3930,13 +3930,12 @@ impl ErcRule for NetClassImpedanceCurrentRule {
 
 /// A surcharged tier is quoted against a stackup, not sold outright.
 ///
-/// JLCPCB offers the 0.2 mm drill on its 4- and 6-layer builds; a 2-layer
-/// board cannot buy it. Profile resolution matches on the manufacturer string
-/// alone, so without this a 2-layer board could declare `jlc-advanced`, clear
-/// the 0.2 mm drill and via-in-pad checks against a floor no fabricator had
-/// agreed to, and be reported fabrication-ready. The capability descriptor
-/// advertised the restriction and nothing enforced it, which is the gap this
-/// closes.
+/// Surcharged JLCPCB fabrication options are quoted against a stackup.
+/// Profile resolution matches on the manufacturer string alone, so without
+/// this a board could declare a process on a stackup the fabricator does not
+/// offer, clear its checks against a floor no fabricator agreed to, and be
+/// reported fabrication-ready. The capability descriptor advertises these
+/// restrictions and this rule enforces them.
 ///
 /// A profile that names no layer counts is offered on every stackup, which is
 /// every stock tier: their floors are the fabricator's baseline and do not
@@ -3960,6 +3959,10 @@ impl ErcRule for ProcessLayerApplicabilityRule {
         if board.manufacturer_def().is_some() {
             return Vec::new();
         }
+        // Resolve the name before applying the layer-count check. `for_layers`
+        // deliberately falls back to the standard floor for unsupported
+        // stacks, which is right for routing but erases the mismatch this rule
+        // is responsible for reporting.
         let profile = synth_drc::ManufacturerProfile::from_name(declared);
         if profile.supports_layers(board.layers) {
             return Vec::new();
@@ -4030,7 +4033,7 @@ impl ErcRule for ManufacturerNameRecognisedRule {
             )
             .location(Location::from_span(file.to_string(), board.source_span))
             .expected(
-                "`jlc-standard`, `jlc-filled-via`, `jlc-advanced`, `pcbway` or `oshpark`, or a manufacturer the design defines",
+                "`jlc-standard`, `jlc-filled-via`, `jlc-advanced`, `jlc-hdi`, `pcbway` or `oshpark`, or a manufacturer the design defines",
             )
             .found(format!("`manufacturer \"{declared}\"`"))
             .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
@@ -6624,6 +6627,26 @@ mod tests {
             .check(&board, "test.synth")
             .is_empty()
         );
+    }
+
+    #[test]
+    fn jlcpcb_six_and_eight_layer_default_tier_requires_filled_via_option() {
+        for layers in [6, 8] {
+            let mut board = board_requiring_via_in_pad(Some("jlcpcb"));
+            board.layers = layers;
+            let findings = RequiredProcessOfferedRule {
+                via_in_pad_override: false,
+            }
+            .check(&board, "test.synth");
+            assert_eq!(findings.len(), 1, "{findings:?}");
+            assert_eq!(findings[0].code, "E-SYNTH-PROCESS-002");
+            assert!(
+                ProcessLayerApplicabilityRule
+                    .check(&board, "test.synth")
+                    .is_empty(),
+                "JLCPCB offers {layers}-layer builds"
+            );
+        }
     }
 
     /// A refusal that names no way out leaves an agent guessing at profile

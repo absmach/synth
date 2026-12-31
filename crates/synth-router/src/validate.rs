@@ -3048,7 +3048,7 @@ mod tests {
         assert_eq!(undersized("jlc-advanced", "0", "0.30", "0.15"), (0, 0));
         assert_eq!(undersized("jlc-advanced", "5", "0.30", "0.15"), (1, 1));
         assert_eq!(undersized("jlc-advanced", "0", "0.25", "0.10"), (1, 1));
-        assert_eq!(undersized("jlc-filled-via", "0", "0.30", "0.15"), (1, 1));
+        assert_eq!(undersized("jlc-standard", "0", "0.30", "0.15"), (1, 1));
     }
 
     /// The exemption is the land the guide gives, not any via in a pad: a
