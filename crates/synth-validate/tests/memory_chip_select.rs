@@ -51,6 +51,24 @@ fn a_pull_down_does_not() {
 }
 
 #[test]
+fn a_pull_up_and_a_pull_down_do_not_guarantee_a_high_level() {
+    let found = findings(
+        "  component R1: resistor \"r_generic_0603\" value \"10k\"\n  component R2: resistor \"r_generic_0603\" value \"10k\"\n  connect U1.pb2_ss -> U2.cs\n  connect U2.cs -> R1.p1\n  connect R1.p2 -> \"VCC\"\n  connect U2.cs -> R2.p1\n  connect R2.p2 -> \"GND\"",
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, Severity::Warning);
+    assert!(found[0].1.contains("not guaranteed high"), "{found:?}");
+}
+
+#[test]
+fn a_divider_elsewhere_on_the_supply_does_not_undo_a_pull_up() {
+    let found = findings(
+        "  component R1: resistor \"r_generic_0603\" value \"10k\"\n  component R2: resistor \"r_generic_0603\" value \"10k\"\n  component R3: resistor \"r_generic_0603\" value \"10k\"\n  connect U1.pb2_ss -> U2.cs\n  connect U2.cs -> R1.p1\n  connect R1.p2 -> \"VCC\"\n  connect R2.p1 -> \"VCC\"\n  connect R2.p2 -> R3.p1\n  connect R3.p2 -> \"GND\"",
+    );
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
 fn a_select_tied_to_ground_is_a_choice() {
     assert!(findings("  connect U2.cs -> \"GND\"").is_empty());
 }

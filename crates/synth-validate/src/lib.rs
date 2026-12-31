@@ -1614,28 +1614,38 @@ impl ErcRule for MemoryChipSelectPullupRule {
             {
                 continue;
             }
-            if matches!(
-                pin_strap_bias(board, component.id, select),
-                StrapBias::High | StrapBias::Conflict
-            ) {
-                continue;
-            }
             let pin = component.describe_pin(&part.pins[select.0 as usize].name);
+            let (message, expected, state) = match pin_strap_bias(board, component.id, select) {
+                StrapBias::High => continue,
+                StrapBias::Conflict => (
+                    "memory chip select is not guaranteed high",
+                    format!("only a pull-up, typically 10k, from {pin} to the memory's supply"),
+                    "is pulled both up and down, so it is not guaranteed high",
+                ),
+                StrapBias::Low => (
+                    "memory chip select has no pull-up",
+                    format!("a resistor, typically 10k, from {pin} to the memory's supply"),
+                    "is pulled low",
+                ),
+                StrapBias::Floating => (
+                    "memory chip select has no pull-up",
+                    format!("a resistor, typically 10k, from {pin} to the memory's supply"),
+                    "floats",
+                ),
+            };
             out.push(
                 DiagnosticBuilder::new(
                     self.code(),
                     Severity::Warning,
-                    "memory chip select has no pull-up",
+                    message,
                 )
                 .location(Location::from_span(file.to_string(), component.source_span))
                 .primary_entity(EntityRef::Component {
                     id: component.refdes.clone(),
                 })
-                .expected(format!(
-                    "a resistor, typically 10k, from {pin} to the memory's supply"
-                ))
+                .expected(expected)
                 .found(format!(
-                    "{pin} on net `{}` floats while the controller is in reset or being programmed, so the memory can answer on the shared bus",
+                    "{pin} on net `{}` {state} while the controller is in reset or being programmed, so the memory can answer on the shared bus",
                     net.name
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
@@ -2688,7 +2698,8 @@ fn net_is_ground(board: &Board, net: &synth_ir::Net) -> bool {
 /// How a boot strap pin's net is biased at reset, following series
 /// resistors (a pull-up/pull-down is the normal way a strap gets its
 /// level). `Conflict` means the net reaches both rails (e.g. a divider),
-/// so its level is not defined by the topology alone.
+/// so its level is not defined by the topology alone. A rail ends the walk:
+/// what else hangs off it (another part's divider) does not bias this pin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StrapBias {
     Low,
@@ -2715,8 +2726,11 @@ fn pin_strap_bias(board: &Board, component: ComponentId, pin: PinId) -> StrapBia
         };
         if net_is_ground(board, net) {
             low = true;
-        } else if net_is_supply(board, net) {
+            continue;
+        }
+        if net_is_supply(board, net) {
             high = true;
+            continue;
         }
         if depth >= 4 {
             continue;
