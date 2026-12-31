@@ -2840,12 +2840,56 @@ fn import_pours(
             out.insert(ImportedPour {
                 net: net.to_string(),
                 layers: layers.clone(),
-                polygon: (*polygon).clone(),
+                polygon: trim_retraced_edges(polygon),
             });
         }
     }
     report.pours = out.len();
     out.into_iter().collect()
+}
+
+/// A zone can double back over its previous edge, including where the
+/// outline closes. The retraced part has zero area. Drop only exact
+/// reversals, so even a one-nanometre offset survives for validation.
+fn trim_retraced_edges(points: &[synth_drc::pcb_read::Point]) -> Vec<synth_drc::pcb_read::Point> {
+    let mut ring = points.to_vec();
+    ring.dedup();
+    if ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop();
+    }
+    let mut vertex_index = 0;
+    while ring.len() > 3 && vertex_index < ring.len() {
+        let vertex_count = ring.len();
+        let (previous, current, next) = (
+            ring[(vertex_index + vertex_count - 1) % vertex_count],
+            ring[vertex_index],
+            ring[(vertex_index + 1) % vertex_count],
+        );
+        let offset_x = |coordinate_nm: i64| i128::from(coordinate_nm) - i128::from(current.x_nm);
+        let offset_y = |coordinate_nm: i64| i128::from(coordinate_nm) - i128::from(current.y_nm);
+        let (previous_x, previous_y, next_x, next_y) = (
+            offset_x(previous.x_nm),
+            offset_y(previous.y_nm),
+            offset_x(next.x_nm),
+            offset_y(next.y_nm),
+        );
+        let same_ray =
+            previous_x.signum() == next_x.signum() && previous_y.signum() == next_y.signum();
+        if same_ray
+            && previous_x
+                .checked_mul(next_y)
+                .is_some_and(|cross_product| Some(cross_product) == previous_y.checked_mul(next_x))
+        {
+            ring.remove(vertex_index);
+            if previous == next {
+                ring.remove(vertex_index % (vertex_count - 1));
+            }
+            vertex_index = vertex_index.saturating_sub(1);
+        } else {
+            vertex_index += 1;
+        }
+    }
+    ring
 }
 
 /// Below this an area is none: one square micrometre, and the slack the
@@ -3319,6 +3363,16 @@ fn part_no_connect_pins(parts: &[MatchedPart<'_>]) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::{PcbBoard, copper_sizes, footprint_names, infer_kind, outline_loops};
+
+    #[test]
+    fn retraced_zone_edge_at_the_seam_has_no_area() {
+        use synth_drc::pcb_read::Point;
+        let p = |x_nm, y_nm| Point { x_nm, y_nm };
+        let mut ring = vec![p(0, 0), p(100, 0), p(100, 100), p(0, 100), p(0, -10)];
+        assert_eq!(super::trim_retraced_edges(&ring), ring[..4]);
+        ring[4].x_nm = 1;
+        assert_eq!(super::trim_retraced_edges(&ring), ring);
+    }
 
     /// A board whose footprints carry `references`, in that order.
     fn board_with(references: &[&str]) -> PcbBoard {
