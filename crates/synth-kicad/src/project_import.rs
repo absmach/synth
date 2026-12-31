@@ -312,6 +312,7 @@ pub fn import_kicad_project(
     }
     report.layers = u32::try_from(layers).unwrap_or(u32::MAX);
     name_footprints(&mut board, &mut report);
+    leave_boundary_to_the_board(&mut board);
 
     refuse_occupied(request.out_dir)?;
     std::fs::create_dir_all(request.out_dir).map_err(|e| ProjectImportError::Write {
@@ -1167,10 +1168,6 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     }
     let body = crate::pcb::strip_footprint_head(&footprint.source);
     let body = strip_instance_placement(&body)?;
-    // The board's outline already holds what the footprint draws on
-    // Edge.Cuts. Left in the copy as well, the exported board would have each
-    // of those edges twice, which KiCad reads as a broken outline.
-    let body = without_edge_drawings(&body);
     // The placement holds quarter turns only. Whatever the instance is turned
     // past one is turned into the copy itself, so the part placed at the
     // quarter turn has every pad where the board has it.
@@ -1197,6 +1194,44 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
         escape(name),
         body.trim_end()
     ))
+}
+
+/// Take out of each footprint what it draws of the board's boundary.
+///
+/// The imported outline already holds those edges. Left in the footprint's
+/// copy as well, the exported board would have each of them twice, which
+/// KiCad reads as a broken outline.
+///
+/// A slot or cutout is another matter: the import carries only the outer
+/// boundary, so a footprint whose own drawings close inside it keeps them, and
+/// the board is cut there as before. Those edges leave the board's list, where
+/// they would be reported as cutouts that were not imported.
+fn leave_boundary_to_the_board(board: &mut PcbBoard) {
+    let (loops, _) = outline_loops(&board.edge_cuts);
+    let area = |points: &Vec<(f64, f64)>| {
+        let (min_x, max_x, min_y, max_y) = bbox(points);
+        (max_x - min_x) * (max_y - min_y)
+    };
+    let outer = loops.iter().map(area).fold(0.0, f64::max);
+    let mut kept = BTreeSet::new();
+    for footprint in &mut board.footprints {
+        if !footprint.source.contains("\"Edge.Cuts\"") {
+            continue;
+        }
+        // Read alone, the footprint gives the edges it adds to the board.
+        let own = PcbBoard::parse(&format!("(kicad_pcb {})", footprint.source))
+            .map_or_else(|_| Vec::new(), |alone| alone.edge_cuts);
+        let (own_loops, open) = outline_loops(&own);
+        let cutouts = open == 0
+            && !own_loops.is_empty()
+            && own_loops.iter().all(|own| area(own) < outer - 1e-3);
+        if cutouts {
+            kept.extend(own);
+        } else {
+            footprint.source = without_edge_drawings(&footprint.source);
+        }
+    }
+    board.edge_cuts.retain(|edge| !kept.contains(edge));
 }
 
 /// `body` less every drawing (`fp_line`, `fp_arc`, …) on Edge.Cuts.
@@ -3993,11 +4028,48 @@ mod tests {
     }
 
     #[test]
+    fn a_slot_drawn_inside_a_footprint_stays_in_its_copy() {
+        let mut board = PcbBoard::parse(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (gr_rect (start 0 0) (end 20 10) (layer \"Edge.Cuts\"))\n\
+             (footprint \"Lib:Slotted\" (layer \"F.Cu\") (at 10 5 90)\n  \
+             (property \"Reference\" \"D1\" (at 0 0) (layer \"F.SilkS\"))\n  \
+             (fp_rect (start -1 -2) (end 1 2) (layer \"Edge.Cuts\"))))",
+        )
+        .expect("the board parses");
+        super::leave_boundary_to_the_board(&mut board);
+        let module = footprint_module(&board.footprints[0], "Slotted").expect("a copy");
+        assert!(module.contains("Edge.Cuts"), "{module}");
+        // The outline is the board's own, and nothing is reported as lost.
+        let mut report = super::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        let outline = super::board_outline(&board, &mut report).expect("an outline");
+        assert_eq!(outline.rectangle, Some((20.0, 10.0)));
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    }
+
+    #[test]
+    fn a_board_drawn_as_one_footprint_gives_its_edge_to_the_board() {
+        let mut board = PcbBoard::parse(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (footprint \"Lib:Board\" (layer \"F.Cu\") (at 0 0)\n  \
+             (property \"Reference\" \"B1\" (at 0 0) (layer \"F.SilkS\"))\n  \
+             (fp_rect (start 0 0) (end 20 10) (layer \"Edge.Cuts\"))))",
+        )
+        .expect("the board parses");
+        super::leave_boundary_to_the_board(&mut board);
+        assert_eq!(outline_loops(&board.edge_cuts).0.len(), 1);
+        let module = footprint_module(&board.footprints[0], "Board").expect("a copy");
+        assert!(!module.contains("Edge.Cuts"), "{module}");
+    }
+
+    #[test]
     fn an_outline_drawn_inside_a_footprint_is_the_boards_outline() {
         // Three sides drawn on the board, the fourth by a footprint turned a
-        // quarter and placed at (10, 0): its line from (0, 0) to (10, 0) runs
-        // from (10, 0) to (10, -10) on the board... so it is drawn to fit.
-        let board = PcbBoard::parse(
+        // quarter and placed at (10, 10): its line from (0, 0) to (10, 0)
+        // runs from (10, 10) to (10, 0) on the board, the missing side.
+        let mut board = PcbBoard::parse(
             "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
              (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
              (gr_line (start 0 0) (end 10 0) (layer \"Edge.Cuts\"))\n\
@@ -4009,11 +4081,10 @@ mod tests {
              (fp_line (start 1 1) (end 2 1) (layer \"F.SilkS\"))))",
         )
         .expect("the board parses");
-        // Turned a quarter at (10, 10), (10, 0) in the footprint is (10, 0)
-        // on the board: the missing side.
         let (loops, open) = outline_loops(&board.edge_cuts);
         assert_eq!((loops.len(), open), (1, 0), "{:?}", board.edge_cuts);
         // The copy leaves the edge to the board and keeps the silk.
+        super::leave_boundary_to_the_board(&mut board);
         let module = footprint_module(&board.footprints[0], "Edge").expect("a copy");
         assert!(!module.contains("Edge.Cuts"), "{module}");
         assert!(module.contains("F.SilkS"), "{module}");
