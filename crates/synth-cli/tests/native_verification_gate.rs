@@ -147,6 +147,22 @@ fn export_refuses_a_board_without_datasheet_scope_before_writing_outputs() {
         !dir.join("out").join("datasheet_gate.kicad_pcb").exists(),
         "blocked datasheet gate wrote a PCB"
     );
+    let report: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(dir.join("verification.json")).expect("blocked verification report written"),
+    )
+    .expect("verification report parses");
+    assert_eq!(report["release_ready"], false, "{report:#}");
+    let stages = report["stages"].as_array().expect("native stages");
+    let datasheet = stages
+        .iter()
+        .find(|stage| stage["stage"] == "datasheet_evidence")
+        .expect("datasheet evidence stage");
+    assert!(
+        datasheet["findings"]
+            .to_string()
+            .contains("missing_classification"),
+        "datasheet findings are preserved in the verification report: {report:#}"
+    );
 }
 
 fn export(label: &str, stub_script: &str, extra: &[&str]) -> Outcome {

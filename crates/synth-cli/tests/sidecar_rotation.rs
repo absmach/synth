@@ -56,6 +56,7 @@ y = 5.0
         .arg(&design)
         .arg("--out")
         .arg(dir.join("out"))
+        .arg("--allow-incomplete")
         .output()
         .expect("run synth export-kicad");
 

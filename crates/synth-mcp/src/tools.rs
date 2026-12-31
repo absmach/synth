@@ -14704,6 +14704,32 @@ mod gate_outcome_tests {
     }
 
     #[test]
+    fn per_instance_mpn_supplies_identity_for_a_functional_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("opamp.synth");
+        std::fs::write(
+            &path,
+            "board \"opamp\" { layers 2 component U1: opamp \"lm358_dual\" mpn \"LM358DR\" }",
+        )
+        .unwrap();
+
+        let report = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&report), "blocked", "{report}");
+        assert!(
+            report["datasheet_findings"]
+                .to_string()
+                .contains("missing_classification"),
+            "the component MPN was accepted; review is now the only missing gate: {report}"
+        );
+        assert!(
+            !report["datasheet_findings"]
+                .to_string()
+                .contains("identity_incomplete"),
+            "the per-instance MPN must satisfy identity before review: {report}"
+        );
+    }
+
+    #[test]
     fn inspect_datasheet_returns_requested_pages_and_persists_hash_bound_inspection() {
         if std::process::Command::new("pdftotext")
             .arg("-v")

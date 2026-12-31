@@ -40,7 +40,14 @@ fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     // The stub's copper does not pass DRC, so the export exits non-zero. The
     // unrouted placement is still written, and that is what this reads.
     stub_router::registry_isolation::synth()
-        .args(["export-kicad", source, "--router", "free-routing", "--out"])
+        .args([
+            "export-kicad",
+            source,
+            "--router",
+            "free-routing",
+            "--allow-incomplete",
+            "--out",
+        ])
         .arg(&out)
         .envs(router.envs())
         .output()
