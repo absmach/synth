@@ -842,9 +842,7 @@ mod tests {
         assert_eq!(report.diagnostics.len(), 1);
         assert!(
             report.diagnostics[0]
-                .message
-                .as_deref()
-                .unwrap_or_default()
+                .title
                 .contains("min_microvia_diameter")
         );
     }

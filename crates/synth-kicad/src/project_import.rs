@@ -1962,7 +1962,7 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
                     thickness_nm,
                     er,
                     material,
-                    ..
+                    loss_tangent,
                 } => {
                     let mut line = format!(
                         "    insulator {}mm er {}",
@@ -3151,6 +3151,17 @@ fn forbids_nothing(zone: &synth_drc::pcb_read::Zone) -> bool {
     zone.keepout.values().all(|value| value != "not_allowed")
 }
 
+/// Whether a KiCad rule area has exactly the restrictions represented by a
+/// Synth keepout (tracks and vias only).
+pub(crate) fn rule_area_is_representable(zone: &synth_drc::pcb_read::Zone) -> bool {
+    ["tracks", "vias"]
+        .iter()
+        .all(|what| zone.keepout.get(*what).map(String::as_str) == Some("not_allowed"))
+        && zone.keepout.iter().all(|(what, value)| {
+            value != "not_allowed" || matches!(what.as_str(), "tracks" | "vias")
+        })
+}
+
 /// The board's named rule areas as Synth areas, each with the limits the
 /// rules of the `.kicad_dru` state for it.
 ///
@@ -3632,7 +3643,7 @@ mod tests {
             "keepout-kicad10",
         );
 
-        let keepouts = super::import_keepouts(&board, &mut report);
+        let keepouts = super::import_keepouts(&board, &[], &mut report);
 
         assert_eq!(keepouts.len(), 2, "{:#?}", report.diagnostics);
         assert_eq!(report.keepouts, 2);
