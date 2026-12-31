@@ -2755,26 +2755,36 @@ fn trim_retraced_edges(points: &[synth_drc::pcb_read::Point]) -> Vec<synth_drc::
     if ring.len() > 1 && ring.first() == ring.last() {
         ring.pop();
     }
-    let mut i = 0;
-    while ring.len() > 3 && i < ring.len() {
-        let n = ring.len();
-        let (a, b, c) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
-        let dx = |x: i64| i128::from(x) - i128::from(b.x_nm);
-        let dy = |y: i64| i128::from(y) - i128::from(b.y_nm);
-        let (ax, ay, cx, cy) = (dx(a.x_nm), dy(a.y_nm), dx(c.x_nm), dy(c.y_nm));
-        let same_ray = ax.signum() == cx.signum() && ay.signum() == cy.signum();
+    let mut vertex_index = 0;
+    while ring.len() > 3 && vertex_index < ring.len() {
+        let vertex_count = ring.len();
+        let (previous, current, next) = (
+            ring[(vertex_index + vertex_count - 1) % vertex_count],
+            ring[vertex_index],
+            ring[(vertex_index + 1) % vertex_count],
+        );
+        let offset_x = |coordinate_nm: i64| i128::from(coordinate_nm) - i128::from(current.x_nm);
+        let offset_y = |coordinate_nm: i64| i128::from(coordinate_nm) - i128::from(current.y_nm);
+        let (previous_x, previous_y, next_x, next_y) = (
+            offset_x(previous.x_nm),
+            offset_y(previous.y_nm),
+            offset_x(next.x_nm),
+            offset_y(next.y_nm),
+        );
+        let same_ray =
+            previous_x.signum() == next_x.signum() && previous_y.signum() == next_y.signum();
         if same_ray
-            && ax
-                .checked_mul(cy)
-                .is_some_and(|p| Some(p) == ay.checked_mul(cx))
+            && previous_x
+                .checked_mul(next_y)
+                .is_some_and(|cross_product| Some(cross_product) == previous_y.checked_mul(next_x))
         {
-            ring.remove(i);
-            if a == c {
-                ring.remove(i % (n - 1));
+            ring.remove(vertex_index);
+            if previous == next {
+                ring.remove(vertex_index % (vertex_count - 1));
             }
-            i = i.saturating_sub(1);
+            vertex_index = vertex_index.saturating_sub(1);
         } else {
-            i += 1;
+            vertex_index += 1;
         }
     }
     ring
