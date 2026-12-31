@@ -2956,6 +2956,8 @@ fn check(
         export_args.extend(router_args.iter().cloned());
         let (export_output, export_timed_out) = run_check_child(&exe, &export_args, budget)?;
         fab_pass = !export_timed_out && export_output.status.success();
+        let export_stderr = String::from_utf8_lossy(&export_output.stderr);
+        let datasheet_blocked = export_stderr.contains("[E-SYNTH-EXPORT-DATASHEET-001]");
         let native = std::fs::read_to_string(&verification_path)
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
@@ -3004,6 +3006,19 @@ fn check(
         if export_timed_out {
             stage["reason"] = serde_json::json!("timeout");
             stage["detail"] = serde_json::json!("`export-kicad` exceeded its 120s budget");
+        } else if datasheet_blocked {
+            stage["reason"] = serde_json::json!("datasheet_evidence_incomplete");
+            let details = export_stderr
+                .split_once("[E-SYNTH-EXPORT-DATASHEET-001]")
+                .map_or(
+                    "datasheet evidence gate blocked the manufacturing export",
+                    |(_, tail)| {
+                        tail.split_once("synth_record_datasheet_evidence")
+                            .map_or(tail, |(findings, _)| findings)
+                            .trim()
+                    },
+                );
+            stage["detail"] = serde_json::json!(details);
         }
         if let Some(native) = native {
             stage["native"] = native;
@@ -8484,7 +8499,14 @@ fn export_kicad(
     .with_synthetic_symbols(release::synthetic_symbol_parts(board))
     .with_claims(board.claims.clone())
     .with_signal_integrity(&synth_violations)
-    .with_release_blocked(release_drc_blocked || release_dfm_blocked)
+    .with_release_blocked(
+        release_drc_blocked
+            || release_dfm_blocked
+            || !matches!(
+                datasheet_gate.status,
+                synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+            ),
+    )
     .with_routing(Some(release::RoutingState::from_report(
         &routing,
         &run_record,
