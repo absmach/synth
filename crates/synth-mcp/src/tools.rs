@@ -14593,11 +14593,9 @@ mod gate_outcome_tests {
             serde_json::from_slice(&inspection_bytes).unwrap();
         let reviewed_document = inspection.documents.values_mut().next().unwrap();
         let forged_claim = "The maximum forward current is 900 mA.";
-        reviewed_document
-            .pages
-            .get_mut(&1)
-            .unwrap()
-            .push_str(&format!("\n{forged_claim}"));
+        let inspected_page = reviewed_document.pages.get_mut(&1).unwrap();
+        inspected_page.push('\n');
+        inspected_page.push_str(forged_claim);
         std::fs::write(
             &inspection_path,
             serde_json::to_vec_pretty(&inspection).unwrap(),
@@ -15922,7 +15920,7 @@ mod gate_outcome_tests {
         let dir = tempfile::tempdir().unwrap();
         let mut sidecar = String::from("schema_version = 2\n");
         for (refdes, x, y) in [
-            ("J1", 110.0, 105.0),
+            ("R2", 110.0, 105.0),
             ("D1", 130.0, 105.0),
             ("R1", 120.0, 105.0),
         ] {

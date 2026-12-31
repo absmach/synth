@@ -656,12 +656,9 @@ pub fn gate(board: &synth_ir::Board, path: &Path) -> (Gate, Vec<String>) {
                     failed = true;
                     continue;
                 }
-                if !verified_source_pages.contains_key(&citation.page) {
-                    verified_source_pages.insert(
-                        citation.page,
-                        extract_pdf_page_text(&document_path, citation.page),
-                    );
-                }
+                verified_source_pages
+                    .entry(citation.page)
+                    .or_insert_with(|| extract_pdf_page_text(&document_path, citation.page));
                 let source_text = match verified_source_pages.get(&citation.page) {
                     Some(Ok(source_text)) => source_text,
                     Some(Err(reason)) => {

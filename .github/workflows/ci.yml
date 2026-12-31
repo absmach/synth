@@ -176,7 +176,7 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@nextest
 
-      - name: Install ngspice
+      - name: Install ngspice and Poppler
         run: |
           # The runner image carries a Microsoft apt repo that can answer 403,
           # which makes `apt-get update` abort even though every Ubuntu index
@@ -186,7 +186,7 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
                      /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update || echo "::warning::apt-get update failed; continuing with the package indexes already present"
-          sudo apt-get install -y ngspice
+          sudo apt-get install -y ngspice poppler-utils
 
       - name: Run tests (shard ${{ matrix.shard }})
         run: |
