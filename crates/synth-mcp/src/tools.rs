@@ -14730,6 +14730,41 @@ mod gate_outcome_tests {
     }
 
     #[test]
+    fn generic_parts_without_mpns_can_be_exempted_with_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        for (refdes, kind, part_id) in [
+            ("C1", "capacitor", "c_generic_0201"),
+            ("L1", "inductor", "l_generic_0603"),
+            ("J1", "connector", "jst_ph_2pin"),
+            ("Y1", "crystal", "xtal_generic"),
+            ("TP1", "testpoint", "testpoint_pad_1_5"),
+        ] {
+            let path = dir.path().join(format!("{refdes}.synth"));
+            std::fs::write(
+                &path,
+                format!(
+                    "board \"generic_part\" {{ layers 2 component {refdes}: {kind} \"{part_id}\" }}"
+                ),
+            )
+            .unwrap();
+            record_datasheet(
+                &path,
+                json!({
+                    "refdes": refdes,
+                    "classification": "exempt",
+                    "exemption_reason": "generic class has no selected manufacturer part number",
+                }),
+            );
+            let report = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+            assert_eq!(
+                datasheet_gate_status(&report),
+                "pass",
+                "{kind} {part_id}: {report}"
+            );
+        }
+    }
+
+    #[test]
     fn inspect_datasheet_returns_requested_pages_and_persists_hash_bound_inspection() {
         if std::process::Command::new("pdftotext")
             .arg("-v")
