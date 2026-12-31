@@ -35,7 +35,10 @@ fn test_mcp_initialize_carries_instructions() {
     let instructions = resp["result"]["instructions"]
         .as_str()
         .expect("initialize result must carry instructions");
-    assert_eq!(instructions, SERVER_INSTRUCTIONS);
+    assert!(
+        instructions.starts_with(SERVER_INSTRUCTIONS),
+        "initialize must preserve the standing Synth instructions"
+    );
     assert!(
         instructions.contains("never hand-edit"),
         "ownership doctrine (no hand-editing generated files) missing"
@@ -57,6 +60,11 @@ fn test_mcp_initialize_carries_instructions() {
     assert!(
         instructions.contains("docs/kicad-workflows.md"),
         "knowledge-base pointer missing"
+    );
+    assert!(
+        instructions.contains("synth_inspect_datasheet")
+            && instructions.contains("cite those returned pages and exact quotes"),
+        "datasheet review guidance missing"
     );
 }
 
@@ -1556,5 +1564,17 @@ fn system_requirement_evidence_is_bound_in_mcp_responses() {
         body["requirements_report"]["evidence_binding"]["graph_sha256"],
         changed["requirements_report"]["evidence_binding"]["graph_sha256"]
     );
-    assert_eq!(changed["verdict"], "NOT_READY", "{changed}");
+    assert_eq!(changed["verdict"], "INCOMPLETE", "{changed}");
+    assert!(
+        changed["verdict_detail"]["failing_gates"]
+            .as_array()
+            .is_some_and(|gates| gates.iter().any(|gate| gate == "erc")),
+        "the violated system requirement must still fail the ERC gate: {changed}"
+    );
+    assert!(
+        changed["verdict_detail"]["blocked_gates"]
+            .as_array()
+            .is_some_and(|gates| gates.iter().any(|gate| gate == "datasheet_evidence")),
+        "unreviewed components must leave the separate datasheet gate blocked: {changed}"
+    );
 }

@@ -205,6 +205,7 @@ fn exported_board_and_requirements_share_the_connected_design() {
         .arg("--out")
         .arg(&out)
         .arg("--pcb-only")
+        .arg("--allow-incomplete")
         .output()
         .unwrap();
     let pcb = std::fs::read_to_string(out.join("system.kicad_pcb"))

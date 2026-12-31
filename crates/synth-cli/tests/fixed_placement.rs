@@ -44,7 +44,14 @@ fn runs(name: &str, sidecar: &str) -> Option<usize> {
         .arg(&input)
         .arg("--out")
         .arg(dir.join("out"))
-        .args(["--router", "tau", "--pcb-only", "--force", "--tau-binary"])
+        .args([
+            "--router",
+            "tau",
+            "--pcb-only",
+            "--allow-incomplete",
+            "--force",
+            "--tau-binary",
+        ])
         .arg(&tau)
         .output()
         .expect("run synth");

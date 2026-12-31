@@ -776,6 +776,43 @@ Material targets that read as real hardware: deep royal-blue LPI soldermask (mod
 
 ---
 
+## Datasheet evidence gate
+
+Every component needs an explicit datasheet scope record before a board can pass the MCP release gate. Treat every part as required unless it is in an allowed no-MPN generic class and has an explicit exemption reason. Functional parts such as ICs, modules, semiconductors, power and protection devices, sensors, batteries, and chargers always require review. Any registry or per-instance exact MPN also requires review because a manufacturer datasheet can be looked up. Generic passives, connectors, crystals, mounting hardware, and test points without an MPN may be exempted with a reason. That exemption only records that the generic instance has no selected manufacturer part to review; it does not declare the part electrically irrelevant or waive constraints from another component. Cross-component datasheet constraints are not implemented by this evidence gate and are tracked separately. Registry presence, a URL, or a successful download does not count as review.
+
+Use an authoritative manufacturer document, a supplied document, or a supported supplier result. Record the exact MPN and package, source URL, document identity and revision or SHA-256, reviewed sections/pages, extracted facts, the design decisions those facts support, and reviewer. Example MCP call:
+
+```json
+{
+  "file_path": "board.synth",
+  "document_path": "downloads/exact-mpn-rev-c.pdf",
+  "record": {
+    "refdes": "U1",
+    "classification": "required",
+    "status": "reviewed",
+    "mpn": "EXACT-MPN",
+    "package": "QFN-32",
+    "source_url": "https://manufacturer.example/datasheet.pdf",
+    "document_id": "manufacturer document number",
+    "document_revision": "Rev. C",
+    "reviewed_pages": [8, 9, 32],
+    "reviewed_sections": ["pin description, pp. 8-10", "recommended layout, p. 32"],
+    "extracted_facts": ["Pin 1 is ...", "Operating supply is ..."],
+    "claim_citations": [
+      { "fact": "Pin 1 is ...", "page": 8, "quote": "exact text extracted from page 8" },
+      { "fact": "Operating supply is ...", "page": 9, "quote": "exact text extracted from page 9" }
+    ],
+    "reviewed_pin_map": {"VDD": "1", "GND": "2"},
+    "design_decisions": ["Verified pin map and supply decoupling against ..."],
+    "reviewer": "reviewer name"
+  }
+}
+```
+
+`synth_record_datasheet_evidence` stores this agent-supplied record beside the design in `<design>.synth.datasheet-evidence.json` and binds it to that component's registry snapshot, exact MPN, package, properties and pin definition. It does not bind component reviews to placement, routing, connectivity or layer count; changing those board-level properties does not stale the component review. A separate board-compliance result must be invalidated when the geometry, connectivity, configuration or rules it checked change, but that result is outside this gate. Required parts must be looked up by exact MPN using `synth_get_part_web`/`synth_search_registry_web` or an authoritative manufacturer source. If a registry part has no MPN, supply the exact per-instance MPN in the component declaration (for example `component U1: opamp "lm358_dual" mpn "LM358DR"`) before recording required evidence. Retrieve the actual PDF through the host or supply it locally, then call `synth_inspect_datasheet` for each page that supports the review. This tool returns extracted PDF text to the agent and records the text and page numbers against the PDF hash and one or more source URLs. It uses bounded `pdftotext` from Poppler (`poppler-utils` on Debian/Ubuntu), accepts at most 12 pages per call and 8 MiB of extracted text per PDF, limits PDFs to 32 MiB and extracted text to 256 KiB per page. `document_path` is required for `retrieved` and `reviewed`; Synth computes SHA-256 in bounded memory and copies the document into a project-relative `datasheets/` path. When validating a reviewed record, Synth re-extracts each cited page from the hashed PDF with the same bounded `pdftotext` process and checks each quote against that PDF-derived text. Editing only the inspection ledger cannot add supporting text. Reviewed evidence must cite pages returned by `synth_inspect_datasheet` for the same PDF, and each extracted fact must include a quote from that page. `synth_validate` flags unsupported citations before export. Retrieval alone remains blocked until review fields are recorded. Pin names are compared case-insensitively, with a trailing numeric suffix normalized (`gnd_2` and `GND`), against their package pin numbers; assigning a datasheet label to another pin fails even if all pin numbers are present. The gate reports stable findings for missing classification, retrieval without review, pages not inspected, quotes not in the source, unavailable/changed document, changed component identity, MPN/package mismatch, pin-map conflict, incomplete review, or unavailable source. This checks which source bytes and text support the claims; it cannot prove that an agent understood the text or that an external site is an authoritative manufacturer, so interpretation still requires honest review.
+
+`synth_export`, `synth_build`, and `synth_synthesize` use the same gate. A missing or failing record refuses a release export before creating output files. `allow_incomplete=true` may create an explicitly labelled draft; drafts never receive Gerbers or drill files. Electrical, placement, routing, DRC, and manufacturing gates remain separately visible.
+
 ## 9. Handoff gate (all workflows)
 
 Before declaring any Synth-exported design "ready":
@@ -785,6 +822,7 @@ Before declaring any Synth-exported design "ready":
 - [ ] `kicad-cli pcb drc` (with `--schematic-parity`) — clean
 - [ ] Re-export is byte-identical (determinism intact; no hand-edits lurking in generated files)
 - [ ] Every instance carries `MPN`/`LCSC`; `bom.csv` regenerated, not edited
+- [ ] MCP `datasheet_evidence` gate passes for the current component identities; required parts have reviewed, exact-MPN/package evidence and exemptions have reasons
 - [ ] Visual pass done on the schematic (title block, field collisions, power-symbol orientation) and on Gerber/board renders
 - [ ] Liberties taken (value substitutions, footprint substitutions, unreviewed parts) reported explicitly to the engineer
 

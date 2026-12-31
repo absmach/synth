@@ -125,7 +125,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_validate".into(),
-            description: "Compile and validate a SynthSpec design file or string. Returns structured diagnostics with byte spans and patch suggestions.".into(),
+            description: "Compile and validate a SynthSpec design file or string. Returns structured diagnostics with byte spans and patch suggestions, plus a datasheet_evidence gate bound to each component's registry identity, MPN, package, properties and pin definition; PCB layout and layer changes do not stale it.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -133,8 +133,42 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "registry_path": { "type": "string", "description": "Custom component registry" },
                     "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" },
+                    "user_registry": { "type": "string", "description": "Optional Tier-2 registry overlay" },
                     "placement_preflight": { "type": "boolean", "description": "Run the real placer through its bounded ladder and report the board (minutes on a dense board; default false)" }
                 }
+            }),
+        },
+        McpToolInfo {
+            name: "synth_inspect_datasheet".into(),
+            description: "Extract PDF pages with bounded pdftotext; records text and hashes. Up to 12 pages per call and 8 MiB extracted text per PDF. The source URL is retained as a citation; this tool verifies the local PDF bytes and page quotes, not the external site's authority. Supports the same custom registry arguments as synth_validate.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "file_path": { "type": "string" },
+                    "document_path": { "type": "string" },
+                    "source_url": { "type": "string" },
+                    "registry_path": { "type": "string" },
+                    "workspace_root": { "type": "string" },
+                    "user_registry": { "type": "string" },
+                    "pages": { "type": "array", "items": { "type": "integer", "minimum": 1 } }
+                },
+                "required": ["file_path", "document_path", "source_url", "pages"]
+            }),
+        },
+        McpToolInfo {
+            name: "synth_record_datasheet_evidence".into(),
+            description: "Record part scope/review. Look up exact MPNs, inspect PDFs, and cite returned pages/quotes. For a registry part without an MPN, add `mpn \"...\"` to that component in the SynthSpec first. The PDF is copied into a project-relative datasheets/ path.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "file_path": { "type": "string" },
+                    "registry_path": { "type": "string" },
+                    "workspace_root": { "type": "string" },
+                    "user_registry": { "type": "string" },
+                    "document_path": { "type": "string" },
+                    "record": { "type": "object" }
+                },
+                "required": ["file_path", "record"]
             }),
         },
         McpToolInfo {
@@ -650,6 +684,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "schematic_layout_file_path": { "type": "string", "description": "Schematic sidecar (sheet mm)" },
                     "registry_path": { "type": "string", "description": "Optional custom registry" },
                     "workspace_root":{ "type": "string", "description": "Optional workspace root" },
+                    "user_registry": { "type": "string", "description": "Optional Tier-2 registry overlay" },
                     "freerouting_jar": { "type": "string", "description": "FreeRouting JAR path" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary path" },
                     "oxitrace_binary": { "type": "string", "description": "Oxitrace binary path" }
@@ -672,7 +707,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "max_layers": { "type": "integer", "description": "Layer ladder ceiling for the build" },
                     "max_attempts": { "type": "integer", "description": "Attempt budget for the build" },
                     "registry_path": { "type": "string", "description": "Optional custom registry" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root" }
+                    "workspace_root": { "type": "string", "description": "Optional workspace root" },
+                    "user_registry": { "type": "string", "description": "Optional Tier-2 registry overlay" }
                 },
                 "required": ["prompt", "spec"]
             }),
@@ -1076,6 +1112,10 @@ fn dispatch_tool(
             execute_search_platform_capabilities(args, default_registry)
         }
         "synth_validate" => execute_validate(args, default_registry),
+        "synth_inspect_datasheet" => execute_inspect_datasheet(args, default_registry),
+        "synth_record_datasheet_evidence" => {
+            execute_record_datasheet_evidence(args, default_registry)
+        }
         "synth_search_modules" => execute_search_modules(args, default_registry),
         "synth_get_module" => execute_get_module(args, default_registry),
         "synth_instantiate_module" => execute_instantiate_module(args, default_registry),
@@ -1946,6 +1986,8 @@ fn execute_instantiate_module(
     }))
 }
 
+// Keep the MCP validation pipeline in the same order as the CLI stages.
+#[allow(clippy::too_many_lines)]
 fn execute_validate(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
     let source = get_source_from_args(args)?;
     let file_name = args["file_path"].as_str().unwrap_or("board.synth");
@@ -2053,8 +2095,284 @@ fn execute_validate(args: &Value, default_registry: Option<&Path>) -> Result<Val
     });
     attach_requirements_report(&mut payload, board_for_hash.as_ref(), file_name, &source)?;
     let hash = design_hash_for(args, file_name, &source, board_for_hash.as_ref());
+    if let Some(board) = board_for_hash.as_ref() {
+        let (datasheet_gate, findings) =
+            crate::datasheet::gate(board, &crate::datasheet::evidence_path(file_name));
+        payload["datasheet_findings"] = serde_json::json!(findings);
+        gates.push(datasheet_gate);
+    }
     attach_gates(&mut payload, gates, &hash);
     Ok(payload)
+}
+
+/// Extract requested PDF pages and persist a hash-bound inspection record.
+#[allow(clippy::too_many_lines)] // Handles validation, extraction, and ledger update.
+fn execute_inspect_datasheet(
+    args: &Value,
+    default_registry: Option<&Path>,
+) -> Result<Value, String> {
+    let file_name = args["file_path"]
+        .as_str()
+        .ok_or_else(|| "file_path is required".to_string())?;
+    let document_path = args["document_path"]
+        .as_str()
+        .ok_or_else(|| "document_path is required".to_string())?;
+    let source_url = args["source_url"]
+        .as_str()
+        .filter(|url| url.starts_with("https://") && !url.chars().any(char::is_whitespace))
+        .ok_or_else(|| "source_url must be an HTTPS manufacturer or supplier URL".to_string())?;
+    let pages = args["pages"]
+        .as_array()
+        .ok_or_else(|| "pages must be an array of 1-based page numbers".to_string())?;
+    if pages.is_empty() || pages.len() > 12 {
+        return Err("pages must contain between 1 and 12 page numbers".into());
+    }
+    let mut page_numbers = pages
+        .iter()
+        .map(|page| {
+            page.as_u64()
+                .and_then(|number| u32::try_from(number).ok())
+                .filter(|number| *number > 0)
+                .ok_or_else(|| "pages must contain positive 1-based integers".to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    page_numbers.sort_unstable();
+    page_numbers.dedup();
+
+    let compiled = compile_design(args, default_registry)?;
+    if compiled
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity.is_blocking())
+    {
+        return Err(
+            "cannot inspect a datasheet for a design with blocking compile diagnostics".into(),
+        );
+    }
+    let source = get_source_from_args(args)?;
+    let hash = design_hash_for(args, file_name, &source, Some(&compiled.board));
+    let document_path = std::fs::canonicalize(document_path)
+        .map_err(|error| format!("cannot resolve supplied document: {error}"))?;
+    let document_sha256 = crate::datasheet::hash_pdf(&document_path)
+        .map_err(|reason| format!("cannot inspect datasheet PDF: {reason}"))?;
+
+    let mut extracted_pages = Vec::with_capacity(page_numbers.len());
+    let mut inspection_pages = Vec::with_capacity(page_numbers.len());
+    for page in &page_numbers {
+        let pdftotext_args = vec![
+            "-layout".to_string(),
+            "-enc".to_string(),
+            "UTF-8".to_string(),
+            "-f".to_string(),
+            page.to_string(),
+            "-l".to_string(),
+            page.to_string(),
+            document_path.display().to_string(),
+            "-".to_string(),
+        ];
+        let output = synth_router::process::run(
+            Path::new("pdftotext"),
+            &pdftotext_args,
+            std::time::Duration::from_secs(15),
+            256 * 1024,
+        )
+        .map_err(|error| {
+            format!(
+                "cannot run pdftotext to inspect datasheet pages: {}",
+                error.detail
+            )
+        })?;
+        if !output.succeeded() {
+            return Err(format!(
+                "pdftotext could not extract datasheet page {page}: {}{}",
+                if output.timed_out { "timed out; " } else { "" },
+                output.stderr.trim()
+            ));
+        }
+        if output.output_truncated {
+            return Err(format!(
+                "extracted datasheet page {page} exceeds the 256 KiB limit"
+            ));
+        }
+        let page_text = output.stdout;
+        if page_text.trim().is_empty() {
+            return Err(format!(
+                "datasheet page {page} has no extractable text; use a text-based manufacturer or supplier document"
+            ));
+        }
+        extracted_pages.push(serde_json::json!({
+            "page": page,
+            "text": page_text.clone(),
+        }));
+        inspection_pages.push((*page, page_text));
+    }
+    let evidence_path = crate::datasheet::evidence_path(file_name);
+    crate::datasheet::record_inspection(
+        &evidence_path,
+        &document_sha256,
+        source_url,
+        &inspection_pages,
+    )?;
+    Ok(serde_json::json!({
+        "document_path": document_path,
+        "document_sha256": document_sha256,
+        "design_hash": hash.sha256,
+        "pages": extracted_pages,
+        "inspection_path": crate::datasheet::inspection_path(&evidence_path),
+        "follow_up": "Cite only these pages in reviewed_pages and record the specific facts and design decisions they support.",
+    }))
+}
+
+#[allow(clippy::too_many_lines)] // one linear validate, bind, persist, and gate pipeline
+fn execute_record_datasheet_evidence(
+    args: &Value,
+    default_registry: Option<&Path>,
+) -> Result<Value, String> {
+    let file_name = args["file_path"]
+        .as_str()
+        .ok_or_else(|| "file_path is required to persist board evidence".to_string())?;
+    let compiled = compile_design(args, default_registry)?;
+    if compiled
+        .diagnostics
+        .iter()
+        .any(|d| d.severity.is_blocking())
+    {
+        return Err(
+            "cannot record datasheet evidence for a design with blocking compile diagnostics"
+                .into(),
+        );
+    }
+    let mut record: crate::datasheet::PartEvidence = serde_json::from_value(
+        args.get("record")
+            .cloned()
+            .ok_or_else(|| "record is required".to_string())?,
+    )
+    .map_err(|error| format!("invalid datasheet evidence record: {error}"))?;
+    if matches!(
+        &record.status,
+        crate::datasheet::ReviewStatus::Retrieved | crate::datasheet::ReviewStatus::Reviewed
+    ) && args["document_path"].as_str().is_none()
+    {
+        return Err(
+            "retrieved or reviewed evidence requires document_path to the local datasheet PDF"
+                .into(),
+        );
+    }
+    if let Some(document_path) = args["document_path"].as_str() {
+        let canonical_path = std::fs::canonicalize(document_path).map_err(|error| {
+            format!("cannot resolve supplied document '{document_path}': {error}")
+        })?;
+        let digest = crate::datasheet::hash_pdf(&canonical_path)
+            .map_err(|reason| format!("cannot inspect supplied datasheet PDF: {reason}"))?;
+        if record
+            .document_sha256
+            .as_deref()
+            .is_some_and(|given| !given.eq_ignore_ascii_case(&digest))
+        {
+            return Err("document_sha256 does not match the supplied document".into());
+        }
+        let evidence_path = crate::datasheet::evidence_path(file_name);
+        let design_dir = evidence_path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let datasheet_dir = design_dir.join("datasheets");
+        std::fs::create_dir_all(&datasheet_dir)
+            .map_err(|error| format!("cannot create datasheet evidence directory: {error}"))?;
+        let relative_path = format!("datasheets/{digest}.pdf");
+        let stored_path = design_dir.join(&relative_path);
+        if !stored_path.exists() {
+            std::fs::copy(&canonical_path, &stored_path)
+                .map_err(|error| format!("cannot copy datasheet into project: {error}"))?;
+        }
+        record.document_sha256 = Some(digest);
+        record.document_path = Some(relative_path);
+    }
+    let component = compiled
+        .board
+        .components
+        .iter()
+        .find(|component| component.refdes == record.refdes)
+        .ok_or_else(|| format!("unknown component refdes '{}'", record.refdes))?;
+    let part = component.part.as_ref().ok_or_else(|| {
+        format!(
+            "component '{}' has no resolved registry part",
+            record.refdes
+        )
+    })?;
+    let review_hash = crate::datasheet::component_review_sha256(component);
+    if record.status == crate::datasheet::ReviewStatus::Reviewed {
+        if record.reviewed_pages.is_empty() {
+            return Err(
+                "reviewed evidence requires reviewed_pages returned by synth_inspect_datasheet"
+                    .into(),
+            );
+        }
+        let inspection_path =
+            crate::datasheet::inspection_path(&crate::datasheet::evidence_path(file_name));
+        let bytes = std::fs::read(&inspection_path).map_err(|_| {
+            "reviewed evidence requires prior synth_inspect_datasheet calls for this document"
+                .to_string()
+        })?;
+        let ledger: crate::datasheet::InspectionEvidence = serde_json::from_slice(&bytes)
+            .map_err(|error| format!("invalid datasheet inspection ledger: {error}"))?;
+        if ledger.schema_version != crate::datasheet::INSPECTION_SCHEMA
+            || !ledger
+                .documents
+                .get(record.document_sha256.as_deref().unwrap_or_default())
+                .is_some_and(|inspected| {
+                    inspected
+                        .source_urls
+                        .contains(record.source_url.as_deref().unwrap_or_default())
+                        && record
+                            .reviewed_pages
+                            .iter()
+                            .all(|page| inspected.pages.contains_key(page))
+                })
+        {
+            return Err("reviewed_pages and source_url must match pages extracted from this exact PDF via synth_inspect_datasheet".into());
+        }
+    }
+    part.id.as_str().clone_into(&mut record.part_id);
+    record.part_review_sha256 = review_hash;
+
+    let path = crate::datasheet::evidence_path(file_name);
+    let mut evidence = if path.exists() {
+        let bytes = std::fs::read(&path)
+            .map_err(|error| format!("cannot read '{}': {error}", path.display()))?;
+        serde_json::from_slice::<crate::datasheet::DatasheetEvidence>(&bytes)
+            .map_err(|error| format!("invalid evidence '{}': {error}", path.display()))?
+    } else {
+        crate::datasheet::DatasheetEvidence::default()
+    };
+    if evidence.schema_version != crate::datasheet::EVIDENCE_SCHEMA {
+        return Err(format!(
+            "unsupported evidence schema '{}'; expected {}",
+            evidence.schema_version,
+            crate::datasheet::EVIDENCE_SCHEMA
+        ));
+    }
+    evidence
+        .parts
+        .retain(|existing| existing.refdes != record.refdes);
+    evidence.parts.push(record);
+    evidence.parts.sort_by(|a, b| a.refdes.cmp(&b.refdes));
+    let bytes = serde_json::to_vec_pretty(&evidence)
+        .map_err(|error| format!("could not encode evidence: {error}"))?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, bytes)
+        .map_err(|error| format!("cannot write '{}': {error}", tmp.display()))?;
+    std::fs::rename(&tmp, &path)
+        .map_err(|error| format!("cannot install '{}': {error}", path.display()))?;
+    let source = get_source_from_args(args)?;
+    let hash = design_hash_for(args, file_name, &source, Some(&compiled.board));
+    let (gate, findings) = crate::datasheet::gate(&compiled.board, &path);
+    Ok(serde_json::json!({
+        "evidence_path": path,
+        "design_hash": hash.sha256,
+        "gate": gate,
+        "findings": findings,
+    }))
 }
 
 fn attach_requirements_report(
@@ -2501,7 +2819,7 @@ fn hash_sidecars(args: &Value, file_name: &str) -> Vec<PathBuf> {
 }
 
 /// The design-state hash for a tool call.
-fn design_hash_for(
+pub fn design_hash_for(
     args: &Value,
     file_name: &str,
     source: &str,
@@ -4695,8 +5013,9 @@ fn export_release_ready(
     route_complete: bool,
     si_blocking: usize,
     unfootprinted: &[String],
+    datasheet_ready: bool,
 ) -> bool {
-    route_complete && si_blocking == 0 && unfootprinted.is_empty()
+    route_complete && si_blocking == 0 && unfootprinted.is_empty() && datasheet_ready
 }
 
 fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
@@ -4760,6 +5079,8 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         .board
         .ok_or_else(|| refusal(Some("source"), "Lowering failed"))?;
     let design_hash = design_hash_for(args, file_name, &source, Some(&board));
+    let (datasheet_gate, datasheet_findings) =
+        crate::datasheet::gate(&board, &crate::datasheet::evidence_path(file_name));
 
     // Copper comes from the external router and is installed only when it
     // passes independent validation. A board that is not fabrication-ready
@@ -4796,12 +5117,30 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
             )
             .to_value(),
         });
-        let mut gates = vec![design_gate(&board), footprints_gate];
+        let mut gates = vec![design_gate(&board), footprints_gate, datasheet_gate.clone()];
         gates.extend(after_failure_gates(
             &["routing", "kicad_drc", "signal_integrity"],
             "footprints",
         ));
         attach_gates(&mut payload, gates, &design_hash);
+        return Ok(payload);
+    }
+    if !matches!(
+        datasheet_gate.status,
+        synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+    ) && !allow_incomplete
+    {
+        let mut payload = serde_json::json!({
+            "error_code": "E-SYNTH-EXPORT-DATASHEET-001",
+            "datasheet_findings": datasheet_findings,
+            "hint": "Record an explicit classification for every component. Required parts need reviewed evidence for the exact MPN/package and current component identity; exempt parts need a reason.",
+            "outcome": Outcome::refused(Some("datasheet_evidence"), "datasheet evidence gate failed; no export was written").to_value(),
+        });
+        attach_gates(
+            &mut payload,
+            vec![design_gate(&board), footprints_gate, datasheet_gate],
+            &design_hash,
+        );
         return Ok(payload);
     }
     // Two sidecars, two coordinate spaces: board millimetres drive the PCB
@@ -4858,7 +5197,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     let mut outcome = Outcome::new();
     record_export_artifacts(&mut outcome, &res);
     outcome.apply(serde_json::json!({ "item": "kicad_project" }));
-    let mut gates = vec![design_gate(&board), footprints_gate];
+    let mut gates = vec![design_gate(&board), footprints_gate, datasheet_gate];
 
     let mut request = routing_request(args, engine);
     request.ground_nets = synth_drc::ground_net_names(&board);
@@ -5066,16 +5405,28 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
             .with_evidence("aesthetic_findings_path"),
     );
 
+    let datasheet_ready = gates.iter().any(|gate| {
+        gate.name == "datasheet_evidence"
+            && matches!(
+                gate.status,
+                synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+            )
+    });
     let mut result = serde_json::json!({
         "status": if route_complete { "success" } else { "draft_incomplete" },
-        "release_ready": export_release_ready(route_complete, si_blocking, &unfootprinted),
+        "release_ready": export_release_ready(
+            route_complete,
+            si_blocking,
+            &unfootprinted,
+            datasheet_ready,
+        ),
         "parts_without_real_footprint": unfootprinted,
         "route_complete": route_complete,
         "signal_integrity": signal_integrity.violations,
         "signal_integrity_notes": signal_integrity.notes,
         "signal_integrity_blocking": si_blocking,
         "routing": routing,
-        "warning": if route_complete && unfootprinted.is_empty() { serde_json::Value::Null } else if unfootprinted.is_empty() { serde_json::json!("DRAFT ONLY: the board is not fabrication-ready. Review the routing run record and manually complete the PCB before any fabrication use.") } else { serde_json::json!(format!("DRAFT ONLY: these parts have no real KiCad footprint, so their pads are a guess: {}. A release export would have been refused (E-SYNTH-EXPORT-001).", unfootprinted.join(", "))) },
+        "warning": if !datasheet_ready { serde_json::json!(format!("DRAFT ONLY: datasheet evidence is incomplete: {}. Review the cited manufacturer documentation and complete the evidence record before fabrication.", datasheet_findings.join("; "))) } else if route_complete && unfootprinted.is_empty() { serde_json::Value::Null } else if unfootprinted.is_empty() { serde_json::json!("DRAFT ONLY: the board is not fabrication-ready. Review the routing run record and manually complete the PCB before any fabrication use.") } else { serde_json::json!(format!("DRAFT ONLY: these parts have no real KiCad footprint, so their pads are a guess: {}. A release export would have been refused (E-SYNTH-EXPORT-001).", unfootprinted.join(", "))) },
         "capability_tier": "engineer-review-required",
         "compiler_version": "0.0.1",
         "registry_version": "0.0.1",
@@ -6875,7 +7226,12 @@ fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<
             ..ModelCopper::default()
         },
     };
-    let board = compile_design(args, default_registry)?.board;
+    let compiled = compile_design(args, default_registry)?;
+    let board = compiled.board;
+    let source = get_source_from_args(args)?;
+    let hash = design_hash_for(args, &file_path, &source, Some(&board));
+    let (datasheet_gate, datasheet_findings) =
+        crate::datasheet::gate(&board, &crate::datasheet::evidence_path(&file_path));
     let design_refs: std::collections::BTreeSet<String> = board
         .components
         .iter()
@@ -6951,7 +7307,7 @@ fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<
             Ok(()) => (true, "zones refilled".to_string()),
             Err(reason) => (false, reason),
         };
-    Ok(build_board_zone_outcome(
+    let mut report = build_board_zone_outcome(
         outcome,
         out,
         placement.parts.len(),
@@ -6960,7 +7316,24 @@ fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<
         copper.zones.len(),
         zones_filled,
         &zone_fill,
-    ))
+    );
+    report["release_ready"] = serde_json::json!(false);
+    report["warning"] = serde_json::json!(
+        "This tool builds board geometry and refills zones; routing and KiCad DRC have not run."
+    );
+    report["datasheet_findings"] = serde_json::json!(datasheet_findings);
+    let zone_gate = if zones_filled {
+        Gate::pass("zone_fill")
+    } else {
+        Gate::fail("zone_fill", zone_fill)
+    };
+    let mut gates = vec![datasheet_gate, zone_gate];
+    gates.extend(not_run_gates(
+        &["routing", "kicad_drc"],
+        "synth_build_board does not route or run KiCad DRC",
+    ));
+    attach_gates(&mut report, gates, &hash);
+    Ok(report)
 }
 
 /// Final report for a board file that was written. `built` means the
@@ -7087,6 +7460,25 @@ fn execute_build(args: &Value, default_registry: Option<&Path>) -> Result<Value,
                     "verdict": "NOT_READY",
                     "state": "compile_failed",
                     "blocking_diagnostics": blocking,
+                    "attempts": [],
+                }));
+            }
+            let hash = design_hash_for(args, &file_name, &source, Some(&compiled.board));
+            let (datasheet_gate, datasheet_findings) = crate::datasheet::gate(
+                &compiled.board,
+                &crate::datasheet::evidence_path(&file_name),
+            );
+            if !matches!(
+                datasheet_gate.status,
+                synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+            ) {
+                return Ok(serde_json::json!({
+                    "verdict": "NOT_READY",
+                    "state": "datasheet_evidence_incomplete",
+                    "error_code": "E-SYNTH-EXPORT-DATASHEET-001",
+                    "design_hash": hash.sha256,
+                    "datasheet_findings": datasheet_findings,
+                    "hint": "Inspect manufacturer or supplier datasheets, record citations and design decisions with synth_record_datasheet_evidence, then rerun synth_build.",
                     "attempts": [],
                 }));
             }
@@ -7749,6 +8141,9 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
     if let Some(w) = args["workspace_root"].as_str() {
         compile_args["workspace_root"] = Value::String(w.to_string());
     }
+    if let Some(r) = args["user_registry"].as_str() {
+        compile_args["user_registry"] = Value::String(r.to_string());
+    }
     let (validation, blocking) = match compile_design(&compile_args, default_registry) {
         Ok(compiled) => {
             let diags: Vec<Value> = compiled
@@ -7822,6 +8217,7 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
         "schematic_layout_file_path",
         "registry_path",
         "workspace_root",
+        "user_registry",
         "freerouting_jar",
         "freerouting_java",
         "fastroute_binary",
@@ -9735,11 +10131,12 @@ electrical_type = "passive"
 
     #[test]
     fn a_draft_export_is_never_release_ready_with_a_guessed_footprint() {
-        assert!(export_release_ready(true, 0, &[]));
-        assert!(!export_release_ready(false, 0, &[]));
-        assert!(!export_release_ready(true, 1, &[]));
+        assert!(export_release_ready(true, 0, &[], true));
+        assert!(!export_release_ready(true, 0, &[], false));
+        assert!(!export_release_ready(false, 0, &[], true));
+        assert!(!export_release_ready(true, 1, &[], true));
         assert!(
-            !export_release_ready(true, 0, &["hdc1080_rh_t".to_string()]),
+            !export_release_ready(true, 0, &["hdc1080_rh_t".to_string()], true),
             "a routed, clean board with a synthesized footprint is not a release"
         );
     }
@@ -11089,6 +11486,7 @@ mod import_project_tests {
                 "file_path": out.join(format!("{stem}.synth")).to_str().unwrap(),
                 "out_dir": scratch(&format!("{name}_export")).to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
             }),
             None,
         )
@@ -11101,41 +11499,56 @@ mod import_project_tests {
     #[test]
     fn an_imported_open_track_fails_the_release_gate() {
         let exported = import_and_export("open", &fixture("copper_open.kicad_pcb"));
-        assert_eq!(exported["state"], "validation_failed", "{exported}");
         assert_eq!(
-            exported["validation"]["fabrication_ready"], false,
+            exported["routing"]["state"], "validation_failed",
             "{exported}"
         );
-        let blocking = exported["validation"]["blocking_reasons"].to_string();
+        assert_eq!(
+            exported["routing"]["validation"]["fabrication_ready"], false,
+            "{exported}"
+        );
+        let blocking = exported["routing"]["validation"]["blocking_reasons"].to_string();
         assert!(
             blocking.contains("MID") && blocking.contains("not fully connected"),
             "the open net is the reason: {blocking}"
         );
-        assert_eq!(exported["verdict"], "NOT_READY", "{exported}");
+        assert_eq!(exported["verdict"], "INCOMPLETE", "{exported}");
     }
 
     /// A short is caught by the same `kicad-cli pcb drc` a routed board gets.
     #[test]
     fn an_imported_short_fails_the_release_gate() {
         let exported = import_and_export("short", &fixture("copper_short.kicad_pcb"));
-        assert_eq!(exported["state"], "validation_failed", "{exported}");
-        let drc = &exported["validation"]["kicad_drc"];
+        assert_eq!(
+            exported["routing"]["state"], "validation_failed",
+            "{exported}"
+        );
+        let drc = &exported["routing"]["validation"]["kicad_drc"];
         assert!(
             drc["errors"].as_u64().unwrap_or(0) > 0,
             "the crossing tracks are a DRC error: {drc}"
         );
-        assert_eq!(exported["drc_clean"], false, "{exported}");
-        assert_eq!(exported["verdict"], "NOT_READY", "{exported}");
+        assert_eq!(exported["verdict"], "INCOMPLETE", "{exported}");
     }
 
-    /// A clean imported board gets the verdict a clean routed board gets:
-    /// fabrication-ready, in the `routed` state, with the engine recorded as
-    /// `imported`.
+    /// A clean imported route still runs its independent gates, but it cannot
+    /// be called fabrication-ready without per-part datasheet records.
     #[test]
     fn a_clean_imported_board_passes_the_routed_verdict() {
         let exported = import_and_export("clean", &fixture("copper.kicad_pcb"));
         assert_eq!(exported["status"], "success", "{exported}");
-        assert_eq!(exported["release_ready"], true, "{exported}");
+        assert_eq!(exported["release_ready"], false, "{exported}");
+        assert_eq!(exported["verdict"], "INCOMPLETE", "{exported}");
+        assert_eq!(
+            exported["gates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|gate| gate["name"] == "datasheet_evidence")
+                .unwrap()["status"],
+            "blocked",
+            "{exported}"
+        );
         assert_eq!(exported["routing"]["engine"], "imported", "{exported}");
         assert_eq!(exported["routing"]["state"], "routed", "{exported}");
         assert_eq!(
@@ -11477,6 +11890,7 @@ mod import_project_tests {
                 "out_dir": out.to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
                 "user_registry": user.to_str().unwrap(),
+                "allow_incomplete": true,
             }),
             None,
         )
@@ -11689,6 +12103,7 @@ mod import_project_tests {
                 "out_dir": user.join("exp").to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
                 "user_registry": user.to_str().unwrap(),
+                "allow_incomplete": true,
             }),
             None,
         )
@@ -13948,13 +14363,13 @@ mod gate_outcome_tests {
   layers 2
   manufacturer "jlcpcb"
 
-  component J1: connector "jst_ph_2pin"
+  component R2: resistor  "r_generic_0603"
   component D1: diode     "led_red_0603"
   component R1: resistor  "r_generic_0603"
 
-  connect J1.p1      -> R1.p1
+  connect R2.p1      -> R1.p1
   connect R1.p2       -> D1.anode
-  connect D1.cathode  -> J1.p2
+  connect D1.cathode  -> R2.p2
 }
 "#;
 
@@ -13984,6 +14399,646 @@ mod gate_outcome_tests {
 
     fn refusal_of(err: &str) -> Value {
         serde_json::from_str(err).unwrap_or_else(|_| panic!("not a structured refusal: {err}"))
+    }
+
+    fn datasheet_gate_status(report: &Value) -> &str {
+        report["gates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|gate| gate["name"] == "datasheet_evidence")
+            .and_then(|gate| gate["status"].as_str())
+            .expect("datasheet evidence gate")
+    }
+
+    fn extract_fixture_page(document_path: &Path) -> String {
+        let output = std::process::Command::new("pdftotext")
+            .args(["-layout", "-enc", "UTF-8", "-f", "1", "-l", "1"])
+            .arg(document_path)
+            .arg("-")
+            .output()
+            .expect("pdftotext installed for datasheet gate tests");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("fixture PDF text is UTF-8")
+    }
+
+    #[allow(clippy::needless_pass_by_value)]
+    fn record_datasheet(path: &Path, record: Value) -> Value {
+        use sha2::Digest as _;
+        let mut args = json!({ "file_path": path, "record": record });
+        if matches!(
+            args["record"]["status"].as_str(),
+            Some("retrieved" | "reviewed")
+        ) {
+            let document_path = path.with_file_name(format!(
+                "{}-datasheet.pdf",
+                args["record"]["refdes"].as_str().unwrap()
+            ));
+            std::fs::write(
+                &document_path,
+                include_bytes!("../tests/fixtures/datasheet-review-fixture.pdf"),
+            )
+            .unwrap();
+            args["document_path"] = json!(document_path);
+            if args["record"]["status"] == "reviewed" {
+                args["record"]["reviewed_pages"] = json!([1]);
+                args["record"]["claim_citations"] = json!([
+                    {
+                        "fact": "Forward voltage is 2.0 V",
+                        "page": 1,
+                        "quote": "Forward voltage is 2.0 V"
+                    },
+                    {
+                        "fact": "Package land pattern is 0603",
+                        "page": 1,
+                        "quote": "Package land pattern is 0603"
+                    }
+                ]);
+                let bytes = std::fs::read(args["document_path"].as_str().unwrap()).unwrap();
+                let document_sha256 =
+                    crate::datasheet::sha256_digest_hex(&sha2::Sha256::digest(bytes));
+                args["record"]["document_sha256"] = json!(document_sha256);
+                crate::datasheet::record_inspection(
+                    &crate::datasheet::evidence_path(path.to_str().unwrap()),
+                    &document_sha256,
+                    args["record"]["source_url"].as_str().unwrap(),
+                    &[(1, extract_fixture_page(&document_path))],
+                )
+                .unwrap();
+            }
+        }
+        call_tool("synth_record_datasheet_evidence", &args, None)
+            .expect("record datasheet evidence")
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)] // This exercises the complete evidence lifecycle.
+    fn datasheet_gate_requires_explicit_scope_and_current_review() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = design(&dir);
+        let initial = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&initial), "blocked");
+        assert!(
+            initial["datasheet_findings"]
+                .to_string()
+                .contains("missing_classification")
+        );
+        let connector_path = dir.path().join("connector.synth");
+        std::fs::write(
+            &connector_path,
+            "board \"connector\" { layers 2 component J1: connector \"jst_ph_2pin\" }",
+        )
+        .unwrap();
+        record_datasheet(
+            &connector_path,
+            json!({
+                "refdes": "J1",
+                "classification": "exempt",
+                "exemption_reason": "test exemption",
+            }),
+        );
+        let connector = call_tool(
+            "synth_validate",
+            &json!({ "file_path": connector_path }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(datasheet_gate_status(&connector), "pass", "{connector}");
+        assert_eq!(
+            connector["datasheet_findings"],
+            json!([]),
+            "a generic connector without an MPN may be exempted with a recorded reason"
+        );
+        for refdes in ["R2", "R1"] {
+            record_datasheet(
+                &path,
+                json!({
+                    "refdes": refdes,
+                    "classification": "exempt",
+                    "exemption_reason": "qualification fixture: no unique manufacturer datasheet requirement",
+                }),
+            );
+        }
+        record_datasheet(
+            &path,
+            json!({
+                "refdes": "D1",
+                "classification": "exempt",
+                "exemption_reason": "fixture exemption",
+            }),
+        );
+        let identified_part =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&identified_part), "fail");
+        assert!(
+            identified_part["datasheet_findings"]
+                .to_string()
+                .contains("exact MPN is available")
+        );
+        let out_dir = dir.path().join("blocked-fabrication");
+        let refused_export = call_tool(
+            "synth_export",
+            &json!({ "file_path": path, "out_dir": out_dir }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            refused_export["error_code"], "E-SYNTH-EXPORT-DATASHEET-001",
+            "{refused_export}"
+        );
+        assert!(!out_dir.exists(), "blocked export wrote output files");
+
+        let compiled = compile_design(&json!({ "file_path": path }), None).unwrap();
+        let led = compiled
+            .board
+            .components
+            .iter()
+            .find(|c| c.refdes == "D1")
+            .unwrap();
+        let part = led.part.as_ref().unwrap();
+        let package = part
+            .provenance
+            .as_ref()
+            .and_then(|p| p.package.clone())
+            .or_else(|| part.kicad_footprint.clone())
+            .unwrap();
+        let reviewed = json!({
+            "refdes": "D1",
+            "classification": "required",
+            "status": "reviewed",
+            "mpn": part.mpn,
+            "package": package,
+            "source_url": "https://manufacturer.example/kt-0603r.pdf",
+            "document_id": "KT-0603R datasheet",
+            "document_revision": "Rev. 1",
+            "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reviewed_sections": ["electrical characteristics, p. 2", "package dimensions, p. 4"],
+            "extracted_facts": ["Forward voltage is 2.0 V", "Package land pattern is 0603"],
+            "design_decisions": ["Confirmed LED polarity and footprint package"],
+            "reviewed_pin_map": {"ANODE": "2", "CATHODE": "1"},
+            "reviewer": "test reviewer"
+        });
+        record_datasheet(&path, reviewed);
+        let complete = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&complete), "pass", "{complete}");
+
+        let evidence_path = crate::datasheet::evidence_path(path.to_str().unwrap());
+        let inspection_path = crate::datasheet::inspection_path(&evidence_path);
+        let inspection_bytes = std::fs::read(&inspection_path).unwrap();
+        let mut inspection: crate::datasheet::InspectionEvidence =
+            serde_json::from_slice(&inspection_bytes).unwrap();
+        let reviewed_document = inspection.documents.values_mut().next().unwrap();
+        let forged_claim = "The maximum forward current is 900 mA.";
+        let inspected_page = reviewed_document.pages.get_mut(&1).unwrap();
+        inspected_page.push('\n');
+        inspected_page.push_str(forged_claim);
+        std::fs::write(
+            &inspection_path,
+            serde_json::to_vec_pretty(&inspection).unwrap(),
+        )
+        .unwrap();
+        let evidence_bytes = std::fs::read(&evidence_path).unwrap();
+        let mut tampered_evidence: Value = serde_json::from_slice(&evidence_bytes).unwrap();
+        let led_evidence = tampered_evidence["parts"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|part| part["refdes"] == "D1")
+            .unwrap();
+        led_evidence["extracted_facts"][0] = json!(forged_claim);
+        led_evidence["claim_citations"][0]["fact"] = json!(forged_claim);
+        led_evidence["claim_citations"][0]["quote"] = json!(forged_claim);
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&tampered_evidence).unwrap(),
+        )
+        .unwrap();
+        let tampered_ledger =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(
+            datasheet_gate_status(&tampered_ledger),
+            "fail",
+            "{tampered_ledger}"
+        );
+        assert!(
+            tampered_ledger["datasheet_findings"]
+                .to_string()
+                .contains("citation_not_in_source"),
+            "a forged claim and matching ledger edit must not add source text: {tampered_ledger}"
+        );
+        std::fs::write(&inspection_path, inspection_bytes).unwrap();
+        std::fs::write(&evidence_path, evidence_bytes).unwrap();
+
+        let portable_dir = dir.path().join("portable_checkout");
+        std::fs::create_dir_all(portable_dir.join("datasheets")).unwrap();
+        std::fs::copy(&path, portable_dir.join("led.synth")).unwrap();
+        std::fs::copy(
+            &evidence_path,
+            portable_dir.join("led.synth.datasheet-evidence.json"),
+        )
+        .unwrap();
+        std::fs::copy(
+            &inspection_path,
+            portable_dir.join("led.synth.datasheet-inspection.json"),
+        )
+        .unwrap();
+        let portable_evidence: crate::datasheet::DatasheetEvidence =
+            serde_json::from_slice(&std::fs::read(&evidence_path).unwrap()).unwrap();
+        let relative_pdf = portable_evidence
+            .parts
+            .iter()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .document_path
+            .as_deref()
+            .unwrap();
+        std::fs::copy(
+            evidence_path.parent().unwrap().join(relative_pdf),
+            portable_dir.join(relative_pdf),
+        )
+        .unwrap();
+        let portable = call_tool(
+            "synth_validate",
+            &json!({ "file_path": portable_dir.join("led.synth") }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(datasheet_gate_status(&portable), "pass", "{portable}");
+        let mut evidence: crate::datasheet::DatasheetEvidence =
+            serde_json::from_slice(&std::fs::read(&evidence_path).unwrap()).unwrap();
+        let stored_pdf = Path::new(
+            evidence
+                .parts
+                .iter()
+                .find(|e| e.refdes == "D1")
+                .unwrap()
+                .document_path
+                .as_deref()
+                .unwrap(),
+        );
+        assert!(!stored_pdf.is_absolute(), "the sidecar path is portable");
+        assert!(evidence_path.parent().unwrap().join(stored_pdf).is_file());
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .claim_citations[0]
+            .quote = "Forward voltage is actually 4.8 V".into();
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let unsupported_claim =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&unsupported_claim), "fail");
+        assert!(
+            unsupported_claim["datasheet_findings"]
+                .to_string()
+                .contains("citation_not_in_source")
+        );
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .claim_citations[0]
+            .quote = "Forward voltage is 2.0 V".into();
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let document_path = evidence
+            .parts
+            .iter()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .document_path
+            .clone()
+            .unwrap();
+        let stored_document = evidence_path.parent().unwrap().join(&document_path);
+        std::fs::write(&stored_document, b"%PDF-1.4\nchanged datasheet\n%%EOF\n").unwrap();
+        let changed_document =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&changed_document), "blocked");
+        assert!(
+            changed_document["datasheet_findings"]
+                .to_string()
+                .contains("document_changed")
+        );
+        std::fs::write(
+            &stored_document,
+            include_bytes!("../tests/fixtures/datasheet-review-fixture.pdf"),
+        )
+        .unwrap();
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .status = crate::datasheet::ReviewStatus::Retrieved;
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let retrieved = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&retrieved), "blocked", "{retrieved}");
+        assert!(
+            retrieved["datasheet_findings"]
+                .to_string()
+                .contains("retrieval_not_review")
+        );
+
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .status = crate::datasheet::ReviewStatus::Unavailable;
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let unavailable = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(
+            datasheet_gate_status(&unavailable),
+            "blocked",
+            "{unavailable}"
+        );
+        assert!(
+            unavailable["datasheet_findings"]
+                .to_string()
+                .contains("source_unavailable")
+        );
+
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .status = crate::datasheet::ReviewStatus::Reviewed;
+        let pin_evidence = evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap();
+        pin_evidence.reviewed_pin_map.clear();
+        pin_evidence
+            .reviewed_pin_map
+            .insert("ANODE".into(), "1".into());
+        pin_evidence
+            .reviewed_pin_map
+            .insert("CATHODE".into(), "1".into());
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let pin_conflict =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(
+            datasheet_gate_status(&pin_conflict),
+            "fail",
+            "{pin_conflict}"
+        );
+        assert!(
+            pin_conflict["datasheet_findings"]
+                .to_string()
+                .contains("pin_map_conflict"),
+            "{pin_conflict}"
+        );
+
+        let pin_evidence = evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap();
+        pin_evidence.reviewed_pin_map.clear();
+        pin_evidence
+            .reviewed_pin_map
+            .insert("ANODE".into(), "1".into());
+        pin_evidence
+            .reviewed_pin_map
+            .insert("CATHODE".into(), "2".into());
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let swapped_pins =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(
+            datasheet_gate_status(&swapped_pins),
+            "fail",
+            "{swapped_pins}"
+        );
+        assert!(
+            swapped_pins["datasheet_findings"]
+                .to_string()
+                .contains("pin_map_name_mismatch")
+        );
+
+        let pin_evidence = evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap();
+        pin_evidence.reviewed_pin_map.clear();
+        pin_evidence
+            .reviewed_pin_map
+            .insert("ANODE".into(), "2".into());
+        pin_evidence
+            .reviewed_pin_map
+            .insert("CATHODE".into(), "1".into());
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .mpn = Some("WRONG-MPN".into());
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        let mismatch = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&mismatch), "fail", "{mismatch}");
+        assert!(
+            mismatch["datasheet_findings"]
+                .to_string()
+                .contains("mpn_package_mismatch")
+        );
+
+        evidence
+            .parts
+            .iter_mut()
+            .find(|e| e.refdes == "D1")
+            .unwrap()
+            .mpn = part.mpn.clone();
+        std::fs::write(
+            &evidence_path,
+            serde_json::to_vec_pretty(&evidence).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(&path, format!("{LED}\n// layout-free source comment\n")).unwrap();
+        let comment_only =
+            call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(
+            datasheet_gate_status(&comment_only),
+            "pass",
+            "{comment_only}"
+        );
+        let changed_source = LED.replace("led_red_0603", "ltst_c190kgkt");
+        std::fs::write(&path, changed_source).unwrap();
+        let stale = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&stale), "fail", "{stale}");
+        assert!(
+            stale["datasheet_findings"]
+                .to_string()
+                .contains("part_id_mismatch")
+        );
+    }
+
+    #[test]
+    fn per_instance_mpn_supplies_identity_for_a_functional_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("opamp.synth");
+        std::fs::write(
+            &path,
+            "board \"opamp\" { layers 2 component U1: opamp \"lm358_dual\" mpn \"LM358DR\" }",
+        )
+        .unwrap();
+
+        let report = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&report), "blocked", "{report}");
+        assert!(
+            report["datasheet_findings"]
+                .to_string()
+                .contains("missing_classification"),
+            "the component MPN was accepted; review is now the only missing gate: {report}"
+        );
+        assert!(
+            !report["datasheet_findings"]
+                .to_string()
+                .contains("identity_incomplete"),
+            "the per-instance MPN must satisfy identity before review: {report}"
+        );
+    }
+
+    #[test]
+    fn generic_parts_without_mpns_can_be_exempted_with_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        for (refdes, kind, part_id) in [
+            ("C1", "capacitor", "c_generic_0201"),
+            ("L1", "inductor", "l_generic_0603"),
+            ("J1", "connector", "jst_ph_2pin"),
+            ("Y1", "crystal", "xtal_generic"),
+            ("TP1", "testpoint", "testpoint_pad_1_5"),
+        ] {
+            let path = dir.path().join(format!("{refdes}.synth"));
+            std::fs::write(
+                &path,
+                format!(
+                    "board \"generic_part\" {{ layers 2 component {refdes}: {kind} \"{part_id}\" }}"
+                ),
+            )
+            .unwrap();
+            record_datasheet(
+                &path,
+                json!({
+                    "refdes": refdes,
+                    "classification": "exempt",
+                    "exemption_reason": "generic class has no selected manufacturer part number",
+                }),
+            );
+            let report = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+            assert_eq!(
+                datasheet_gate_status(&report),
+                "pass",
+                "{kind} {part_id}: {report}"
+            );
+        }
+    }
+
+    #[test]
+    fn user_declared_generic_kind_cannot_exempt_a_resolved_functional_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("spoofed-kind.synth");
+        std::fs::write(
+            &path,
+            "board \"spoofed_kind\" { layers 2 component U1: resistor \"lm358_dual\" }",
+        )
+        .unwrap();
+        record_datasheet(
+            &path,
+            json!({
+                "refdes": "U1",
+                "classification": "exempt",
+                "exemption_reason": "no MPN selected",
+            }),
+        );
+
+        let report = call_tool("synth_validate", &json!({ "file_path": path }), None).unwrap();
+        assert_eq!(datasheet_gate_status(&report), "fail", "{report}");
+        assert!(
+            report["datasheet_findings"]
+                .to_string()
+                .contains("required_component_cannot_be_exempted"),
+            "resolved functional part kind must control exemptions: {report}"
+        );
+    }
+
+    #[test]
+    fn inspect_datasheet_returns_requested_pages_and_persists_hash_bound_inspection() {
+        if std::process::Command::new("pdftotext")
+            .arg("-v")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = design(&dir);
+        let pdf = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../qualification/class-b/usb-uart/images/schematic.pdf");
+        let insecure_source = call_tool(
+            "synth_inspect_datasheet",
+            &json!({
+                "file_path": path,
+                "document_path": pdf,
+                "source_url": "http://manufacturer.example/usb-uart.pdf",
+                "pages": [1]
+            }),
+            None,
+        );
+        assert!(
+            insecure_source
+                .as_ref()
+                .is_err_and(|message| message.contains("HTTPS")),
+            "HTTP must be rejected before PDF inspection: {insecure_source:?}"
+        );
+        let result = call_tool(
+            "synth_inspect_datasheet",
+            &json!({
+                "file_path": path,
+                "document_path": pdf,
+                "source_url": "https://manufacturer.example/usb-uart.pdf",
+                "pages": [1]
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(result["pages"][0]["page"], 1, "{result}");
+        assert!(result["pages"][0]["text"].as_str().is_some(), "{result}");
+        assert!(Path::new(result["inspection_path"].as_str().unwrap()).exists());
     }
 
     fn missing_router() -> Value {
@@ -14085,6 +15140,7 @@ mod gate_outcome_tests {
             json!({
                 "file_path": path.to_str().unwrap(),
                 "out_dir": out.to_str().unwrap(),
+                "allow_incomplete": true,
             }),
             &missing_router(),
         );
@@ -14387,11 +15443,31 @@ mod gate_outcome_tests {
     }
 
     #[test]
+    fn build_refuses_missing_datasheet_evidence_before_router_attempts() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = call_tool(
+            "synth_build",
+            &json!({ "source": LED, "out_dir": dir.path().join("out") }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["verdict"], "NOT_READY", "{v:#}");
+        assert_eq!(v["state"], "datasheet_evidence_incomplete", "{v:#}");
+        assert_eq!(v["error_code"], "E-SYNTH-EXPORT-DATASHEET-001", "{v:#}");
+        assert!(
+            v["datasheet_findings"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty())
+        );
+        assert_eq!(v["attempts"], json!([]), "{v:#}");
+    }
+
+    #[test]
     fn build_without_any_engine_writes_one_draft_and_says_incomplete() {
         let dir = tempfile::tempdir().unwrap();
         let args = merge(
             json!({
-                "source": LED,
+                "source": "board \"empty\" { layers 2 }",
                 "out_dir": dir.path().join("out").to_str().unwrap(),
                 "router": "fastroute",
             }),
@@ -14469,6 +15545,39 @@ mod gate_outcome_tests {
         );
         assert!(source.contains("connect D1.cathode -> J1.p2"), "{source}");
         assert!(source.contains("power \"VBUS\" 5v"), "{source}");
+    }
+
+    #[test]
+    fn prompt_to_pcb_build_stops_before_routing_without_datasheet_review() {
+        let dir = tempfile::tempdir().unwrap();
+        let out_dir = dir.path().join("generated");
+        let result = call_tool(
+            "synth_synthesize",
+            &json!({
+                "prompt": "LED indicator on a JST connector, current-limited",
+                "spec": led_spec(),
+                "out_dir": out_dir,
+                "max_attempts": 1,
+            }),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(result["synthesized"], true, "{result:#}");
+        assert_eq!(result["validation"]["valid"], true, "{result:#}");
+        let design_path = result["design_path"].as_str().expect("design path");
+        assert!(Path::new(design_path).is_file(), "{result:#}");
+        assert_eq!(
+            result["build"]["state"], "datasheet_evidence_incomplete",
+            "{result:#}"
+        );
+        assert_eq!(result["build"]["attempts"], json!([]), "{result:#}");
+        assert!(
+            result["build"]["datasheet_findings"]
+                .as_array()
+                .is_some_and(|findings| !findings.is_empty()),
+            "{result:#}"
+        );
     }
 
     #[test]
@@ -14568,6 +15677,17 @@ mod gate_outcome_tests {
         )
         .unwrap();
         assert_eq!(v["built"], true, "{v:#}");
+        assert_eq!(
+            v["release_ready"], false,
+            "a geometry build is not a release check: {v:#}"
+        );
+        assert_eq!(
+            v["verdict"], "INCOMPLETE",
+            "routing and DRC were not run: {v:#}"
+        );
+        let blocked = v["verdict_detail"]["blocked_gates"].as_array().unwrap();
+        assert!(blocked.contains(&json!("routing")), "{v:#}");
+        assert!(blocked.contains(&json!("kicad_drc")), "{v:#}");
         assert_eq!(v["parts"], refs.len());
         assert!(out.exists(), "the board file was written");
         let board = std::fs::read_to_string(&out).unwrap();
@@ -14682,8 +15802,8 @@ mod gate_outcome_tests {
         let dir = tempfile::tempdir().unwrap();
         let path = design(&dir);
         let sidecar = dir.path().join("led.schematic.layout.toml");
-        // Component 0 is J1.
-        sidecar_with_human_drag(&sidecar, "J1");
+        // Component 0 is R2.
+        sidecar_with_human_drag(&sidecar, "R2");
         let before = snapshot(dir.path());
 
         let err = call_tool(
@@ -14711,7 +15831,7 @@ mod gate_outcome_tests {
         .unwrap();
         let outcome = &v["outcome"];
         assert_eq!(outcome["kind"], "partial", "{outcome:#}");
-        assert_eq!(outcome["failed"][0]["item"], json!({ "refdes": "J1" }));
+        assert_eq!(outcome["failed"][0]["item"], json!({ "refdes": "R2" }));
         assert_eq!(v["persisted"]["updated_components"], json!([]));
     }
 
@@ -14800,7 +15920,7 @@ mod gate_outcome_tests {
         let dir = tempfile::tempdir().unwrap();
         let mut sidecar = String::from("schema_version = 2\n");
         for (refdes, x, y) in [
-            ("J1", 110.0, 105.0),
+            ("R2", 110.0, 105.0),
             ("D1", 130.0, 105.0),
             ("R1", 120.0, 105.0),
         ] {
@@ -14892,17 +16012,17 @@ mod gate_outcome_tests {
         let dir = tempfile::tempdir().unwrap();
         let path = design(&dir);
         let out = dir.path().join("out");
-        let err = call_tool(
+        let refusal = call_tool(
             "synth_export",
             &json!({
                 "file_path": path.to_str().unwrap(),
-                "out_dir": out.to_str().unwrap(),
-                "router": "no-such-router"
+                "out_dir": out.to_str().unwrap()
             }),
             None,
         )
-        .unwrap_err();
-        assert_eq!(refusal_of(&err)["field"], "router");
+        .unwrap();
+        assert_eq!(refusal["error_code"], "E-SYNTH-EXPORT-DATASHEET-001");
+        assert_eq!(refusal["outcome"]["kind"], "refused");
         assert!(!out.exists());
     }
 }
@@ -14929,8 +16049,10 @@ mod tools_list_cost_tests {
     /// with the render tool, ~56,000 across 50 with `synth_build`,
     /// 57,099 across 51 with the routers-setup tool, and 58,589 across
     /// 52 with prompt-to-PCB synthesis.
+    /// Raised on purpose to 61,000 for datasheet evidence guidance and
+    /// Tier-2 registry arguments added by issue #816.
     // Keep complete tool guidance discoverable while bounding MCP context cost.
-    const TOOLS_LIST_BYTES_CEILING: usize = 60_000;
+    const TOOLS_LIST_BYTES_CEILING: usize = 61_000;
 
     /// Token estimate: bytes / 4. A rough rule of thumb, not a tokenizer count.
     fn approx_tokens(bytes: usize) -> usize {

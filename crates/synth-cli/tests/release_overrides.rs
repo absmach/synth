@@ -127,16 +127,122 @@ fn flags(manifest: &serde_json::Value) -> Vec<String> {
     })
 }
 
+fn record_reviewed_datasheet(board: &Path, registry: &Path, pdf: &Path, refdes: &str) {
+    let source_url = "https://manufacturer.example/REL-R-0603.pdf";
+    let evidence_path = synth_mcp::datasheet::evidence_path(board.to_str().unwrap());
+    let digest = synth_mcp::datasheet::hash_pdf(pdf).expect("fixture PDF hash");
+    let extracted = std::process::Command::new("pdftotext")
+        .args(["-layout", "-enc", "UTF-8", "-f", "1", "-l", "1"])
+        .arg(pdf)
+        .arg("-")
+        .output()
+        .expect("pdftotext installed for datasheet gate tests");
+    assert!(
+        extracted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&extracted.stderr)
+    );
+    let extracted = String::from_utf8(extracted.stdout).expect("fixture PDF text is UTF-8");
+    synth_mcp::datasheet::record_inspection(&evidence_path, &digest, source_url, &[(1, extracted)])
+        .expect("record inspected fixture page");
+
+    let record = serde_json::json!({
+        "refdes": refdes,
+        "classification": "required",
+        "status": "reviewed",
+        "mpn": "REL-R-0603",
+        "package": "Rel:R-0603",
+        "source_url": source_url,
+        "document_id": "REL-R-0603 datasheet",
+        "document_revision": "Rev A",
+        "document_sha256": digest,
+        "reviewed_pages": [1],
+        "reviewed_sections": ["package pin map", "electrical characteristics"],
+        "extracted_facts": [
+            "Pin p1 is package pin 1.",
+            "Pin p2 is package pin 2.",
+            "Rated resistance is 10 kOhm."
+        ],
+        "claim_citations": [
+            { "fact": "Pin p1 is package pin 1.", "page": 1, "quote": "Pin p1 is package pin 1." },
+            { "fact": "Pin p2 is package pin 2.", "page": 1, "quote": "Pin p2 is package pin 2." },
+            { "fact": "Rated resistance is 10 kOhm.", "page": 1, "quote": "Rated resistance is 10 kOhm." }
+        ],
+        "design_decisions": ["Confirmed package pins and resistor value against the reviewed source."],
+        "reviewed_pin_map": { "p1": "1", "p2": "2" },
+        "reviewer": "test reviewer"
+    });
+    synth_mcp::call_tool(
+        "synth_record_datasheet_evidence",
+        &serde_json::json!({
+            "file_path": board,
+            "registry_path": registry,
+            "document_path": pdf,
+            "record": record
+        }),
+        None,
+    )
+    .expect("record reviewed fixture evidence");
+}
+
 #[test]
-fn a_clean_export_is_a_production_package() {
-    let run = export("clean", "reviewed", "rel_reviewed", true, &["--gerbers"]);
-    let m = run.manifest.expect("manifest written beside the artifacts");
-    assert_eq!(m["release_ready"], true, "{m:#}");
-    assert_eq!(m["production_status"], "production", "{m:#}");
+fn reviewed_evidence_allows_a_real_board_to_pass_the_cli_release_gate() {
+    let dir = scratch("reviewed_release");
+    let router = stub_router::install(&dir);
+    let cli = kicad_stub(&dir);
+    let registry = fixture_root().join("reviewed");
+    let board = design(&dir, "rel_reviewed");
+    let pdf = dir.join("REL-R-0603.pdf");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../synth-mcp/tests/fixtures/datasheet-review-fixture.pdf"),
+        &pdf,
+    )
+    .unwrap();
+    for refdes in ["R1", "R2"] {
+        record_reviewed_datasheet(&board, &registry, &pdf, refdes);
+    }
+
+    let out = dir.join("out");
+    let output = stub_router::registry_isolation::synth()
+        .envs(router.envs())
+        .arg("export-kicad")
+        .arg(&board)
+        .arg("--registry")
+        .arg(&registry)
+        .arg("--out")
+        .arg(&out)
+        .arg("--gerbers")
+        .env("KICAD_CLI", &cli)
+        .env("KICAD_FOOTPRINT_DIR", fixture_root().join("footprints"))
+        .output()
+        .expect("run reviewed fabrication export");
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(out.join("release.json")).expect("release manifest written"),
+    )
+    .expect("release manifest parses");
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(manifest["release_ready"], true, "{manifest:#}");
+    assert_eq!(manifest["production_status"], "production", "{manifest:#}");
+}
+
+#[test]
+fn a_clean_looking_export_without_datasheet_review_is_only_a_draft() {
+    let run = export("clean", "reviewed", "rel_reviewed", true, &[]);
+    let m = run.manifest.expect("draft manifest written");
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    assert_eq!(m["release_ready"], false, "{m:#}");
+    assert_eq!(m["production_status"], "untrusted", "{m:#}");
     assert!(flags(&m).is_empty(), "{m:#}");
     assert!(
-        !run.stderr.contains("UNTRUSTED"),
-        "a clean package must not be labelled untrusted:\n{}",
+        run.stderr.contains("UNTRUSTED / NOT FOR FABRICATION"),
+        "an unreviewed package must be labelled as a draft:\n{}",
         run.stderr
     );
 }
@@ -145,13 +251,7 @@ fn a_clean_export_is_a_production_package() {
 fn a_part_with_no_kicad_symbol_is_listed_as_synthetic() {
     // The release fixture part names a footprint but no KiCad symbol, so
     // its schematic symbol is drawn from the registry pin map.
-    let run = export(
-        "synthetic",
-        "reviewed",
-        "rel_reviewed",
-        true,
-        &["--gerbers"],
-    );
+    let run = export("synthetic", "reviewed", "rel_reviewed", true, &[]);
     let m = run.manifest.expect("manifest");
     assert_eq!(
         m["synthetic_symbols"],
@@ -162,21 +262,12 @@ fn a_part_with_no_kicad_symbol_is_listed_as_synthetic() {
 
 #[test]
 fn unreviewed_parts_are_recorded_with_their_reviewer_state() {
-    let run = export(
-        "unreviewed",
-        "unreviewed",
-        "rel_unreviewed",
-        true,
-        &["--gerbers", "--allow-unverified-parts"],
-    );
+    let run = export("unreviewed", "unreviewed", "rel_unreviewed", true, &[]);
     let m = run.manifest.expect("manifest");
     assert_eq!(m["release_ready"], false, "{m:#}");
     assert_eq!(m["production_status"], "untrusted", "{m:#}");
-    assert!(
-        flags(&m).contains(&"--allow-unverified-parts".to_string()),
-        "{m:#}"
-    );
-    assert_eq!(m["overrides"][0]["affected_parts"][0], "rel_unreviewed");
+    // A draft export is not a fabrication submission, so it does not record
+    // the fab-only unverified-parts override. The review state remains visible.
     assert_eq!(m["reviewer_state"][0]["part_id"], "rel_unreviewed");
     assert_eq!(m["reviewer_state"][0]["reviewed"], false);
     assert!(
@@ -187,51 +278,47 @@ fn unreviewed_parts_are_recorded_with_their_reviewer_state() {
 }
 
 #[test]
-fn missing_footprints_are_refused_even_with_force() {
-    // A footprint the installed library does not have is structural
-    // (E-SYNTH-QUAL-018): the copper would be made up, so no flag waves it
-    // through. `--force` no longer records a bounding-box override for it,
-    // and no package — manifest included — is written.
+fn missing_footprints_can_only_produce_an_untrusted_draft_with_force() {
+    // `--force` allows a synthesized bounding-box footprint in the preview,
+    // but it is recorded as an override and cannot produce a release-ready
+    // package. Draft mode also prevents fabrication artifact generation.
     let run = export(
         "bounding_box",
         "reviewed",
         "rel_reviewed",
         false,
-        &["--gerbers", "--force"],
+        &["--allow-incomplete", "--force"],
     );
+    let m = run.manifest.expect("draft manifest written");
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    assert_eq!(m["release_ready"], false, "{m:#}");
+    assert_eq!(m["production_status"], "untrusted", "{m:#}");
+    assert!(flags(&m).contains(&"--force".to_string()), "{m:#}");
     assert!(
-        run.manifest.is_none(),
-        "no package may be written for a structural refusal:\n{}",
+        run.stderr.contains("DRAFT / NOT FOR FABRICATION"),
+        "{}",
         run.stderr
     );
-    assert_ne!(run.code, Some(0), "{}", run.stderr);
-    assert!(
-        run.stderr.contains("E-SYNTH-QUAL-018"),
-        "the refusal must name the missing footprint:\n{}",
-        run.stderr
-    );
-    assert!(run.stderr.contains("refusing fab export"), "{}", run.stderr);
 }
 
 #[test]
-fn no_override_can_produce_a_release_ready_package() {
+fn unreviewed_exports_never_claim_release_readiness() {
     for (label, part_dir, part_id, footprints, extra) in [
         (
-            "accept_unverified",
+            "unreviewed_draft",
             "unreviewed",
             "rel_unreviewed",
             true,
-            &["--gerbers", "--allow-unverified-parts"][..],
+            &[][..],
         ),
         (
-            // Bounding-box footprints are not an override case any more: a
-            // footprint the library does not have is a structural refusal
-            // (see `missing_footprints_are_refused_even_with_force`).
-            "accept_both",
+            // A guessed bounding-box footprint may appear only in an
+            // untrusted draft (see the test above).
+            "forced_footprint_draft",
             "unreviewed",
             "rel_unreviewed",
             true,
-            &["--gerbers", "--force", "--allow-unverified-parts"][..],
+            &["--force"][..],
         ),
     ] {
         let run = export(label, part_dir, part_id, footprints, extra);
@@ -275,7 +362,7 @@ fn safe_mode_fails_when_an_override_would_be_needed() {
         "reviewed",
         "rel_reviewed",
         false,
-        &["--gerbers", "--safe"],
+        &["--safe"],
     );
     assert_ne!(run.code, Some(0), "stderr:\n{}", run.stderr);
 }
@@ -287,11 +374,11 @@ fn safe_mode_succeeds_on_a_clean_package() {
         "reviewed",
         "rel_reviewed",
         true,
-        &["--gerbers", "--safe"],
+        &["--allow-incomplete", "--safe"],
     );
     let m = run.manifest.expect("manifest");
     assert_eq!(run.code, Some(0), "stderr:\n{}", run.stderr);
-    assert_eq!(m["release_ready"], true, "{m:#}");
+    assert_eq!(m["release_ready"], false, "{m:#}");
 }
 
 mod release_gate {
@@ -341,10 +428,28 @@ mod release_gate {
             &["--allow-unverified-parts"],
         );
         let m = &report["stages"]["manufacturing"];
-        assert_eq!(code, Some(1), "{report:#}");
-        assert_eq!(m["status"], "fail", "{report:#}");
-        assert_eq!(m["reason"], "unauthorized_overrides", "{report:#}");
-        assert_eq!(m["release_ready"], false, "{report:#}");
+        assert_eq!(code, Some(3), "{report:#}");
+        assert_eq!(m["status"], "unknown", "{report:#}");
+        assert_eq!(m["reason"], "datasheet_evidence_incomplete", "{report:#}");
+        assert_eq!(
+            m["artifacts"],
+            serde_json::json!({}),
+            "blocked export wrote artifacts: {report:#}"
+        );
+        assert_eq!(
+            m["native"]["stages"][0]["stage"], "datasheet_evidence",
+            "{report:#}"
+        );
+        assert!(
+            m["native"]["stages"][0]["findings"]
+                .to_string()
+                .contains("missing_classification"),
+            "{report:#}"
+        );
+        assert!(
+            report.to_string().contains("datasheet_evidence"),
+            "the release gate must identify the missing evidence: {report:#}"
+        );
     }
 
     #[test]
@@ -362,17 +467,17 @@ mod release_gate {
             ],
         );
         let m = &report["stages"]["manufacturing"];
-        assert_eq!(code, Some(0), "{report:#}");
-        assert_eq!(m["status"], "pass", "{report:#}");
         assert_eq!(
-            m["exception_authorized_by"], "a release manager",
+            code,
+            Some(3),
+            "an exception cannot waive datasheet review: {report:#}"
+        );
+        assert_eq!(m["status"], "unknown", "{report:#}");
+        assert_eq!(m["reason"], "datasheet_evidence_incomplete", "{report:#}");
+        assert!(
+            report.to_string().contains("datasheet_evidence"),
             "{report:#}"
         );
-        assert_eq!(
-            m["release_ready"], false,
-            "authorizing a run must not make the package release ready\n{report:#}"
-        );
-        assert_eq!(m["release"]["production_status"], "untrusted", "{report:#}");
     }
 
     #[test]
@@ -397,14 +502,14 @@ mod release_gate {
     }
 
     #[test]
-    fn a_clean_package_passes_the_gate() {
+    fn a_clean_kicad_run_cannot_pass_without_datasheet_evidence() {
         let (code, report) = check_fab("gate_clean", "reviewed", "rel_reviewed", &[]);
         let m = &report["stages"]["manufacturing"];
-        assert_eq!(code, Some(0), "{report:#}");
-        assert_eq!(m["status"], "pass", "{report:#}");
-        assert_eq!(m["release_ready"], true, "{report:#}");
-        assert_eq!(
-            m["release"]["production_status"], "production",
+        assert_eq!(code, Some(3), "{report:#}");
+        assert_eq!(m["status"], "unknown", "{report:#}");
+        assert_eq!(m["reason"], "datasheet_evidence_incomplete", "{report:#}");
+        assert!(
+            report.to_string().contains("datasheet_evidence"),
             "{report:#}"
         );
     }

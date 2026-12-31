@@ -135,7 +135,7 @@ electrical_type = "passive"
 fn export_without_flag_reports_the_gap_and_leaves_the_registry_alone() {
     let fixture = Fixture::new("no_flag");
     let before = std::fs::read(&fixture.part_file).expect("read part before");
-    let output = fixture.run(&[]);
+    let output = fixture.run(&["--allow-incomplete"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert_ne!(output.status.code(), Some(0), "stderr:\n{stderr}");
@@ -180,7 +180,7 @@ fn export_dry_run_previews_the_repair_without_writing() {
 #[test]
 fn export_with_repair_flag_writes_the_overlay_and_warns_with_the_path() {
     let fixture = Fixture::new("repair_flag");
-    let output = fixture.run(&["--repair-footprints"]);
+    let output = fixture.run(&["--repair-footprints", "--allow-incomplete"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert_eq!(output.status.code(), Some(0), "stderr:\n{stderr}");
@@ -220,7 +220,7 @@ fn safe_mode_refuses_repair_footprints() {
 fn force_export_without_repair_flag_leaves_the_registry_alone() {
     let fixture = Fixture::new("force_no_flag");
     let before = std::fs::read(&fixture.part_file).expect("read part before");
-    let output = fixture.run(&["--force"]);
+    let output = fixture.run(&["--force", "--allow-incomplete"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert!(

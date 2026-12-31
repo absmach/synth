@@ -44,7 +44,12 @@ fn project(name: &str, capacitor: &str) -> PathBuf {
 fn export(dir: &Path, out: &str) -> String {
     let registry = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry");
     let output = registry_isolation::synth()
-        .args(["export-kicad", "--pcb-only", "--registry"])
+        .args([
+            "export-kicad",
+            "--pcb-only",
+            "--allow-incomplete",
+            "--registry",
+        ])
         .arg(registry)
         .args(["--out", out, "kept.synth"])
         .current_dir(dir)

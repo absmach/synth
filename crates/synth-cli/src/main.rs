@@ -2956,6 +2956,8 @@ fn check(
         export_args.extend(router_args.iter().cloned());
         let (export_output, export_timed_out) = run_check_child(&exe, &export_args, budget)?;
         fab_pass = !export_timed_out && export_output.status.success();
+        let export_stderr = String::from_utf8_lossy(&export_output.stderr);
+        let datasheet_blocked = export_stderr.contains("[E-SYNTH-EXPORT-DATASHEET-001]");
         let native = std::fs::read_to_string(&verification_path)
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
@@ -3004,6 +3006,19 @@ fn check(
         if export_timed_out {
             stage["reason"] = serde_json::json!("timeout");
             stage["detail"] = serde_json::json!("`export-kicad` exceeded its 120s budget");
+        } else if datasheet_blocked {
+            stage["reason"] = serde_json::json!("datasheet_evidence_incomplete");
+            let details = export_stderr
+                .split_once("[E-SYNTH-EXPORT-DATASHEET-001]")
+                .map_or(
+                    "datasheet evidence gate blocked the manufacturing export",
+                    |(_, tail)| {
+                        tail.split_once("synth_record_datasheet_evidence")
+                            .map_or(tail, |(findings, _)| findings)
+                            .trim()
+                    },
+                );
+            stage["detail"] = serde_json::json!(details);
         }
         if let Some(native) = native {
             stage["native"] = native;
@@ -3053,6 +3068,7 @@ fn check(
     let unverified = unverified_claims(&source, input, registry)?;
     let gates = check_gates(design_empty, &stages, &drc_json);
     let gate_report = synth_diagnostics::GateReport::new(gates);
+    let has_known_failure = !gate_report.failing_gates.is_empty();
     let mut report = serde_json::json!({
         "schema_version": "synth.check.v1",
         "status": if pass { "pass" } else { "fail" },
@@ -3147,6 +3163,7 @@ fn check(
         synth_diagnostics::Verdict::Ready | synth_diagnostics::Verdict::NotReady => {
             EXIT_VALIDATION_ERRORS
         }
+        synth_diagnostics::Verdict::Incomplete if has_known_failure => EXIT_VALIDATION_ERRORS,
         synth_diagnostics::Verdict::Incomplete => EXIT_INCOMPLETE,
         synth_diagnostics::Verdict::Empty => EXIT_EMPTY,
     })
@@ -7814,6 +7831,44 @@ fn export_kicad(
         }
         None => board,
     };
+    // Structural part defects are independent of datasheet coverage. Report
+    // them first so the evidence gate cannot hide a wrong pin map or exposed
+    // pad from the user.
+    if !fab.is_empty()
+        && let Some(refusal) = structural_refusal(board)
+    {
+        error!("{refusal}");
+        return Ok(1);
+    }
+    let (datasheet_gate, datasheet_findings) =
+        synth_mcp::datasheet::gate(board, &synth_mcp::datasheet::evidence_path(&file));
+    if !matches!(
+        datasheet_gate.status,
+        synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+    ) && !fab.is_empty()
+        && !allow_incomplete
+    {
+        error!(
+            "[E-SYNTH-EXPORT-DATASHEET-001] datasheet evidence is incomplete; export stopped before writing fabrication files"
+        );
+        for finding in &datasheet_findings {
+            error!("{finding}");
+        }
+        error!(
+            "record required/exempt classifications and current reviewed evidence with synth_record_datasheet_evidence, or export a non-fabrication draft with --allow-incomplete"
+        );
+        if let Some(path) = verification_report {
+            write_verification_report(
+                path,
+                input,
+                &[datasheet_native_evidence(
+                    &datasheet_gate,
+                    &datasheet_findings,
+                )],
+            )?;
+        }
+        return Ok(1);
+    }
     // No named router: the design selects (Tau by default, FastRoute when
     // Tau is unavailable, or KiCadRoutingTools
     // for an escape request).
@@ -8175,10 +8230,6 @@ fn export_kicad(
         // preview/validation stay non-blocking (`W-SYNTH-PART-UNVERIFIED`
         // is a warning there); manufacturing export is where it becomes a
         // hard gate, per §18.8.2.
-        if let Some(refusal) = structural_refusal(board) {
-            error!("{refusal}");
-            return Ok(1);
-        }
         let unverified = parts_unverified(board);
         if !unverified.is_empty() {
             let list = unverified.join(", ");
@@ -8239,6 +8290,10 @@ fn export_kicad(
 
     let production = !fab.is_empty();
     let mut native = Vec::new();
+    native.push(datasheet_native_evidence(
+        &datasheet_gate,
+        &datasheet_findings,
+    ));
     if let Some(evidence) = fab_evidence {
         if !evidence.is_trusted() {
             report_unavailable_check(&evidence);
@@ -8439,7 +8494,14 @@ fn export_kicad(
     .with_synthetic_symbols(release::synthetic_symbol_parts(board))
     .with_claims(board.claims.clone())
     .with_signal_integrity(&synth_violations)
-    .with_release_blocked(release_drc_blocked || release_dfm_blocked)
+    .with_release_blocked(
+        release_drc_blocked
+            || release_dfm_blocked
+            || !matches!(
+                datasheet_gate.status,
+                synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+            ),
+    )
     .with_routing(Some(release::RoutingState::from_report(
         &routing,
         &run_record,
@@ -8872,6 +8934,33 @@ fn replace_evidence(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         Err(e) => return Err(e),
     }
     synth_mcp::outcome::atomic_write(path, bytes)
+}
+
+fn datasheet_native_evidence(
+    gate: &synth_diagnostics::Gate,
+    findings: &[String],
+) -> synth_diagnostics::NativeCheckEvidence {
+    let mut evidence = NativeCheckEvidence::concluded(
+        "datasheet_evidence",
+        "Synth MCP evidence gate",
+        Vec::new(),
+        usize::from(!matches!(
+            gate.status,
+            synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty
+        )),
+    );
+    evidence.status = match gate.status {
+        synth_diagnostics::GateStatus::Pass | synth_diagnostics::GateStatus::Empty => {
+            NativeCheckStatus::Pass
+        }
+        synth_diagnostics::GateStatus::Fail => NativeCheckStatus::Fail,
+        synth_diagnostics::GateStatus::Warn | synth_diagnostics::GateStatus::Blocked => {
+            NativeCheckStatus::Unknown
+        }
+    };
+    evidence.detail.clone_from(&gate.reason);
+    evidence.findings = findings.to_vec();
+    evidence
 }
 
 fn write_verification_report(

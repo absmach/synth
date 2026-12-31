@@ -77,7 +77,12 @@ fn the_loop_routes_the_candidates_and_still_exports_the_winner() {
     // rightly fails and the command exits non-zero. What this test measures is
     // the loop, not the stub's routing quality: it must route every candidate
     // and still produce a run record.
-    let output = run_export(&design, &out, &["--place-route-iterate"], &router);
+    let output = run_export(
+        &design,
+        &out,
+        &["--place-route-iterate", "--allow-incomplete"],
+        &router,
+    );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("placement feedback: routing") && stderr.contains("candidate"),
@@ -102,7 +107,7 @@ fn without_the_flag_the_loop_does_not_run() {
     fs::write(&design, ring_source()).expect("write design");
     let out = dir.join("out");
 
-    let output = run_export(&design, &out, &[], &router);
+    let output = run_export(&design, &out, &["--allow-incomplete"], &router);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         !stderr.contains("placement feedback"),

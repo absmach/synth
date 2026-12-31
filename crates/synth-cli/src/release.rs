@@ -280,8 +280,8 @@ pub struct SignalIntegrityState {
 
 fn gate_scope() -> String {
     "production_status and release_ready cover only Synth's routing and export gates: \
-     override flags, route validation and signal integrity. They are not a fabrication \
-     approval, a qualification result or a component review."
+     override flags, route validation, signal integrity and reviewed datasheet evidence. \
+     They are not a fabrication approval or a qualification result."
         .to_string()
 }
 
@@ -432,7 +432,7 @@ impl ReleaseManifest {
             .routing
             .as_ref()
             .is_some_and(|r| !r.is_fabrication_ready());
-        if !self.has_overrides() && !routing_block {
+        if !self.has_overrides() && !routing_block && self.release_ready {
             return None;
         }
         if routing_block {
@@ -466,6 +466,11 @@ impl ReleaseManifest {
                  docs/kicad-workflows.md.\n",
             );
             return Some(out);
+        }
+        if !self.has_overrides() {
+            return Some(format!(
+                "{UNTRUSTED_BANNER} — one or more release gates failed; do not submit this package for fabrication."
+            ));
         }
         let mut out = format!("{UNTRUSTED_BANNER} — this package carries export overrides:\n");
         for record in &self.overrides {

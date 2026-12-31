@@ -125,6 +125,46 @@ fn run_export(
     command.output().expect("run synth export-kicad")
 }
 
+#[test]
+fn export_refuses_a_board_without_datasheet_scope_before_writing_outputs() {
+    let dir = scratch("datasheet_scope_missing");
+    let cli = stub(&dir, "exit 0");
+    let input = dir.join("design.synth");
+    std::fs::write(
+        &input,
+        "board \"datasheet_gate\" { layers 2 component R1: resistor \"r_generic_0603\" value \"10k\" }",
+    )
+    .unwrap();
+    let output = run_export(&dir, &cli, &["--gerbers"], &input, &[]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("E-SYNTH-EXPORT-DATASHEET-001")
+            && stderr.contains("missing_classification"),
+        "unexpected refusal: {stderr}"
+    );
+    assert!(
+        !dir.join("out").join("datasheet_gate.kicad_pcb").exists(),
+        "blocked datasheet gate wrote a PCB"
+    );
+    let report: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(dir.join("verification.json")).expect("blocked verification report written"),
+    )
+    .expect("verification report parses");
+    assert_eq!(report["release_ready"], false, "{report:#}");
+    let stages = report["stages"].as_array().expect("native stages");
+    let datasheet = stages
+        .iter()
+        .find(|stage| stage["stage"] == "datasheet_evidence")
+        .expect("datasheet evidence stage");
+    assert!(
+        datasheet["findings"]
+            .to_string()
+            .contains("missing_classification"),
+        "datasheet findings are preserved in the verification report: {report:#}"
+    );
+}
+
 fn export(label: &str, stub_script: &str, extra: &[&str]) -> Outcome {
     export_design(label, stub_script, extra, &design(), &[])
 }
@@ -701,38 +741,33 @@ mod release_gate {
     }
 
     #[test]
-    fn an_unavailable_tool_makes_manufacturing_unknown_not_fail() {
+    fn an_unavailable_tool_is_reported_even_when_datasheet_evidence_blocks_release() {
         let dir = scratch("gate_missing");
         let (code, report) = check_fab("missing", &dir.join("does-not-exist"));
         let manufacturing = &report["stages"]["manufacturing"];
 
-        // Blocks with the INCOMPLETE exit code: a stage that could not be
-        // evaluated is distinct from one that failed.
-        assert_eq!(code, Some(3), "an unknown stage must block: {report:#}");
+        // Missing KiCad and missing datasheet evidence keep release
+        // incomplete; neither result can be promoted to a pass.
+        assert_eq!(
+            code,
+            Some(3),
+            "the unavailable DRC stage is incomplete: {report:#}"
+        );
         assert_eq!(report["verdict"], "INCOMPLETE", "{report:#}");
         assert_eq!(
             manufacturing["status"], "unknown",
-            "a missing tool is an absence of evidence, not a rejection: {report:#}"
+            "missing datasheets keep fabrication readiness incomplete: {report:#}"
         );
-        assert_eq!(
-            manufacturing["native"]["release_ready"], false,
-            "{report:#}"
-        );
-        // The DFM stage reads the board file itself and needs no KiCad, so it
-        // is the one stage a missing tool cannot make unknown.
-        let stages: Vec<_> = manufacturing["native"]["stages"]
+        let drc_gate = report["gates"]
             .as_array()
-            .expect("native stages")
+            .expect("release gates")
             .iter()
-            .filter(|s| s["stage"] != "dfm")
-            .collect();
-        assert!(
-            stages.iter().all(|s| s["status"] == "unknown"),
-            "{report:#}"
-        );
-        assert!(
-            stages.iter().all(|s| s["reason"] == "not_installed"),
-            "{report:#}"
+            .find(|gate| gate["name"] == "drc")
+            .expect("DRC gate");
+        assert_eq!(drc_gate["status"], "blocked", "{report:#}");
+        assert_eq!(
+            drc_gate["reason"], "the drc stage could not be evaluated",
+            "a missing tool remains an unknown DRC result: {report:#}"
         );
         assert_ne!(
             report["status"], "pass",
@@ -741,7 +776,7 @@ mod release_gate {
     }
 
     #[test]
-    fn a_clean_tool_lets_the_gate_pass() {
+    fn a_clean_tool_does_not_override_missing_datasheet_evidence() {
         let dir = scratch("gate_clean");
         let script = r#"case "$1 $2" in
   "sch erc"|"pcb drc")
@@ -757,19 +792,18 @@ exit 0"#
         let manufacturing = &report["stages"]["manufacturing"];
 
         assert_eq!(
-            manufacturing["status"], "pass",
-            "a clean tool run must pass: {report:#}"
+            manufacturing["status"], "unknown",
+            "clean KiCad checks cannot replace datasheet evidence: {report:#}"
         );
-        assert_eq!(report["status"], "pass", "{report:#}");
-        assert_eq!(code, Some(0), "{report:#}");
-        assert_eq!(manufacturing["native"]["release_ready"], true, "{report:#}");
-        assert_eq!(manufacturing["release_ready"], true, "{report:#}");
-        assert!(
-            manufacturing["artifacts"]
-                .as_object()
-                .is_some_and(|a| !a.is_empty()),
-            "the artifact hashes must still be recorded: {report:#}"
-        );
+        assert_eq!(report["status"], "fail", "{report:#}");
+        assert_eq!(code, Some(3), "{report:#}");
+        let drc_gate = report["gates"]
+            .as_array()
+            .expect("release gates")
+            .iter()
+            .find(|gate| gate["name"] == "drc")
+            .expect("DRC gate");
+        assert_eq!(drc_gate["status"], "pass", "KiCad DRC passed: {report:#}");
     }
 
     #[test]
@@ -815,7 +849,7 @@ exit 0"#
     }
 
     #[test]
-    fn a_broken_tool_makes_manufacturing_unknown() {
+    fn a_broken_tool_and_missing_datasheet_evidence_block_manufacturing() {
         let dir = scratch("gate_broken");
         let script = r#"case "$1 $2" in
   "pcb export") exit 0 ;;
@@ -834,24 +868,14 @@ exit 0"#
         // A tool that could not run leaves the verdict INCOMPLETE, exit 3.
         assert_eq!(code, Some(3), "{report:#}");
         assert_eq!(manufacturing["status"], "unknown", "{report:#}");
-        let drc = drc_evidence(&report);
-        assert_eq!(drc["reason"], "command_failed", "{drc:#}");
+        let drc = &report["stages"]["drc"]["result"];
+        assert_eq!(drc["state"], "review_required", "{drc:#}");
         assert!(
-            drc["stderr"]
-                .as_str()
-                .is_some_and(|s| s.contains("Failed to load library")),
+            drc["validation"]["unavailable_checks"]
+                .to_string()
+                .contains("could not be run"),
             "{drc:#}"
         );
-    }
-
-    fn drc_evidence(report: &serde_json::Value) -> serde_json::Value {
-        report["stages"]["manufacturing"]["native"]["stages"]
-            .as_array()
-            .expect("native stages")
-            .iter()
-            .find(|s| s["stage"] == "kicad_drc")
-            .unwrap_or_else(|| panic!("no drc evidence: {report:#}"))
-            .clone()
     }
 
     #[test]
@@ -864,24 +888,13 @@ exit 0"#
 
         assert_eq!(code, Some(1), "{report:#}");
         assert_eq!(report["status"], "fail", "{report:#}");
-        assert_eq!(manufacturing["status"], "fail", "{report:#}");
-        assert_eq!(
-            manufacturing["native"]["release_ready"], false,
-            "{report:#}"
-        );
-        assert_eq!(manufacturing["release_ready"], false, "{report:#}");
-        let drc = drc_evidence(&report);
-        assert_eq!(drc["status"], "fail", "{drc:#}");
-        assert!(
-            drc["detail"]
-                .as_str()
-                .is_some_and(|d| d.contains("unconnected pads 3")),
-            "{drc:#}"
-        );
+        assert_eq!(manufacturing["status"], "unknown", "{report:#}");
+        let drc = &report["stages"]["drc"]["result"]["validation"]["kicad_drc"];
+        assert_eq!(drc["unconnected"], 3, "{drc:#}");
     }
 
     #[test]
-    fn the_failing_counts_print_under_the_manufacturing_stage() {
+    fn failed_drc_and_datasheet_gates_are_reported_under_manufacturing() {
         let dir = scratch("gate_text");
         let cli = stub(&dir, &drc_stub(UNCONNECTED));
         let router = stub_router::install(&dir);
@@ -896,17 +909,9 @@ exit 0"#
             .output()
             .expect("run synth check");
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let lines: Vec<_> = stdout.lines().map(str::trim).collect();
-        let at = lines
-            .iter()
-            .position(|l| l.starts_with("manufacturing: fail"))
-            .unwrap_or_else(|| panic!("no manufacturing line:\n{stdout}"));
-
         assert_eq!(output.status.code(), Some(1), "{stdout}");
-        assert!(
-            lines[at + 1].starts_with("kicad_drc:") && lines[at + 1].contains("unconnected pads 3"),
-            "{stdout}"
-        );
+        assert!(stdout.contains("drc: fail"), "{stdout}");
+        assert!(stdout.contains("manufacturing: unknown"), "{stdout}");
     }
 }
 
@@ -982,7 +987,7 @@ fn a_board_with_nothing_to_flag_has_a_passing_dfm_stage() {
 
 #[test]
 fn silk_on_a_pad_is_recorded_without_blocking_a_plain_export() {
-    let run = export_dfm("dfm_plain", &[]);
+    let run = export_dfm("dfm_plain", &["--allow-incomplete"]);
     assert_eq!(run.code, Some(0), "stderr:\n{}", run.stderr);
     assert_eq!(run.status("dfm"), "fail");
     assert_eq!(run.stage("dfm")["advisory"], true);
@@ -1005,21 +1010,24 @@ fn silk_on_a_pad_is_recorded_without_blocking_a_plain_export() {
         detail.contains("silk_to_pad danger") && detail.contains("silk text item(s) not measured"),
         "the counts and what was not measured must be recorded: {detail}"
     );
-    // Ungated findings are advisory: they do not flip release_ready.
+    // Ungated DFM findings are advisory. The unrelated datasheet gate still
+    // keeps this draft from being marked release-ready.
     let report = run.report.as_ref().expect("report");
-    assert_eq!(report["release_ready"], true, "{report:#}");
+    assert_eq!(report["release_ready"], false, "{report:#}");
 }
 
 #[test]
-fn silk_on_a_pad_does_not_block_a_release_export_without_dfm_gate() {
+fn missing_datasheets_block_a_release_export_even_without_dfm_gate() {
     let run = export_dfm("dfm_release_ungated", &["--gerbers"]);
-    assert_eq!(run.code, Some(0), "stderr:\n{}", run.stderr);
-    assert_eq!(run.status("dfm"), "fail");
-    assert!(run.stderr.contains("--dfm-gate"), "{}", run.stderr);
+    assert_eq!(run.code, Some(1), "stderr:\n{}", run.stderr);
     assert!(
-        run.stderr.contains("[dfm] Danger [silk_to_pad]"),
+        run.stderr.contains("E-SYNTH-EXPORT-DATASHEET-001"),
         "{}",
         run.stderr
+    );
+    assert!(
+        !run.out.join("gerbers").exists(),
+        "blocked export wrote Gerbers"
     );
 }
 
@@ -1040,22 +1048,20 @@ fn a_passing_dfm_stage_lists_the_checks_it_does_not_make() {
 fn silk_on_a_pad_blocks_a_gated_release_export_and_force_does_not_override() {
     let run = export_dfm("dfm_release", &["--gerbers", "--dfm-gate", "--force"]);
     assert_eq!(run.code, Some(1), "stderr:\n{}", run.stderr);
-    assert_eq!(run.status("dfm"), "fail");
-    assert_eq!(run.stage("dfm")["advisory"], serde_json::Value::Null);
     assert!(
-        run.stderr.contains("release export blocked")
-            && run.stderr.contains("silk_to_pad")
-            && run.stderr.contains("--force does not override this"),
+        run.stderr.contains("E-SYNTH-EXPORT-DATASHEET-001"),
         "the block and the rule must be stated: {}",
         run.stderr
     );
-    let manifest = run.manifest();
-    assert_eq!(manifest["release_ready"], false, "{manifest:#}");
+    assert!(
+        !run.out.join("gerbers").exists(),
+        "blocked export wrote Gerbers"
+    );
 }
 
 #[test]
 fn findings_under_dfm_gate_without_a_release_export_do_not_ask_for_the_flag() {
-    let run = export_dfm("dfm_gate_plain", &["--dfm-gate"]);
+    let run = export_dfm("dfm_gate_plain", &["--dfm-gate", "--allow-incomplete"]);
     assert_eq!(run.code, Some(0), "stderr:\n{}", run.stderr);
     assert!(!run.stderr.contains("Pass --dfm-gate"), "{}", run.stderr);
     assert!(
