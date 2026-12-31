@@ -4,12 +4,12 @@ Keep one canonical 14-layer MicroATX candidate and the existing PR. The goal is 
 
 ## Verified in the latest pass
 
-- Re-ran KiCad 10.0.9 DRC with zone refill and all-track errors after fixing project footprint-library links, explicitly disconnecting unused ATX −12 V pin J9.14, and incrementally rerouting HDMI DDC SCL: 25 error-severity violations, no shorts, 53 warnings, and three unconnected GND-zone findings.
+- Re-ran KiCad 10.0.9 DRC with zone refill and all-track errors after fixing project footprint-library links, explicitly disconnecting unused ATX −12 V pin J9.14, and incrementally rerouting HDMI DDC SCL and PCH_PWROK: 22 error-severity violations, no shorts, 53 warnings, and three unconnected GND-zone findings.
 - Widened two short +3V3 segments to the declared 0.10 mm minimum and changed J10 EPS ground pad 2 to a solid zone connection. These edits removed two width errors and the starved-thermal error without changing pad/net topology.
 - Updated exact-hash parity after removing the unused J9.14 endpoint: 230 components, 487 nets, and 1,710 connected endpoints; no missing or extra pads. Source, PCB, and DRC hashes are bound in the evidence.
 - Resolved platform-specific footprint links in the KiCad project, added genuine KiCad LQFP-128 and VSON-10 footprints with provenance, and recorded exported-schematic ERC: zero errors and two remaining BSS138 symbol mismatch warnings.
-- Added a platform prototype manifest, a discoverability index, and a Rust test for prototype-only status and exact-hash evidence binding. Reorganized the source, PCB, tools, images, and evidence into package folders while preserving existing routed geometry apart from the documented J10, +3V3-width, and J9.14 cleanup edits.
-- A bounded KRT reroute of HDMI DDC SCL was promoted after a disposable trial removed two shorts and reduced the error set without adding new error signatures. Pad/net topology stayed identical across all 2,224 PCB pads.
+- Added a platform prototype manifest, a discoverability index, and a Rust test for prototype-only status and exact-hash evidence binding. Reorganized the source, PCB, tools, images, and evidence into package folders while preserving pad/net topology and changing copper only for documented J10, +3V3-width, J9.14, HDMI DDC SCL, and PCH_PWROK work.
+- Bounded KRT reroutes of HDMI DDC SCL and PCH_PWROK were promoted after disposable trials reduced the error set without adding new error signatures or unconnected items. Pad/net topology stayed identical across all 2,224 PCB pads.
 
 ## Remaining
 

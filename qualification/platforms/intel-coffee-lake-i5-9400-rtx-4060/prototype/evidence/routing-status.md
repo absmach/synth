@@ -6,9 +6,9 @@ The single canonical candidate remains the tracked 14-layer Synth source and KiC
 
 ## Latest KiCad DRC
 
-KiCad 10.0.9 was rerun with zone refill and all track errors on the exact tracked PCB after updating its project footprint libraries. It reports 25 error-severity violations, 53 warnings, and three unconnected GND-zone items. A bounded KRT reroute of `HDMI_DDC_HIGH_SCL` cleared both shorts to J14 pads 13 and 14. The two +3V3 escape segments that were below the declared 0.10 mm minimum are now 0.10 mm. J10 EPS ground pad 2 now uses a solid zone connection; this removed its starved-thermal finding, but the three separate ground-zone unconnected findings remain. The current DRC JSON is `kicad-drc.json`; its hash is recorded in `netlist-parity.json`.
+KiCad 10.0.9 was rerun with zone refill and all track errors on the exact tracked PCB after updating its project footprint libraries. It reports 22 error-severity violations, 53 warnings, and three unconnected GND-zone items. Bounded KRT reroutes of `HDMI_DDC_HIGH_SCL` and `PCH_PWROK` cleared both HDMI shorts and the PCH_PWROK clearance/mask findings. The two +3V3 escape segments that were below the declared 0.10 mm minimum are now 0.10 mm. J10 EPS ground pad 2 now uses a solid zone connection; this removed its starved-thermal finding, but the three separate ground-zone unconnected findings remain. The current DRC JSON is `kicad-drc.json`; its hash is recorded in `netlist-parity.json`.
 
-Other errors include 11 clearances, seven hole-clearance findings, four solder-mask bridges, and three courtyard overlaps. The remaining concrete hotspots are the PCH BD49 escape, Q1/L10 vias, net_44/net_63 clearances, and regulator/inductor courtyards. Do not treat routing completion or zero unconnected nets as manufacturing clearance.
+Other errors include nine clearances, seven hole-clearance findings, three solder-mask bridges, and three courtyard overlaps. The remaining concrete hotspots are the PCH_SLP_S3_N escape, Q1/L10 vias, net_44/net_63 clearances, and regulator/inductor courtyards. Do not treat routing completion or zero unconnected nets as manufacturing clearance.
 
 ## Routing and circuit status
 
