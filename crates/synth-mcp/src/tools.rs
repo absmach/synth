@@ -12905,6 +12905,12 @@ mod import_project_tests {
             "each pad set gets its own footprint copy: {imported}"
         );
         assert_ne!(written[0]["path"], written[1]["path"]);
+        for copy in written {
+            assert_ne!(
+                copy["footprint"], "Resistor_SMD:R_0603_1608Metric",
+                "a copy must not stand in for the library's footprint: {imported}"
+            );
+        }
     }
 
     /// A footprint id is untrusted text that becomes a TOML string and a file

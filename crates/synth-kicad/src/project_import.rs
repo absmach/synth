@@ -890,10 +890,19 @@ fn copy_board_footprint(
     report: &mut ImportReport,
     force_copy: bool,
 ) -> String {
-    if !force_copy && footprint_in_kicad_library(&footprint.lib_id) {
+    let in_library = footprint_in_kicad_library(&footprint.lib_id);
+    if in_library && !force_copy {
         return footprint.lib_id.clone();
     }
     let (library, base) = footprint_copy_id(&footprint.lib_id);
+    // The user's footprints are searched before KiCad's. Under the library's
+    // own name the copy would stand in for the library's footprint on every
+    // board that uses it.
+    let base = if in_library {
+        format!("{base}_board")
+    } else {
+        base
+    };
     let dir = footprint_copy_dir(user_registry).join(format!("{library}.pretty"));
     let refuse = |report: &mut ImportReport, lib_id: String, detail: String| {
         report.warn("W-SYNTH-KICAD-106", "footprint", &footprint.lib_id, detail);
@@ -1031,11 +1040,23 @@ fn pad_key(pad: &str) -> String {
         .unwrap_or_default();
     // Keep every other pad field verbatim. In particular this retains custom
     // pad primitives, round-rectangle/chamfer settings, clearances, and mask
-    // and paste margins. Nets and UUIDs belong to the board instance, not the
-    // reusable footprint definition.
+    // and paste margins. Nets, ids and the schematic pin a pad stands for
+    // belong to the board instance, not the reusable footprint definition: two
+    // different chips in one package have the same pads.
     let other = without_list_children(
         pad,
-        &["at", "size", "drill", "offset", "layers", "net", "uuid"],
+        &[
+            "at",
+            "size",
+            "drill",
+            "offset",
+            "layers",
+            "net",
+            "uuid",
+            "tstamp",
+            "pinfunction",
+            "pintype",
+        ],
     )
     .unwrap_or_else(|| pad.to_string());
     format!(
@@ -3547,6 +3568,21 @@ mod tests {
         assert_eq!(super::trim_retraced_edges(&ring), ring[..4]);
         ring[4].x_nm = 1;
         assert_eq!(super::trim_retraced_edges(&ring), ring);
+    }
+
+    #[test]
+    fn what_a_pad_is_wired_to_does_not_make_another_footprint() {
+        // Two chips in one package, and the per-pad ids of a KiCad 6 board.
+        let pad = "(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\")";
+        let board = board_of_holes(&[
+            &format!("{pad} (net 1 \"A\") (pinfunction \"OUT\") (pintype \"output\") (tstamp a1))"),
+            &format!("{pad} (net 2 \"B\") (pinfunction \"A0\") (pintype \"input\") (tstamp b2))"),
+        ]);
+        assert_eq!(
+            pad_signature(&board.footprints[0]),
+            pad_signature(&board.footprints[1])
+        );
+        assert!(super::differing_pad_signatures(&board).is_empty());
     }
 
     #[test]
