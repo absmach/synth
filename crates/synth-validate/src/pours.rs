@@ -178,7 +178,7 @@ fn polygon_area_mm2(points: &[(f64, f64)]) -> f64 {
 
 /// Whether any pair of non-adjacent outline edges intersects. A repeated
 /// closing vertex is accepted as a conventional way to write a closed ring.
-fn polygon_self_intersects(points: &[(f64, f64)]) -> bool {
+pub fn polygon_self_intersects(points: &[(f64, f64)]) -> bool {
     let count = if points.len() > 3 && same_point(points[0], points[points.len() - 1]) {
         points.len() - 1
     } else {

@@ -3131,13 +3131,13 @@ fn import_pours(
         }
         // The reader repeats each outline once per layer; one copy is enough.
         let first_layer = zone.outlines.first().map(|(layer, _)| layer.clone());
-        let mut loops: Vec<&Vec<synth_drc::pcb_read::Point>> = zone
+        let raw_loops: Vec<&Vec<synth_drc::pcb_read::Point>> = zone
             .outlines
             .iter()
             .filter(|(layer, _)| Some(layer) == first_layer.as_ref())
             .map(|(_, points)| points)
             .collect();
-        if loops.is_empty() {
+        if raw_loops.is_empty() {
             report.warn(
                 CODE,
                 "zone",
@@ -3149,10 +3149,30 @@ fn import_pours(
             );
             continue;
         }
+        let mut loops: Vec<Vec<synth_drc::pcb_read::Point>> = Vec::new();
+        for raw_loop in raw_loops {
+            let parts = clean_pour_loops(raw_loop);
+            if parts.is_empty() {
+                report.warn(
+                    CODE,
+                    "zone",
+                    &label,
+                    format!(
+                        "an outline of the zone on {} encloses no area; it was not imported",
+                        layers.join(", ")
+                    ),
+                );
+            } else {
+                loops.extend(parts);
+            }
+        }
+        if loops.is_empty() {
+            continue;
+        }
         // KiCad writes a cutout as one more polygon of the zone. The largest
         // loop is the outline; a loop inside it is a hole in it.
         loops.sort_by(|a, b| area(b).total_cmp(&area(a)));
-        let outer = to_mm(loops[0]);
+        let outer = to_mm(&loops[0]);
         let (holes, islands): (Vec<_>, Vec<_>) = loops[1..].iter().partition(|inner| {
             let both = polygon_union_area(&[outer.clone(), to_mm(inner)]);
             both <= polygon_union_area(std::slice::from_ref(&outer)) + POUR_AREA_EPSILON_MM2
@@ -3199,6 +3219,18 @@ fn import_pours(
                 );
                 continue;
             }
+            if synth_validate::pours::polygon_self_intersects(&to_mm(polygon)) {
+                report.warn(
+                    CODE,
+                    "zone",
+                    &label,
+                    format!(
+                        "an outline of the zone on {} crosses itself, which a `pour` cannot express; it was not imported",
+                        layers.join(", ")
+                    ),
+                );
+                continue;
+            }
             if let Some(outline) = outline {
                 let both = polygon_union_area(&[outline.polygon.clone(), to_mm(polygon)]);
                 if both >= board_area + area(polygon) - POUR_AREA_EPSILON_MM2 {
@@ -3217,7 +3249,7 @@ fn import_pours(
             out.insert(ImportedPour {
                 net: net.to_string(),
                 layers: layers.clone(),
-                polygon: trim_retraced_edges(polygon),
+                polygon: polygon.clone(),
             });
         }
     }
@@ -3267,6 +3299,86 @@ fn trim_retraced_edges(points: &[synth_drc::pcb_read::Point]) -> Vec<synth_drc::
         }
     }
     ring
+}
+
+/// Split a zone outline where it touches itself, without what it retraces.
+///
+/// A hand-drawn outline can lead into a cutout along a slit of no width and
+/// back out through the same corner, or pinch to a point. KiCad fills what is
+/// inside; a `pour` has to be a simple ring, so each loop becomes its own.
+fn clean_pour_loops(raw: &[synth_drc::pcb_read::Point]) -> Vec<Vec<synth_drc::pcb_read::Point>> {
+    let mut pending = vec![raw.to_vec()];
+    let mut cleaned = Vec::new();
+    while let Some(mut ring) = pending.pop() {
+        ring = trim_retraced_edges(&ring);
+        if ring.len() < 3 {
+            continue;
+        }
+        if let Some((i, j)) = repeated_pour_vertex(&ring) {
+            let first = ring[i..j].to_vec();
+            let mut second = Vec::with_capacity(ring.len() - (j - i));
+            second.extend_from_slice(&ring[..i]);
+            second.extend_from_slice(&ring[j..]);
+            pending.push(second);
+            pending.push(first);
+            continue;
+        }
+        if let Some((edge_index, point)) = mid_edge_pour_touch(&ring) {
+            ring.insert(edge_index + 1, point);
+            pending.push(ring);
+            continue;
+        }
+        cleaned.push(ring);
+    }
+    cleaned
+}
+
+/// First pair of distinct indices `(i, j)` (`i < j`) sharing the same vertex.
+fn repeated_pour_vertex(ring: &[synth_drc::pcb_read::Point]) -> Option<(usize, usize)> {
+    for i in 0..ring.len() {
+        for j in (i + 2)..ring.len() {
+            if i == 0 && j + 1 == ring.len() {
+                continue;
+            }
+            if ring[i] == ring[j] {
+                return Some((i, j));
+            }
+        }
+    }
+    None
+}
+
+/// Find a non-neighboring vertex lying strictly inside edge `i -> i + 1`,
+/// so inserting it creates an explicit pinch vertex that splits the ring into
+/// two strictly smaller loops on the next pass.
+fn mid_edge_pour_touch(
+    ring: &[synth_drc::pcb_read::Point],
+) -> Option<(usize, synth_drc::pcb_read::Point)> {
+    let len = ring.len();
+    if len < 5 {
+        return None;
+    }
+    for i in 0..len {
+        let a = ring[i];
+        let b = ring[(i + 1) % len];
+        let abx = i128::from(b.x_nm) - i128::from(a.x_nm);
+        let aby = i128::from(b.y_nm) - i128::from(a.y_nm);
+        for (k, &v) in ring.iter().enumerate() {
+            if k == (i + len - 1) % len || k == i || k == (i + 1) % len || k == (i + 2) % len {
+                continue;
+            }
+            let avx = i128::from(v.x_nm) - i128::from(a.x_nm);
+            let avy = i128::from(v.y_nm) - i128::from(a.y_nm);
+            let vbx = i128::from(b.x_nm) - i128::from(v.x_nm);
+            let vby = i128::from(b.y_nm) - i128::from(v.y_nm);
+            let cross = abx * avy - aby * avx;
+            let between = avx * vbx + avy * vby;
+            if cross.abs() <= 1 && between > 0 {
+                return Some((i, v));
+            }
+        }
+    }
+    None
 }
 
 /// Below this an area is none: one square micrometre, and the slack the

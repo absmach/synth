@@ -526,3 +526,82 @@ fn a_pour_gives_way_to_the_imported_zone_it_was_read_from() {
         assert!(zones_on(&text, net).is_empty(), "{net}: {text}");
     }
 }
+
+#[test]
+fn imported_zones_strip_corner_spikes_split_keyholes_and_skip_bow_ties() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .canonicalize()
+        .unwrap();
+    let registry = synth_registry::load_dir(&root.join("registry").join("parts")).unwrap();
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let base = std::fs::read_to_string(root.join("fixtures/kicad-import/split_layer.kicad_pcb"))
+        .expect("the fixture reads");
+    // Three hand-drawn zone hazards on net 4 ("VREF") on F.Cu:
+    // 1. A 10 nm closing-corner overshoot whisker.
+    // 2. A keyhole-slit cutout bridging in and back out through (102, 93).
+    // 3. A twisted bow-tie quad whose opposite edges cross.
+    let extra_zones = r#"
+  (zone (net 4) (net_name "VREF") (layer "F.Cu") (uuid "00000000-0000-0000-0000-000000000901")
+    (connect_pads (clearance 0.2))
+    (min_thickness 0.2)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+    (polygon (pts (xy 102 83) (xy 108 83) (xy 108 87) (xy 102 87) (xy 102 82.99999))))
+  (zone (net 4) (net_name "VREF") (layer "F.Cu") (uuid "00000000-0000-0000-0000-000000000902")
+    (connect_pads (clearance 0.2))
+    (min_thickness 0.2)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+    (polygon (pts
+      (xy 102 90) (xy 110 90) (xy 110 96) (xy 102 96)
+      (xy 102 93) (xy 104 93) (xy 104 92) (xy 106 92)
+      (xy 106 94) (xy 104 94) (xy 104 93) (xy 102 93))))
+  (zone (net 4) (net_name "VREF") (layer "F.Cu") (uuid "00000000-0000-0000-0000-000000000903")
+    (connect_pads (clearance 0.2))
+    (min_thickness 0.2)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))
+    (polygon (pts (xy 128 83) (xy 132 83) (xy 128 87) (xy 132 87))))
+)"#;
+    let trimmed = base.trim_end();
+    let mutated = format!("{}{extra_zones}\n", &trimmed[..trimmed.len() - 1]);
+    let board_path = dir.path().join("hazards.kicad_pcb");
+    std::fs::write(&board_path, mutated).expect("the mutated board writes");
+
+    let project = dir.path().join("project");
+    let parts = dir.path().join("parts");
+    let report = synth_kicad::import_kicad_project(&synth_kicad::ProjectImportRequest {
+        board: &board_path,
+        schematic: None,
+        out_dir: &project,
+        registry: &registry,
+        user_registry: Some(&parts),
+    })
+    .expect("the board imports");
+    let source = std::fs::read_to_string(project.join("hazards.synth")).expect("the source reads");
+    assert!(
+        source.contains(
+            "  pour \"VREF\" {\n    polygon (102mm, 83mm) (108mm, 83mm) (108mm, 87mm) (102mm, 87mm)\n    layers \"F.Cu\"\n  }"
+        ),
+        "corner spike was not stripped:\n{source}"
+    );
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "W-SYNTH-KICAD-109" && d.title.contains("crosses itself")),
+        "bow-tie zone was not reported: {:?}",
+        report.diagnostics
+    );
+
+    let parse = synth_parser::parse(&source, "hazards.synth");
+    assert!(!parse.has_errors(), "{:?}\n{source}", parse.diagnostics);
+    let lowered = synth_ir::lower(&parse.ast.unwrap(), &registry, "hazards.synth");
+    let board = lowered
+        .board
+        .unwrap_or_else(|| panic!("{:?}", lowered.diagnostics));
+    let refused: Vec<_> = synth_validate::run_erc(&board, "hazards.synth")
+        .into_iter()
+        .filter(|d| d.code == "E-SYNTH-POUR-001")
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}");
+}
