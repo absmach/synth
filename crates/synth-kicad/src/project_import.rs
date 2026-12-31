@@ -1411,24 +1411,6 @@ const COURTYARD_JOIN: f64 = 100.0;
 /// in hundredths of a millimetre.
 type Stroke = (usize, usize, (i32, i32), (i32, i32));
 
-/// `body` with its courtyards made into closed outlines.
-///
-/// A courtyard is the closed outline a part keeps other parts out of. Old
-/// and home-made footprints often draw it some other way: three sides of a
-/// module with the fourth undrawn, corners that stop short of each other,
-/// or a closed box with a cross through it to mark an antenna's keep-out.
-/// KiCad reports each placed copy of such a footprint as an error, on a board
-/// that has nothing wrong with it. The copy Synth keeps is put right:
-///
-/// - lines that run from one loose end to another across an outline that is
-///   closed without them (the cross) are left out;
-/// - otherwise each loose end is joined to the loose end nearest to it with
-///   a straight line, which is the side the drawing left out.
-///
-/// A loose end is a point where an odd number of lines end. Nothing is done
-/// for a layer with none, with an odd number of them, or with lines that
-/// span no area; and arcs written the old way, by centre and angle, are not
-/// followed.
 /// Corners of a courtyard that miss each other by less than this are one
 /// corner, in millimetres.
 const COURTYARD_WELD_MM: f64 = 0.02;
@@ -1516,6 +1498,24 @@ fn with_welded_courtyards(body: &str) -> String {
     body
 }
 
+/// `body` with its courtyards made into closed outlines.
+///
+/// A courtyard is the closed outline a part keeps other parts out of. Old
+/// and home-made footprints often draw it some other way: three sides of a
+/// module with the fourth undrawn, corners that stop short of each other,
+/// or a closed box with a cross through it to mark an antenna's keep-out.
+/// KiCad reports each placed copy of such a footprint as an error, on a board
+/// that has nothing wrong with it. The copy Synth keeps is put right:
+///
+/// - lines that run from one loose end to another across an outline that is
+///   closed without them (the cross) are left out;
+/// - otherwise each loose end is joined to the loose end nearest to it with
+///   a straight line, which is the side the drawing left out.
+///
+/// A loose end is a point where an odd number of lines end. Nothing is done
+/// for a layer with none, with an odd number of them, or with lines that
+/// span no area; and arcs written the old way, by centre and angle, are not
+/// followed.
 fn with_closed_courtyards(body: &str) -> String {
     let mut body = body.trim_end().to_string();
     for layer in ["F.CrtYd", "B.CrtYd"] {
