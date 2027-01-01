@@ -1101,6 +1101,7 @@ mod tests {
             allow_via_in_pad: true,
             process_fills_via_in_pad: true,
             process_offers_double_sided_assembly: false,
+            process_offers_castellated_holes: false,
             via_in_pad_land_extra_nm: 150_000,
             via_in_pad_min_drill_nm: 0,
             min_copper_to_edge_nm: 150_000,

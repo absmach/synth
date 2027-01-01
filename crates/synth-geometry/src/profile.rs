@@ -150,6 +150,10 @@ pub struct ManufacturerProfile {
     /// the two sides, and this says whether the tier's assembly offers it.
     #[serde(default)]
     pub double_sided_assembly: bool,
+    /// The smallest plated hole the process cuts in half at the board's edge,
+    /// in nanometers, or `0` where it offers no castellated holes.
+    #[serde(default)]
+    pub castellated_min_drill_nm: i64,
     /// How far a filled and capped via's land exceeds its drill, in
     /// nanometers, or `0` where the process does not offer via-in-pad.
     ///
@@ -722,6 +726,10 @@ impl ManufacturerProfile {
             // true for the Standard PCBA tier; a board that orders Economic PCBA
             // cannot place both sides. Both pages were read on 2026-12-07.
             double_sided_assembly: true,
+            // Source: JLCPCB's PCB capabilities
+            // (https://jlcpcb.com/capabilities/Capabilities), "Castellated holes":
+            // 0.60 mm minimum diameter.
+            castellated_min_drill_nm: mm_to_nm(0.6),
             via_in_pad_land_extra_nm: 0,
             via_in_pad_min_drill_nm: 0,
         }
@@ -769,6 +777,7 @@ impl ManufacturerProfile {
             voltage_clearance: VoltageClearanceRules::default(),
             via_in_pad: false,
             double_sided_assembly: false,
+            castellated_min_drill_nm: 0,
             via_in_pad_land_extra_nm: 0,
             via_in_pad_min_drill_nm: 0,
         }
@@ -813,6 +822,7 @@ impl ManufacturerProfile {
             voltage_clearance: VoltageClearanceRules::default(),
             via_in_pad: false,
             double_sided_assembly: false,
+            castellated_min_drill_nm: 0,
             via_in_pad_land_extra_nm: 0,
             via_in_pad_min_drill_nm: 0,
         }
@@ -856,6 +866,11 @@ impl ManufacturerProfile {
     /// tier, so a board that orders Economic PCBA must not rely on this.
     pub const OFFERING_DOUBLE_SIDED_ASSEMBLY: &'static [&'static str] =
         &["jlc-standard", "jlc-filled-via", "jlc-advanced"];
+
+    /// The built-in profiles that cut plated holes in half at the board's edge.
+    /// The test beside this keeps it true.
+    pub const OFFERING_CASTELLATED_HOLES: &'static [&'static str] =
+        &["jlc-standard", "jlc-filled-via", "jlc-advanced", "jlc-hdi"];
 
     /// JLCPCB's advanced tier: the filled-via process plus the 0.2 mm
     /// minimum via hole, which JLCPCB offers on four- and six-layer builds
@@ -1237,6 +1252,7 @@ impl ManufacturerProfile {
             ir_drop_budget_mv: raw.ir_drop_budget_mv,
             via_in_pad: raw.via_in_pad,
             double_sided_assembly: raw.double_sided_assembly,
+            castellated_min_drill_nm: mm_to_nm(raw.castellated_min_drill_mm),
             microvia_drill_nm: mm_to_nm(raw.microvia_drill_mm),
             microvia_diameter_nm: mm_to_nm(raw.microvia_diameter_mm),
             via_in_pad_land_extra_nm: mm_to_nm(raw.via_in_pad_land_extra_mm),
@@ -1356,6 +1372,8 @@ struct TomlProfile {
     via_in_pad: bool,
     #[serde(default)]
     double_sided_assembly: bool,
+    #[serde(default)]
+    castellated_min_drill_mm: f64,
     /// Absent means no via-in-pad land allowance.
     #[serde(default)]
     via_in_pad_land_extra_mm: f64,
@@ -1704,6 +1722,26 @@ min_drill_to_copper_mm = 0.25
         assert_eq!(p.min_drill_diameter_nm, mm_to_nm(0.4));
         assert_eq!(p.min_annular_ring_nm, mm_to_nm(0.15));
         assert_eq!(p.min_drill_to_copper_nm, mm_to_nm(0.25));
+    }
+
+    /// As below, for `OFFERING_CASTELLATED_HOLES`.
+    #[test]
+    fn the_list_of_profiles_offering_castellated_holes_is_true() {
+        for profile in [
+            ManufacturerProfile::jlc_standard(),
+            ManufacturerProfile::jlc_filled_via(),
+            ManufacturerProfile::jlc_advanced(),
+            ManufacturerProfile::from_name("jlc-hdi"),
+            ManufacturerProfile::pcbway_standard(),
+            ManufacturerProfile::oshpark_4layer(),
+        ] {
+            assert_eq!(
+                profile.castellated_min_drill_nm > 0,
+                ManufacturerProfile::OFFERING_CASTELLATED_HOLES.contains(&profile.name.as_str()),
+                "{}",
+                profile.name
+            );
+        }
     }
 
     /// A profile that offers two-sided assembly and is missing from

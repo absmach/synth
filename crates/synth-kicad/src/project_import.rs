@@ -312,6 +312,7 @@ pub fn import_kicad_project(
     }
     report.layers = u32::try_from(layers).unwrap_or(u32::MAX);
     name_footprints(&mut board, &mut report);
+    let castellated = mark_castellated_pads(&mut board);
     leave_boundary_to_the_board(&mut board);
 
     refuse_occupied(request.out_dir)?;
@@ -321,7 +322,13 @@ pub fn import_kicad_project(
     })?;
 
     let generated_dir = generated_dir(request);
-    let mut matched = match_parts(&board, request.registry, &generated_dir, &mut report)?;
+    let mut matched = match_parts(
+        &board,
+        request.registry,
+        &generated_dir,
+        &castellated,
+        &mut report,
+    )?;
     if let Some(schematic_path) = request.schematic {
         let drawing = schematic::read(schematic_path, &mut report);
         report.schematic = Some(schematic_path.display().to_string());
@@ -586,6 +593,7 @@ fn match_parts<'a>(
     board: &'a PcbBoard,
     registry: &'a synth_registry::Registry,
     generated_dir: &Path,
+    castellated: &BTreeSet<usize>,
     report: &mut ImportReport,
 ) -> Result<MatchedBoard<'a>, ProjectImportError> {
     let mut matched = MatchedBoard {
@@ -615,12 +623,13 @@ fn match_parts<'a>(
 
         // A part turned past a quarter turn needs a copy of its own to
         // carry the rest of the turn, which a registry part cannot.
-        let odd_turn = is_odd_turn(footprint);
+        // So does one on the board's edge, whose pads are cut through.
+        let own_copy = is_odd_turn(footprint) || castellated.contains(&footprint_index);
         let variant_pads = variant_signatures.get(&footprint_index);
         // Do not match a stock or registry part when another instance under
         // this id has different pads: exporting that part would restore its
         // library pads and lose the board's per-instance geometry.
-        let match_result = if odd_turn || variant_pads.is_some() {
+        let match_result = if own_copy || variant_pads.is_some() {
             None
         } else {
             find_part(footprint, registry).filter(|(part, how)| {
@@ -669,7 +678,7 @@ fn match_parts<'a>(
                     footprint,
                     generated_dir,
                     report,
-                    odd_turn || variant_pads.is_some(),
+                    own_copy || variant_pads.is_some(),
                 );
                 known.push((pads, id.clone()));
                 id
@@ -1523,6 +1532,97 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
         escape(name),
         body.trim_end()
     ))
+}
+
+/// Mark the pads the board's edge cuts through as castellated, and name the
+/// footprints that have them.
+///
+/// A plated hole with the edge through it is half a hole on the finished
+/// board: a pad to solder the board down by. KiCad has a property that says so
+/// and holds such a pad to no edge clearance, but boards drawn before it, or
+/// without it, leave the pad unmarked. The flat pads of the same pin drawn
+/// over the hole are the same piece of copper.
+fn mark_castellated_pads(board: &mut PcbBoard) -> BTreeSet<usize> {
+    const MARK: &str = "(property pad_prop_castellated)";
+    let mut marked = BTreeSet::new();
+    for (index, footprint) in board.footprints.iter_mut().enumerate() {
+        let halves = holes_on_the_edge(footprint, &board.edge_cuts);
+        if halves.is_empty() {
+            continue;
+        }
+        let cut: Vec<bool> = footprint
+            .pads
+            .iter()
+            .map(|pad| {
+                let (sin, cos) = pad.angle_deg.to_radians().sin_cos();
+                halves.iter().any(|(number, hole)| {
+                    let (dx, dy) = (hole.0 - pad.at.x_mm(), hole.1 - pad.at.y_mm());
+                    let (x, y) = (dx * cos - dy * sin, dx * sin + dy * cos);
+                    *number == pad.number
+                        && x.abs() <= synth_geometry::nm_to_mm(pad.size_nm.0) / 2.0
+                        && y.abs() <= synth_geometry::nm_to_mm(pad.size_nm.1) / 2.0
+                })
+            })
+            .collect();
+        let source = &footprint.source;
+        let mut spans = Vec::new();
+        let mut from = 0;
+        while let Some(found) = source[from..].find("(pad ") {
+            let start = from + found;
+            let Some(end) = list_end(source, start) else {
+                break;
+            };
+            spans.push((start, end));
+            from = end;
+        }
+        // The text and the pads read from it must be the same list.
+        if spans.len() != cut.len() {
+            continue;
+        }
+        let mut text = source.clone();
+        for ((start, end), _) in spans.iter().zip(&cut).rev().filter(|(_, cut)| **cut) {
+            let pad = &source[*start..*end];
+            if let Some(at) = pad.find("(layers ").filter(|_| !pad.contains("pad_prop_")) {
+                text.insert_str(start + at, &format!("{MARK} "));
+            }
+        }
+        footprint.source = text;
+        marked.insert(index);
+    }
+    marked
+}
+
+/// The pin number and centre, in mm, of each plated hole of `footprint` that
+/// one of the board's `edges` runs through.
+fn holes_on_the_edge<'a>(
+    footprint: &'a Footprint,
+    edges: &[(synth_drc::pcb_read::Point, synth_drc::pcb_read::Point)],
+) -> Vec<(&'a str, (f64, f64))> {
+    footprint
+        .pads
+        .iter()
+        .filter(|pad| pad.kind == "thru_hole" && pad.drill_nm.0 > 0)
+        .map(|pad| (pad, (pad.at.x_mm(), pad.at.y_mm())))
+        .filter(|(pad, hole)| {
+            let radius = synth_geometry::nm_to_mm(pad.drill_nm.0.min(pad.drill_nm.1)) / 2.0;
+            edges.iter().any(|(a, b)| {
+                distance_to_edge(*hole, (a.x_mm(), a.y_mm()), (b.x_mm(), b.y_mm())) < radius
+            })
+        })
+        .map(|(pad, hole)| (pad.number.as_str(), hole))
+        .collect()
+}
+
+/// How far `point` is from the straight edge between `a` and `b`, in mm.
+fn distance_to_edge(point: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx * dx + dy * dy;
+    let along = if length > 0.0 {
+        (((point.0 - a.0) * dx + (point.1 - a.1) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (point.0 - a.0 - along * dx).hypot(point.1 - a.1 - along * dy)
 }
 
 /// Take out of each footprint what it draws of the board's boundary.
@@ -2801,6 +2901,13 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
         };
     if !filled.is_empty() {
         let _ = writeln!(out, "  requires via_in_pad");
+    }
+    if board
+        .footprints
+        .iter()
+        .any(|footprint| !holes_on_the_edge(footprint, &board.edge_cuts).is_empty())
+    {
+        let _ = writeln!(out, "  requires castellated_holes");
     }
     if let Some(outline) = outline {
         match outline.rectangle {
@@ -5118,6 +5225,41 @@ mod tests {
         let (loops, open) = outline_loops(&board.edge_cuts);
         assert_eq!((loops.len(), open), (1, 0));
         assert_eq!(loops[0].len(), 400);
+    }
+
+    /// The edge at y = 10 runs through the holes of `J1` and misses `J2`'s.
+    #[test]
+    fn a_plated_hole_the_edge_runs_through_is_a_castellated_pad() {
+        let header = |name: &str, y: f64| {
+            format!(
+                "(footprint \"Lib:Header\" (layer \"F.Cu\") (at 5 {y})\n  \
+                 (property \"Reference\" \"{name}\" (at 0 0) (layer \"F.SilkS\"))\n  \
+                 (pad \"1\" thru_hole circle (at 0 0) (size 2 2) (drill 1) (layers \"*.Cu\"))\n  \
+                 (pad \"1\" smd rect (at 0 0.5) (size 2 1.5) (layers \"F.Cu\"))\n  \
+                 (pad \"2\" smd rect (at 3 0) (size 1 1) (layers \"F.Cu\")))"
+            )
+        };
+        let mut board = PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n{}\n{}\n\
+             (gr_line (start 0 10) (end 20 10) (layer \"Edge.Cuts\")))",
+            header("J1", 10.2),
+            header("J2", 11.0),
+        ))
+        .expect("the board parses");
+        let marked = super::mark_castellated_pads(&mut board);
+        assert_eq!(marked.into_iter().collect::<Vec<_>>(), [0]);
+        let marks = |index: usize| {
+            let source = &board.footprints[index].source;
+            source.matches("pad_prop_castellated").count()
+        };
+        assert_eq!(
+            (marks(0), marks(1)),
+            (2, 0),
+            "pin 1's hole and its flat pad"
+        );
+        let module = footprint_module(&board.footprints[0], "Header").expect("a copy");
+        assert_eq!(module.matches("(property pad_prop_castellated)").count(), 2);
     }
 
     #[test]

@@ -595,6 +595,10 @@ pub struct EscapeRequest {
 /// this board is permitted to use one. Conflating them is how a board ends up
 /// approved for a process that would bridge it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one process the fabricator does or does not offer"
+)]
 pub struct FabricationPolicy {
     /// Permit vias inside SMD pads. Defaults to false: a board that has not
     /// been explicitly approved for via-in-pad is not one.
@@ -617,6 +621,9 @@ pub struct FabricationPolicy {
     /// offered".
     #[serde(default)]
     pub process_offers_double_sided_assembly: bool,
+    /// Whether the process cuts plated holes in half at the board's edge.
+    #[serde(default)]
+    pub process_offers_castellated_holes: bool,
     /// How far a filled and capped via's land exceeds its drill, in
     /// nanometres, from the manufacturer profile; `0` where the process does
     /// not offer via-in-pad.
@@ -672,6 +679,7 @@ impl Default for FabricationPolicy {
             allow_via_in_pad: false,
             process_fills_via_in_pad: false,
             process_offers_double_sided_assembly: false,
+            process_offers_castellated_holes: false,
             via_in_pad_land_extra_nm: 0,
             via_in_pad_min_drill_nm: 0,
             min_track_width_nm: 127_000,
@@ -698,6 +706,7 @@ impl FabricationPolicy {
             allow_via_in_pad: false,
             process_fills_via_in_pad: profile.via_in_pad,
             process_offers_double_sided_assembly: profile.double_sided_assembly,
+            process_offers_castellated_holes: profile.castellated_min_drill_nm > 0,
             via_in_pad_land_extra_nm: profile.via_in_pad_land_extra_nm,
             via_in_pad_min_drill_nm: profile.via_in_pad_min_drill_nm,
             min_track_width_nm: profile.min_trace_width_nm,
@@ -778,6 +787,9 @@ impl RouteRequest {
                 synth_ir::ProcessRequirement::ViaInPad => self.policy.grant_via_in_pad(),
                 synth_ir::ProcessRequirement::DoubleSidedAssembly => {
                     self.policy.process_offers_double_sided_assembly
+                }
+                synth_ir::ProcessRequirement::CastellatedHoles => {
+                    self.policy.process_offers_castellated_holes
                 }
             };
             if !granted {

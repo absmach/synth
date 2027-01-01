@@ -656,6 +656,9 @@ pub enum ProcessRequirement {
     /// The assembly house places parts on both sides of the board. A board
     /// that asks for it is placed with its parts split between top and bottom.
     DoubleSidedAssembly,
+    /// The fabricator cuts the board through a row of plated holes, leaving
+    /// half of each as a pad on the edge, so the board solders onto another.
+    CastellatedHoles,
 }
 
 impl ProcessRequirement {
@@ -665,6 +668,7 @@ impl ProcessRequirement {
         match name {
             "via_in_pad" => Some(Self::ViaInPad),
             "double_sided_assembly" => Some(Self::DoubleSidedAssembly),
+            "castellated_holes" => Some(Self::CastellatedHoles),
             _ => None,
         }
     }
@@ -675,12 +679,17 @@ impl ProcessRequirement {
         match self {
             Self::ViaInPad => "via_in_pad",
             Self::DoubleSidedAssembly => "double_sided_assembly",
+            Self::CastellatedHoles => "castellated_holes",
         }
     }
 
     /// Every requirement this build knows, for the "expected one of" list
     /// an unknown name is reported against.
-    pub const ALL: &'static [Self] = &[Self::ViaInPad, Self::DoubleSidedAssembly];
+    pub const ALL: &'static [Self] = &[
+        Self::ViaInPad,
+        Self::DoubleSidedAssembly,
+        Self::CastellatedHoles,
+    ];
 }
 
 /// A standard schematic page, selectable per design with
