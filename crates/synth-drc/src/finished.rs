@@ -58,10 +58,11 @@ pub fn check_finished_placement(board: &Board, finished: &FinishedPlacement) -> 
 /// Courtyards that meet, and pins that come through under a part on the other
 /// side. Code: `E-SYNTH-DRC-008`.
 ///
-/// Where the board's file draws both courtyards on one side, KiCad judges them
-/// beside this, by their true shapes and with the design's `override`s; the
-/// boxes round them, compared here, would only add overlaps that are not
-/// there. A courtyard nobody gives is no ground to fault anything, and pads
+/// Where the board's file draws both courtyards, KiCad judges them beside this,
+/// on one side (`courtyards_overlap`) and through the board (`pth_inside_courtyard`
+/// and `npth_inside_courtyard`), by their true shapes and with the design's
+/// `override`s; the boxes round them, compared here, would only add overlaps
+/// that are not there. A courtyard nobody gives is no ground to fault anything, and pads
 /// that touch are KiCad's to find, which knows their nets and shapes.
 fn check_courtyards(board: &Board, finished: &FinishedPlacement) -> Vec<Violation> {
     let known = |c: &synth_ir::Component| {
@@ -70,8 +71,8 @@ fn check_courtyards(board: &Board, finished: &FinishedPlacement) -> Vec<Violatio
             .is_some_and(|part| synth_layout::known_courtyard(part).is_some())
     };
     let drawn = |c: &synth_ir::Component| finished.drawn_courtyards.contains(&c.refdes);
-    crate::rules::check_courtyards(board, &finished.placement, |a, b, same_side| {
-        known(a) && known(b) && !(same_side && drawn(a) && drawn(b))
+    crate::rules::check_courtyards(board, &finished.placement, |a, b, _| {
+        known(a) && known(b) && !(drawn(a) && drawn(b))
     })
 }
 
@@ -317,6 +318,18 @@ mod tests {
         placed.drawn_courtyards.insert("R1".into());
         assert_eq!(codes(&check_finished_placement(&board, &placed)), meets);
         placed.drawn_courtyards.insert("TP1".into());
+        assert!(check_finished_placement(&board, &placed).is_empty());
+    }
+
+    #[test]
+    fn pins_through_the_board_are_left_to_kicad_where_the_file_draws_both_courtyards() {
+        let board = design("  requires double_sided_assembly");
+        let under_j1 = ("R1", (20.0, 36.5), Rotation::Zero, Layer::Bottom);
+        let mut placed = finished(&board, &[under_j1]);
+        placed.drawn_courtyards.insert("J1".into());
+        let meets = vec!["E-SYNTH-DRC-008"];
+        assert_eq!(codes(&check_finished_placement(&board, &placed)), meets);
+        placed.drawn_courtyards.insert("R1".into());
         assert!(check_finished_placement(&board, &placed).is_empty());
     }
 
