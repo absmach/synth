@@ -6339,6 +6339,27 @@ fn print_signal_integrity(violations: &[synth_drc::Violation]) -> usize {
     blocking
 }
 
+/// Whether the design's `override`s accept this placement finding, as they
+/// accept KiCad's finding of the same fault. Pads that touch are never theirs
+/// to accept.
+fn accepted_by_design(
+    overrides: &[synth_router::contract::OverriddenFinding],
+    finding: &synth_drc::Violation,
+) -> bool {
+    let code = if finding.code != "E-SYNTH-DRC-008" {
+        return false;
+    } else if finding.message.ends_with("courtyards overlap") {
+        "courtyards_overlap"
+    } else if finding.message.contains("pins come through") {
+        "pth_inside_courtyard"
+    } else {
+        return false;
+    };
+    overrides
+        .iter()
+        .any(|accepted| accepted.accepts(code, &finding.components))
+}
+
 fn attach_channel_evidence(
     value: &mut serde_json::Value,
     evidence: Result<synth_drc::channels::ChannelReport, Vec<String>>,
@@ -6876,13 +6897,40 @@ fn dump_finished_board(
         .map_err(|e| anyhow::anyhow!("cannot read Synth's own export: {e}"))?;
     let (placement_findings, placement_diagnostics, off_quarter) = {
         let finished = synth_router::readback::finished_placement(&board, &baseline, &candidate);
-        let findings = synth_drc::finished::check_finished_placement(&board, &finished);
+        let (accepted, findings): (Vec<_>, Vec<_>) =
+            synth_drc::finished::check_finished_placement(&board, &finished)
+                .into_iter()
+                .partition(|finding| accepted_by_design(&request.overrides, finding));
+        for finding in &accepted {
+            info!("accepted by the design: {}", finding.message);
+        }
         let file = input.display().to_string();
         let mut diagnostics =
             synth_validate::validate_placement(&board, &finished.placement, &file);
         // Courtyard collisions are E-SYNTH-DRC-008's already; the same
         // overlap twice is noise to whoever fixes the board.
         diagnostics.retain(|d| !d.title.starts_with("Courtyard collision"));
+        // A part nothing gives a size for, such as a screw or a test pad, was
+        // judged by a guessed one: it need only sit on the board. One with no
+        // pad need not: a designer draws the screws and nuts beside it.
+        let on_the_board = |id| {
+            let edge = finished.placement.board_outline;
+            finished.placement.components.iter().any(|p| {
+                p.id == id
+                    && (edge.min.x_nm..=edge.max.x_nm).contains(&p.center.x_nm)
+                    && (edge.min.y_nm..=edge.max.y_nm).contains(&p.center.y_nm)
+            })
+        };
+        diagnostics.retain(|d| {
+            d.code != "E-SYNTH-PLACE-002"
+                || !board.components.iter().any(|c| {
+                    d.title.starts_with(&format!("Component `{}`", c.refdes))
+                        && c.part.as_ref().is_some_and(|p| {
+                            synth_layout::known_courtyard(p).is_none()
+                                && (p.pins.is_empty() || on_the_board(c.id))
+                        })
+                })
+        });
         // A part with a mating face is meant to reach, or hang past, the
         // edge it opens through; its relation to the edge is the connector
         // rules' (E-SYNTH-DRC-011, -024, -031), with the overhang its part
@@ -10630,6 +10678,32 @@ mod tests {
     /// The request every `route` caller builds carries the nets the DRC calls
     /// ground, found from the board's pins, so the router's return-via passes
     /// never fall back to guessing from names.
+    #[test]
+    fn an_override_accepts_the_overlap_it_names_and_never_touching_pads() {
+        let overrides = [synth_router::contract::OverriddenFinding {
+            code: "courtyards_overlap".into(),
+            parts: vec!["C1".into(), "R2".into()],
+            at_least_nm: None,
+        }];
+        let accepts = |parts: [&str; 2], what: &str| {
+            super::accepted_by_design(
+                &overrides,
+                &synth_drc::Violation {
+                    code: "E-SYNTH-DRC-008".into(),
+                    message: format!("components {} and {} {what}", parts[0], parts[1]),
+                    witness: Vec::new(),
+                    nets: Vec::new(),
+                    components: parts.map(String::from).to_vec(),
+                    pos_mm: None,
+                    suggested_override: None,
+                },
+            )
+        };
+        assert!(accepts(["R2", "C1"], "courtyards overlap"));
+        assert!(!accepts(["R2", "C3"], "courtyards overlap"));
+        assert!(!accepts(["R2", "C1"], "pad clearance violation"));
+    }
+
     #[test]
     fn a_tool_flag_overrides_the_environment_only_where_it_was_passed() {
         let mut tools = synth_router::ToolPaths {

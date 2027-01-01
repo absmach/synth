@@ -36,6 +36,12 @@ pub fn finished_placement(
 ) -> FinishedPlacement {
     let mut components = Vec::new();
     let mut off_quarter = Vec::new();
+    let drawn_courtyards = candidate
+        .footprints
+        .iter()
+        .filter(|f| f.source.contains(".CrtYd\""))
+        .map(|f| f.reference.clone())
+        .collect();
     for component in &board.components {
         let (Some(original), Some(placed)) = (
             footprint(baseline, &component.refdes),
@@ -72,6 +78,7 @@ pub fn finished_placement(
             components,
         },
         off_quarter,
+        drawn_courtyards,
     }
 }
 

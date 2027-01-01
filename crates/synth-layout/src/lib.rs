@@ -3861,22 +3861,28 @@ pub fn pcb_courtyard_for_part(part: &synth_registry::Part) -> (f64, f64) {
 /// PCB footprint courtyard offset and size for a part, in millimetres.
 /// Returns `((center_offset_x_mm, center_offset_y_mm), (width_mm, height_mm))`.
 pub fn pcb_courtyard_geometry_for_part(part: &synth_registry::Part) -> ((f64, f64), (f64, f64)) {
+    known_courtyard(part).unwrap_or(((0.0, 0.0), (10.0, 10.0)))
+}
+
+/// The courtyard the part's footprint draws, or its data gives. `None` where
+/// neither says what room it takes: a screw, a logo, a bare test pad. A placer
+/// needs some size for it, but a guess is no ground to fault a finished board.
+#[must_use]
+pub fn known_courtyard(part: &synth_registry::Part) -> Option<((f64, f64), (f64, f64))> {
     if let Some(lib_id) = part.kicad_footprint.as_deref()
         && let Some((cx, cy, w, h)) = kicad_footprint_loader::courtyard_rect(lib_id)
     {
-        return ((cx, cy), (w, h));
+        return Some(((cx, cy), (w, h)));
     }
-    if let Some(dim) = part.footprint_dimensions.as_ref() {
-        // The body dimensions exclude the courtyard rim the part declares.
-        // Growing the rectangle by the margin keeps the placer from landing
-        // another part inside that rim when KiCad is not installed.
-        let margin = dim.courtyard_margin_mm.unwrap_or(0.0);
-        return (
-            (0.0, 0.0),
-            (dim.width_mm + 2.0 * margin, dim.height_mm + 2.0 * margin),
-        );
-    }
-    ((0.0, 0.0), (10.0, 10.0))
+    let dim = part.footprint_dimensions.as_ref()?;
+    // The body dimensions exclude the courtyard rim the part declares.
+    // Growing the rectangle by the margin keeps the placer from landing
+    // another part inside that rim when KiCad is not installed.
+    let margin = dim.courtyard_margin_mm.unwrap_or(0.0);
+    Some((
+        (0.0, 0.0),
+        (dim.width_mm + 2.0 * margin, dim.height_mm + 2.0 * margin),
+    ))
 }
 
 // ----- Cluster placement ---------------------------------------------------

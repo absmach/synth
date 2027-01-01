@@ -386,6 +386,7 @@ fn courtyard_collisions_follow_the_occupied_faces_in_both_checks() {
         let finished = FinishedPlacement {
             placement,
             off_quarter: Vec::new(),
+            drawn_courtyards: std::collections::BTreeSet::new(),
         };
         let findings = check_finished_placement(&board, &finished);
         assert_eq!(
