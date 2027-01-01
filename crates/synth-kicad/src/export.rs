@@ -1382,14 +1382,16 @@ fn place_unseated(
     // sidecar still goes through the sidecar-aware solver, so its unpinned
     // parts keep the solver's arrangement. The export's keepout check and the
     // DRC still judge the transcribed positions.
-    if complete_imported
-        && let (Some(outline), Some(layout)) = (board.outline.as_ref(), sidecar_layout.as_ref())
-    {
+    //
+    // A board without an outline of its own gets one around its parts. Judging
+    // a finished board comes this way, and no size is too large for that.
+    if complete_imported && let Some(layout) = sidecar_layout.as_ref() {
+        let corner = board
+            .outline
+            .as_ref()
+            .map_or(Point::new(0, 0), |o| Point::new(o.width.0, o.height.0));
         let mut placement = synth_place::Placement {
-            board_outline: Rect::new(
-                Point::new(0, 0),
-                Point::new(outline.width.0, outline.height.0),
-            ),
+            board_outline: Rect::new(Point::new(0, 0), corner),
             components: board
                 .components
                 .iter()
@@ -1402,6 +1404,10 @@ fn place_unseated(
                 .collect(),
         };
         synth_place::apply_sidecar_overrides(board, &mut placement, layout);
+        if board.outline.is_none() {
+            let margin = synth_place::tight_edge_margin_mm(board);
+            synth_place::fit_outline_with_margin_mm(board, &mut placement, margin);
+        }
         return Ok((placement, Vec::new()));
     }
     // Local experiment seam for the RePlAce params loop; production never sets
@@ -4751,5 +4757,60 @@ mod tests {
         let warning = unstitched_diagnostic(&board, &built.unstitched).expect("a warning");
         assert!(format!("{warning:?}").contains("net `+5V`"), "{warning:?}");
         assert!(unstitched_diagnostic(&board, &[]).is_none());
+    }
+
+    /// A finished board larger than the placer's largest is judged with its
+    /// outline lifted, and every part where that board has it. The placer
+    /// used to run all the same and refuse the board for its size.
+    #[test]
+    fn a_complete_imported_layout_of_any_size_is_kept_without_an_outline() {
+        use std::fmt::Write as _;
+        use synth_layout::sidecar::{OverridePriority, OverrideSource, SidecarPlacement};
+
+        const PARTS: usize = 60;
+        const STEP_MM: f64 = 60.0;
+        let mut source = String::from("board \"large\" {\n  layers 2\n");
+        for i in 0..PARTS {
+            let _ = writeln!(source, "  component U{i}: mcu \"atmega328p\"");
+        }
+        source.push('}');
+        let board = board_from(&source);
+        assert!(board.outline.is_none());
+
+        let mut layout = synth_layout::sidecar::SidecarLayout::default();
+        let spot = |i: usize| ((i % 10) as f64 * STEP_MM, (i / 10) as f64 * STEP_MM);
+        for i in 0..PARTS {
+            let (x, y) = spot(i);
+            layout.components.insert(
+                format!("U{i}"),
+                SidecarPlacement {
+                    x,
+                    y,
+                    rotation: synth_layout::Rotation::Zero,
+                    sheet: None,
+                    source: OverrideSource::Imported,
+                    priority: OverridePriority::Hard,
+                    timestamp: None,
+                    relative_to: None,
+                    dx: 0.0,
+                    dy: 0.0,
+                    layer: None,
+                },
+            );
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("large.placement.layout.toml");
+        layout.save_to_file_sorted(&path).expect("the sidecar");
+
+        let placement = place_for_export(&board, Some(&path), false).expect("kept as it is");
+        let at = |i: usize| placement.components[i].center;
+        for i in 0..PARTS {
+            let (x, y) = spot(i);
+            let (dx, dy) = (at(i).x_nm - at(0).x_nm, at(i).y_nm - at(0).y_nm);
+            assert_eq!((dx, dy), (mm_to_nm(x), mm_to_nm(y)), "U{i} moved");
+        }
+        let outline = placement.board_outline;
+        assert!(outline.max.x_nm - outline.min.x_nm > mm_to_nm(9.0 * STEP_MM));
+        assert!(outline.max.y_nm - outline.min.y_nm > mm_to_nm(5.0 * STEP_MM));
     }
 }
