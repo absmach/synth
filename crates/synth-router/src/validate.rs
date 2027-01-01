@@ -371,6 +371,7 @@ pub fn validate_paths(
     let mut blocking = Vec::new();
     blocking.extend(verdict.topology.blocking_reasons());
     blocking.extend(verdict.connectivity.blocking_reasons_under(&request.policy));
+    blocking.extend(partial_vias_reason(request, &baseline, &routed));
     verdict.blocking_reasons = blocking;
 
     // KiCad DRC is the last required check. A DRC that could not run
@@ -1006,6 +1007,48 @@ pub fn check_plane_splits(board: &PcbBoard) -> Vec<String> {
         }
     }
     out
+}
+
+/// The manufacturer whose process drills vias that stop inside the board.
+const HDI_PROFILE: &str = "jlc-hdi";
+
+/// The one reason for vias that do not go through the whole board, where the
+/// board's manufacturer does not drill them.
+///
+/// KiCad's check accepts a blind, buried or micro via on any board, and each
+/// one is an extra drilling and plating step the design never agreed to pay
+/// for. Those the export itself placed are in the baseline and are kept.
+fn partial_vias_reason(
+    request: &RouteRequest,
+    baseline: &PcbBoard,
+    routed: &PcbBoard,
+) -> Option<String> {
+    let copper = routed.copper_layers();
+    let layers = u32::try_from(copper.len()).unwrap_or(u32::MAX);
+    if request.fabrication_profile(layers).name == HDI_PROFILE {
+        return None;
+    }
+    let partial: Vec<_> = routed
+        .vias
+        .iter()
+        .filter(|via| copper.iter().any(|layer| !via.layers.contains(layer)))
+        .filter(|via| {
+            !baseline
+                .vias
+                .iter()
+                .any(|own| own.at == via.at && own.layers == via.layers)
+        })
+        .collect();
+    let first = partial.first()?;
+    Some(format!(
+        "{} via(s) do not go through the whole board, and its manufacturer drills only vias that \
+         do; the first is on {}, {} to {}. Route with through vias, or declare `manufacturer \
+         \"{HDI_PROFILE}\"`",
+        partial.len(),
+        describe_via(routed, first),
+        first.layers.first().map_or("?", String::as_str),
+        first.layers.last().map_or("?", String::as_str),
+    ))
 }
 
 fn describe_via(board: &PcbBoard, via: &crate::pcb_read::Via) -> String {
@@ -2071,6 +2114,39 @@ mod tests {
         assert!(!report.is_clean());
         assert!(report.missing_footprints.contains(&"U1".to_string()));
         assert!(report.extra_footprints.contains(&"U9".to_string()));
+    }
+
+    #[test]
+    fn a_via_that_stops_inside_the_board_needs_a_process_that_drills_it() {
+        let four = |via: &str| {
+            board(&format!(
+                r#"(kicad_pcb (version 20241229) (generator "synth")
+  (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal))
+  (net 0 "") (net 1 "SIG") {via})"#
+            ))
+        };
+        let via = |kind: &str, to: &str| {
+            four(&format!(
+                r#"(via {kind} (at 5 6) (size 0.3) (drill 0.15) (layers "F.Cu" "{to}") (net 1))"#
+            ))
+        };
+        let (bare, blind) = (four(""), via("blind", "In1.Cu"));
+        let mut request = RouteRequest::new(
+            Path::new("b.kicad_pcb"),
+            Path::new("out"),
+            crate::contract::RouterEngine::Tau,
+        );
+
+        let reason = partial_vias_reason(&request, &bare, &blind).expect("a blind via is refused");
+        assert!(
+            reason.starts_with("1 via(s)") && reason.contains("net SIG at (5.000, 6.000) mm"),
+            "{reason}"
+        );
+        assert_eq!(partial_vias_reason(&request, &bare, &via("", "B.Cu")), None);
+        // What the export placed itself is the design's.
+        assert_eq!(partial_vias_reason(&request, &blind, &blind), None);
+        request.use_profile_floor(HDI_PROFILE, 4);
+        assert_eq!(partial_vias_reason(&request, &bare, &blind), None);
     }
 
     #[test]
