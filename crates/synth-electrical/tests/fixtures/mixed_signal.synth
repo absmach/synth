@@ -1,0 +1,26 @@
+// Mixed-signal fixture for the electrical report: a 5 V input, an LDO, an
+// op-amp buffering a sensor divider on a filtered analog rail.
+board "mixed_signal" {
+  layers 2
+
+  component J1: connector "jst_xh_2pin"
+  component U1: regulator "ams1117_3v3"
+  component C1: capacitor "c_generic_0805" value "10uF" voltage "16V" dielectric "X5R"
+  component C2: capacitor "c_generic_0805" value "22uF" voltage "6.3V" dielectric "X5R"
+  component C3: capacitor "c_generic_0805" value "22uF" voltage "10V" dielectric "X5R"
+  component FB1: inductor "ferrite_bead_0603" value "600R@100MHz"
+  component U2: opamp "mcp6022_sn"
+  component C4: capacitor "c_generic_0603" value "100nF" voltage "16V" dielectric "X7R"
+  component R1: resistor "r_generic_0603" value "10k"
+  component R2: resistor "r_generic_0603" value "4k7"
+  component C6: capacitor "c_generic_0603" value "1nF" voltage "50V" dielectric "C0G"
+
+  power "+5V" 5v
+  power "+3V3" 3.3v
+  net "GND" { J1.p2 U1.gnd C1.p2 C2.p2 C3.p2 U2.vss C4.p2 R2.p2 C6.p2 }
+  net "+5V" { J1.p1 U1.vin C1.p1 }
+  net "+3V3" { U1.vout C2.p1 C3.p1 FB1.p1 R1.p1 }
+  net "+3V3A" { FB1.p2 U2.vdd C4.p1 }
+  net "SENSE" { R1.p2 R2.p1 C6.p1 U2.in_a_pos }
+  net "BUF" { U2.out_a U2.in_a_neg }
+}

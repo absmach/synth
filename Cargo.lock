@@ -2309,6 +2309,7 @@ dependencies = [
  "synth-cost",
  "synth-diagnostics",
  "synth-drc",
+ "synth-electrical",
  "synth-geometry",
  "synth-ir",
  "synth-kicad",
@@ -2387,6 +2388,22 @@ dependencies = [
  "synth-registry",
  "thiserror 2.0.21",
  "toml",
+]
+
+[[package]]
+name = "synth-electrical"
+version = "0.1.8"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "synth-diagnostics",
+ "synth-drc",
+ "synth-ir",
+ "synth-parser",
+ "synth-registry",
+ "synth-sim",
+ "synth-validate",
 ]
 
 [[package]]

@@ -146,6 +146,40 @@ enum Command {
         timeout: Option<f64>,
     },
 
+    /// Report the design's electrical viability in one place: the netlist
+    /// rules, the electrical findings of `validate`, the routed signal and
+    /// power integrity rules (with `--board`) and the testbench measures
+    /// (with `--simulate`), each with its inputs, limit, margin and
+    /// provenance. Missing data is `unknown`, never `pass`. Exits 0 when
+    /// every check passes, 1 when one fails or the design does not compile
+    /// (state `not_compiled`), and 3 when nothing failed but something is
+    /// not known. See docs/electrical-report.md.
+    ElectricalReport {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+
+        /// Path to the component registry. Auto-discovered: `--registry`, else `$SYNTH_REGISTRY`, else `./registry/parts` (or an ancestor directory), else the embedded seed registry.
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+
+        /// The routed `.kicad_pcb` of the design. Runs the routed rules and
+        /// reads part positions for the decoupling distance check.
+        #[arg(long, value_name = "FILE")]
+        board: Option<PathBuf>,
+
+        /// Run the design's `<design>.sim.toml` testbench in ngspice.
+        #[arg(long)]
+        simulate: bool,
+
+        /// Deadline for the simulation in seconds.
+        #[arg(long, value_name = "SECS", requires = "simulate")]
+        sim_timeout: Option<f64>,
+
+        /// Write the report as one JSON object to stdout.
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Parse a SynthSpec file and dump the AST as JSON to stdout.
     /// Diagnostics, if any, are written to stderr.
     DumpAst {
@@ -1650,6 +1684,21 @@ fn main() -> ExitCode {
             json,
             timeout,
         } => sim(&input, registry.as_deref(), suggest, force, json, timeout),
+        Command::ElectricalReport {
+            input,
+            registry,
+            board,
+            simulate,
+            sim_timeout,
+            json,
+        } => electrical_report(
+            &input,
+            registry.as_deref(),
+            board.as_deref(),
+            simulate,
+            sim_timeout,
+            json,
+        ),
         Command::DumpAst { input, pretty } => dump_ast(&input, pretty),
         Command::DumpIr {
             input,
@@ -5698,6 +5747,243 @@ fn draft_testbench(board: &synth_ir::Board, input: &Path, force: bool) -> u8 {
     }
     eprintln!("wrote {}", sidecar.display());
     EXIT_SUCCESS
+}
+
+/// `synth electrical-report`: the design's electrical viability report.
+/// See docs/electrical-report.md.
+#[allow(clippy::too_many_lines)]
+fn electrical_report(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    board_path: Option<&Path>,
+    simulate: bool,
+    sim_timeout: Option<f64>,
+    json: bool,
+) -> anyhow::Result<u8> {
+    if let Some(timeout) = sim_timeout
+        && (!timeout.is_finite() || timeout <= 0.0 || timeout > synth_sim::MAX_TIMEOUT_SECONDS)
+    {
+        anyhow::bail!(
+            "--sim-timeout must be greater than 0 and at most {} seconds",
+            synth_sim::MAX_TIMEOUT_SECONDS
+        );
+    }
+    let (source, file) = read_source(input)?;
+    let parse = synth_parser::parse(&source, file.clone());
+    let mut diagnostics = parse.diagnostics.clone();
+    let mut lowered_board = None;
+    if let Some(ast) = parse.ast.as_ref() {
+        let import_root = input
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        let loader = synth_ir::FsImportLoader { root: import_root };
+        let resolved = synth_ir::resolve_imports(ast, &loader, &file);
+        diagnostics.extend(resolved.diagnostics);
+        let registry = load_registry(registry_dir)?;
+        let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+        diagnostics.extend(lowered.diagnostics);
+        lowered_board = lowered.board;
+    }
+    let compiled = !diagnostics.iter().any(|d| d.severity.is_blocking());
+    let Some(board) = lowered_board.filter(|_| compiled) else {
+        // A design that does not compile cannot be judged: say so, with why.
+        if json {
+            let payload = serde_json::json!({
+                "format": synth_electrical::FORMAT,
+                "state": "not_compiled",
+                "design": { "source_sha256": synth_electrical::sha256(source.as_bytes()) },
+                "checks": [],
+                "missing": ["the design does not compile: fix the errors in diagnostics"],
+                "diagnostics": diagnostics,
+            });
+            println!("{}", serde_json::to_string_pretty(&payload)?);
+        } else {
+            write_diagnostics_to_stderr(&diagnostics)?;
+            println!("electrical report: not made, the design does not compile");
+        }
+        return Ok(EXIT_VALIDATION_ERRORS);
+    };
+
+    let erc_config = synth_validate::ErcConfig::load_for_design(input)
+        .map_err(|e| anyhow::anyhow!("ERC config: {e}"))?
+        .unwrap_or_default();
+    let erc_sidecar = synth_validate::ErcConfig::sidecar_path_for(input);
+    let erc_config_hash = std::fs::read(&erc_sidecar)
+        .ok()
+        .map(|bytes| synth_electrical::file_hash(&erc_sidecar, &bytes));
+    let mut erc = synth_validate::run_erc_with_config(&board, &file, &erc_config);
+    synth_validate::apply_waivers(&board, &file, &mut erc);
+
+    let mut placement = std::collections::BTreeMap::new();
+    let routed = match board_path {
+        None => None,
+        Some(path) => {
+            let bytes = std::fs::read(path)
+                .map_err(|error| anyhow::anyhow!("reading {}: {error}", path.display()))?;
+            let (profile, _) = synth_drc::ManufacturerProfile::resolve_for_board(&board);
+            let violations = synth_drc_on_routed(&board, path, &profile);
+            if let Ok(pcb) = synth_drc::pcb_read::PcbBoard::parse(&String::from_utf8_lossy(&bytes))
+            {
+                for footprint in &pcb.footprints {
+                    #[allow(clippy::cast_precision_loss)]
+                    placement.insert(
+                        footprint.reference.clone(),
+                        (
+                            footprint.at.x_nm as f64 / 1e6,
+                            footprint.at.y_nm as f64 / 1e6,
+                        ),
+                    );
+                }
+            }
+            Some(synth_electrical::Routed {
+                board: synth_electrical::file_hash(path, &bytes),
+                violations,
+            })
+        }
+    };
+
+    let mut registry_dirs = Vec::new();
+    if let Tier1Source::Dir(dir) = resolve_tier1(registry_dir) {
+        registry_dirs.push(dir);
+    }
+    if let Some(user) = synth_registry::user_registry_dir()
+        && user.is_dir()
+        && !registry_dirs.contains(&user)
+    {
+        registry_dirs.push(user);
+    }
+
+    let sidecar = synth_sim::sidecar_path(input);
+    let simulation = match std::fs::read(&sidecar) {
+        Err(_) => synth_electrical::Simulation::NoTestbench,
+        Ok(bytes) => {
+            let testbench = synth_electrical::file_hash(&sidecar, &bytes);
+            if simulate {
+                match synth_sim::Testbench::from_path(&sidecar) {
+                    Err(diagnostic) => synth_electrical::Simulation::Unreadable {
+                        testbench,
+                        diagnostic: Box::new(diagnostic),
+                    },
+                    Ok(bench) => {
+                        let deadline = sim_timeout.map(|secs| {
+                            std::time::Instant::now() + std::time::Duration::from_secs_f64(secs)
+                        });
+                        let report = synth_sim::simulate(
+                            &board,
+                            &bench,
+                            &synth_sim::SimOptions {
+                                design_path: Some(input.to_path_buf()),
+                                testbench_path: Some(sidecar.clone()),
+                                registry_dirs: registry_dirs.clone(),
+                                deadline,
+                                ..synth_sim::SimOptions::default()
+                            },
+                        );
+                        synth_electrical::Simulation::Ran { testbench, report }
+                    }
+                }
+            } else {
+                synth_electrical::Simulation::NotRun { testbench }
+            }
+        }
+    };
+
+    let report = synth_electrical::build(synth_electrical::Inputs {
+        board: &board,
+        source: &source,
+        file: &file,
+        diagnostics: &erc,
+        simulation,
+        routed,
+        placement,
+        registry_dirs,
+        erc_config: erc_config_hash,
+    });
+
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    if json {
+        serde_json::to_writer_pretty(&mut out, &report)?;
+        writeln!(&mut out)?;
+    } else {
+        print_electrical_report(&mut out, &report)?;
+    }
+    Ok(match report.state {
+        synth_electrical::ReportState::Pass => EXIT_SUCCESS,
+        synth_electrical::ReportState::Issues => EXIT_VALIDATION_ERRORS,
+        synth_electrical::ReportState::Incomplete => EXIT_INCOMPLETE,
+    })
+}
+
+/// The electrical report for a person to read.
+fn print_electrical_report(
+    out: &mut impl Write,
+    report: &synth_electrical::Report,
+) -> anyhow::Result<()> {
+    let state = |s: synth_electrical::State| match s {
+        synth_electrical::State::Pass => "PASS",
+        synth_electrical::State::Fail => "FAIL",
+        synth_electrical::State::Unknown => "UNKNOWN",
+    };
+    writeln!(
+        out,
+        "electrical report: {} ({}): {} pass, {} fail, {} unknown",
+        report.design.name,
+        match report.state {
+            synth_electrical::ReportState::Pass => "pass",
+            synth_electrical::ReportState::Issues => "issues",
+            synth_electrical::ReportState::Incomplete => "incomplete",
+        },
+        report.counts.pass,
+        report.counts.fail,
+        report.counts.unknown
+    )?;
+    for check in &report.checks {
+        let subject = check
+            .subject
+            .component
+            .as_deref()
+            .or(check.subject.net.as_deref())
+            .map_or_else(String::new, |s| format!(" {s}"));
+        let unit = check.unit.as_deref().unwrap_or("");
+        let figures = match (check.value, check.limit, check.margin) {
+            (Some(v), Some(l), Some(m)) => format!(": {v} {unit}, limit {l}, margin {m}"),
+            (Some(v), _, _) => format!(": {v} {unit}"),
+            _ => String::new(),
+        };
+        writeln!(
+            out,
+            "{:<7} [{}] {}{subject}{figures}",
+            state(check.state),
+            check.category.as_str(),
+            check.title
+        )?;
+        writeln!(out, "        {}", check.detail)?;
+        for missing in &check.missing {
+            writeln!(out, "        missing: {missing}")?;
+        }
+    }
+    let budget = &report.power_budget;
+    match budget.total_w {
+        Some(total) => writeln!(out, "power budget: {total} W")?,
+        None => writeln!(
+            out,
+            "power budget: at least {} W known; {} item(s) missing",
+            budget.known_w,
+            budget.missing.len()
+        )?,
+    }
+    for coverage in &report.coverage {
+        writeln!(
+            out,
+            "not covered ({}): {}; needs {}",
+            coverage.category.as_str(),
+            coverage.not_supported.join(", "),
+            coverage.needs.join(", ")
+        )?;
+    }
+    writeln!(out, "evidence: {}", report.design.evidence_sha256)?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
