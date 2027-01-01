@@ -1231,6 +1231,7 @@ fn placed_mask_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<crate
                 kept_off_zones: false,
                 copper_extensions: Vec::new(),
                 copper_polygons: Vec::new(),
+                copper_shapes: Vec::new(),
                 bbox: None,
                 layers,
                 zone_connect: None,

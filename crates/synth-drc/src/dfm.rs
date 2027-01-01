@@ -440,6 +440,7 @@ fn via_as_pad(via: &Via) -> Pad {
         kept_off_zones: false,
         copper_extensions: Vec::new(),
         copper_polygons: Vec::new(),
+        copper_shapes: Vec::new(),
         bbox: None,
         layers: via.layers.clone(),
         zone_connect: None,

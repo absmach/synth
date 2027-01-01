@@ -489,6 +489,12 @@ pub struct Pad {
     /// coordinates, each with half its outline width. The chamfered corner
     /// pads of a quad package are drawn this way, around a small anchor.
     pub copper_polygons: Vec<(Vec<Point>, i64)>,
+    /// All the copper of a custom pad, anchor included, in local pad
+    /// coordinates: outlines, each with half its line width, and a round
+    /// anchor as its centre with its radius. Empty for every other shape, and
+    /// where a primitive is of a kind not read, so that what measures a gap
+    /// falls back on the larger [`Pad::bbox`].
+    pub copper_shapes: Vec<(Vec<Point>, i64)>,
     /// For a `custom` pad, the bounding box of its anchor and primitives; for
     /// a `trapezoid`, the box around its corners (`size` plus `rect_delta`);
     /// as `(centre offset, size)` in the pad's own frame. `None` for every
@@ -768,6 +774,27 @@ impl Pad {
         }
         points.dedup();
         points
+    }
+
+    /// The pad's copper as closed outlines in board coordinates, each with half
+    /// its line width: the shapes a custom pad is drawn with, and the one
+    /// outline of any other pad.
+    #[must_use]
+    pub fn copper_outlines_nm(&self, step_nm: f64) -> Vec<(Vec<Point>, f64)> {
+        if self.copper_shapes.is_empty() {
+            return vec![(self.outline_points_nm(step_nm), 0.0)];
+        }
+        let (sin, cos) = self.angle_deg.to_radians().sin_cos();
+        self.copper_shapes
+            .iter()
+            .map(|(points, half)| {
+                let placed = points
+                    .iter()
+                    .map(|p| local_to_board(self.at, sin, cos, *p))
+                    .collect();
+                (placed, *half as f64)
+            })
+            .collect()
     }
 
     /// Whether this pad has copper on the copper layer `layer`. A non-plated
@@ -2158,9 +2185,77 @@ fn custom_pad_polygons(pad: &Node, size: (i64, i64)) -> Vec<(Vec<Point>, i64)> {
         .collect()
 }
 
+/// All the copper of a custom pad for [`Pad::copper_shapes`]: its anchor and
+/// `polygons`, or nothing where those leave out one of its primitives.
+fn custom_pad_shapes(
+    pad: &Node,
+    (w, h): (i64, i64),
+    polygons: &[(Vec<Point>, i64)],
+) -> Vec<(Vec<Point>, i64)> {
+    let Some(primitives) = pad.find("primitives") else {
+        return Vec::new();
+    };
+    // A circle that is not filled is a ring of its line, as round the hole of
+    // a mounting pad.
+    let rings: Vec<_> = primitives
+        .find_all("gr_circle")
+        .filter(|circle| matches!(circle.child_atom("fill"), Some("no" | "none")))
+        .filter_map(|circle| {
+            let (vertices, half) = circle_outline(circle)?;
+            (half > 0).then_some((vertices, half))
+        })
+        .collect();
+    if primitives.body().len() != polygons.len() + rings.len() {
+        return Vec::new();
+    }
+    let rectangular = pad.find("options").and_then(|o| o.child_atom("anchor")) == Some("rect");
+    let anchor = if rectangular {
+        let (x, y) = (w / 2, h / 2);
+        let corners = [(x, y), (-x, y), (-x, -y), (x, -y)];
+        (corners.map(|(x, y)| Point::new(x, y)).to_vec(), 0)
+    } else {
+        (vec![Point::new(0, 0)], w / 2)
+    };
+    std::iter::once(anchor)
+        .chain(polygons.iter().cloned())
+        .chain(rings)
+        .collect()
+}
+
 /// Sides of the polygon a filled circle of a custom pad is measured as. At
 /// 64 the polygon is within a thousandth of the radius of the circle.
 const DISC_SIDES: usize = 64;
+
+/// A circle of a custom pad as a polygon, with half the width of its line.
+fn circle_outline(circle: &Node) -> Option<(Vec<Point>, i64)> {
+    let (centre, rim) = (parse_point(circle, "center")?, parse_point(circle, "end")?);
+    let radius = (rim.x_nm.saturating_sub(centre.x_nm) as f64)
+        .hypot(rim.y_nm.saturating_sub(centre.y_nm) as f64);
+    if radius <= 0.0 {
+        return None;
+    }
+    let vertices: Vec<Point> = (0..DISC_SIDES)
+        .map(|i| {
+            let turn = std::f64::consts::TAU * i as f64 / DISC_SIDES as f64;
+            Point::new(
+                centre
+                    .x_nm
+                    .saturating_add((radius * turn.cos()).round() as i64),
+                centre
+                    .y_nm
+                    .saturating_add((radius * turn.sin()).round() as i64),
+            )
+        })
+        .collect();
+    let half = mm_to_nm(
+        circle
+            .find("stroke")
+            .and_then(|s| s.child_f64("width"))
+            .or_else(|| circle.child_f64("width"))
+            .unwrap_or(0.0),
+    ) / 2;
+    Some((vertices, half))
+}
 
 /// The filled circles of a custom pad that reach into its anchor, each as a
 /// polygon. A rounded pad (a solder jumper's half, a teardrop land) is drawn
@@ -2175,32 +2270,7 @@ fn custom_pad_discs(
         if !matches!(circle.child_atom("fill"), Some("yes" | "solid")) {
             return None;
         }
-        let (centre, rim) = (parse_point(circle, "center")?, parse_point(circle, "end")?);
-        let radius = (rim.x_nm.saturating_sub(centre.x_nm) as f64)
-            .hypot(rim.y_nm.saturating_sub(centre.y_nm) as f64);
-        if radius <= 0.0 {
-            return None;
-        }
-        let vertices: Vec<Point> = (0..DISC_SIDES)
-            .map(|i| {
-                let turn = std::f64::consts::TAU * i as f64 / DISC_SIDES as f64;
-                Point::new(
-                    centre
-                        .x_nm
-                        .saturating_add((radius * turn.cos()).round() as i64),
-                    centre
-                        .y_nm
-                        .saturating_add((radius * turn.sin()).round() as i64),
-                )
-            })
-            .collect();
-        let grow = mm_to_nm(
-            circle
-                .find("stroke")
-                .and_then(|s| s.child_f64("width"))
-                .or_else(|| circle.child_f64("width"))
-                .unwrap_or(0.0),
-        ) / 2;
+        let (vertices, grow) = circle_outline(circle)?;
         let reaches_anchor = if rectangular_anchor {
             polygon_rect_distance_nm(&vertices, size.0 as f64 / 2.0, size.1 as f64 / 2.0)
                 <= grow as f64
@@ -2464,6 +2534,11 @@ fn parse_pad(
     } else {
         (Vec::new(), Vec::new())
     };
+    let copper_shapes = if shape == "custom" {
+        custom_pad_shapes(pad, size_nm, &copper_polygons)
+    } else {
+        Vec::new()
+    };
     let bbox = match shape.as_str() {
         "custom" => custom_pad_bbox(pad, size_nm),
         // The wide end's corners reach `rect_delta / 2` past `size / 2`;
@@ -2498,6 +2573,7 @@ fn parse_pad(
             .and_then(|value| u8::try_from(value).ok()),
         copper_extensions,
         copper_polygons,
+        copper_shapes,
         bbox,
         layers,
         net,
@@ -2773,6 +2849,7 @@ mod tests {
             kept_off_zones: false,
             copper_extensions: Vec::new(),
             copper_polygons: Vec::new(),
+            copper_shapes: Vec::new(),
             bbox: None,
             layers: vec!["F.Cu".to_string()],
             zone_connect: None,
