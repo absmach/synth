@@ -622,6 +622,20 @@ pub struct PinPwm {
 }
 
 impl Pin {
+    /// Whether the pin's capability list leaves open which bus it is on: a
+    /// `gpio` pin with more than one bus function. With only one (`pb7`:
+    /// `i2c_sda`), that is still what the pin is for.
+    #[must_use]
+    pub fn is_muxable(&self) -> bool {
+        self.capabilities.contains(&PinCapability::Gpio)
+            && self
+                .capabilities
+                .iter()
+                .filter(|c| c.is_bus_option())
+                .count()
+                > 1
+    }
+
     pub fn nominal_voltage_v(&self) -> Option<f64> {
         self.voltage_nominal_v.or(self.voltage_max_v)
     }

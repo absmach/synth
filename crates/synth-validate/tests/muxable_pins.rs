@@ -87,3 +87,66 @@ fn an_i2c_bus_on_gpio_pins_is_not_reported_as_open_drain() {
   connect U1.p0_15 -> U2.alert"#;
     assert_eq!(missing_pull_ups(body), 0);
 }
+
+#[test]
+fn a_gpio_pin_with_one_bus_function_still_says_which_bus_it_is() {
+    // STM32 `pb7` is `gpio` + `i2c_sda`: nothing else to mux it to.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
+    let registry = synth_registry::load_dir(&dir).expect("registry must load");
+    let src = r#"board "t" {
+  layers 2
+  component U1: mcu "stm32f103c8"
+  component R1: resistor "r_generic_0603"
+  connect U1.pb7 -> R1.p1
+  connect R1.p2 -> U1.vdd_1
+}"#;
+    let ast = synth_parser::parse(src, "t.synth".to_string())
+        .ast
+        .expect("source must parse");
+    let board = synth_ir::lower(&ast, &registry, "t.synth")
+        .board
+        .expect("source must lower");
+    let diags = synth_validate::run_erc_with_config(
+        &board,
+        "t.synth",
+        &synth_validate::ErcConfig::default(),
+    );
+    assert!(
+        diags.iter().any(|d| d.code == "E-SYNTH-VALUE-001"
+            && d.message.as_deref().is_some_and(|m| m.contains("\"4.7k\""))),
+        "{diags:?}"
+    );
+}
+
+/// Two nRF52840 port pins, driven as outputs, tied together.
+fn spi_collisions(connect: &str) -> usize {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
+    let registry = synth_registry::load_dir(&dir).expect("registry must load");
+    let src =
+        format!("board \"t\" {{\n  layers 2\n  component U1: mcu \"nrf52840\"\n  {connect}\n}}");
+    let ast = synth_parser::parse(&src, "t.synth".to_string())
+        .ast
+        .expect("source must parse");
+    let mut board = synth_ir::lower(&ast, &registry, "t.synth")
+        .board
+        .expect("source must lower");
+    let part = board.components[0].part.as_mut().expect("part");
+    for pin in &mut part.pins {
+        if pin.name == "p0_13" || pin.name == "p0_15" {
+            pin.electrical_type = synth_registry::ElectricalType::Output;
+        }
+    }
+    synth_validate::run_erc_with_config(&board, "t.synth", &synth_validate::ErcConfig::default())
+        .iter()
+        .filter(|d| d.code == "E-SYNTH-SPI-002")
+        .count()
+}
+
+#[test]
+fn outputs_on_muxable_pins_collide_as_spi_only_on_a_net_named_for_it() {
+    assert_eq!(spi_collisions("connect U1.p0_13 -> U1.p0_15"), 0);
+    assert_eq!(
+        spi_collisions("connect U1.p0_13 -> U1.p0_15 as \"SPI_MOSI\""),
+        1
+    );
+}

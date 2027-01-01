@@ -925,15 +925,15 @@ pub struct Net {
 }
 
 impl Net {
-    /// The capabilities of `pin` that say what this net is. A `gpio` pin can be
-    /// muxed onto any bus, so it says which bus only when the net's name does;
-    /// a dedicated peer on the net speaks through its own capabilities.
+    /// The capabilities of `pin` that say what this net is. A muxable pin
+    /// ([`synth_registry::Pin::is_muxable`]) says which bus only when the net's
+    /// name does; a dedicated peer speaks through its own capabilities.
     pub fn implied_capabilities<'a>(
         &self,
         pin: &'a synth_registry::Pin,
     ) -> impl Iterator<Item = PinCapability> + 'a {
         let named = PinCapability::from_net_name(&self.name);
-        let muxable = pin.capabilities.contains(&PinCapability::Gpio);
+        let muxable = pin.is_muxable();
         pin.capabilities
             .iter()
             .copied()

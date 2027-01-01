@@ -484,11 +484,12 @@ fn a_muxable_pin_takes_its_bus_from_the_peer_not_from_its_list() {
         // Nothing says this is a bus.
         (&any, &[], "P0_13", "Default"),
         (&any, &[I2cSda], "SDA", "I2C"),
-        (&[I2cSda], &[I2cSda], "SDA", "I2C"),
         // UART crosses over: the MCU's transmitter drives the peer's receiver.
-        (&[UartTx], &[UartRx], "TX", "UART"),
+        (&any, &[UartRx], "TX", "UART"),
         // A pin that cannot carry the peer's bus keeps its own name.
-        (&[UartTx], &[I2cSda], "P0_13", "I2C"),
+        (&[UartTx, UartRx], &[I2cSda], "P0_13", "I2C"),
+        // One bus function leaves nothing to mux to, so the pin speaks.
+        (&[I2cSda], &[], "SDA", "I2C"),
     ];
     for (mcu, peer, label, class) in cases {
         let b = muxed_net("net_0", mcu, peer);

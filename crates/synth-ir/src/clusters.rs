@@ -685,7 +685,7 @@ impl Recognizer {
                 part.pins.iter().enumerate().position(|(idx, p)| {
                     let id = PinId(u32::try_from(idx).unwrap_or(0));
                     p.capabilities.contains(&want)
-                        && (!p.capabilities.contains(&PinCapability::Gpio)
+                        && (!p.is_muxable()
                             || board.nets_containing(component.id, id).any(|(_, net)| {
                                 net.endpoints.iter().any(|ep| {
                                     board.pin(ep.component, ep.pin).is_some_and(|peer| {
