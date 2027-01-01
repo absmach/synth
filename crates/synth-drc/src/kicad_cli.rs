@@ -201,18 +201,37 @@ pub fn version_of(bin: &str) -> Option<String> {
 }
 
 fn probe_version(bin: &str) -> Option<String> {
-    let run = run_binary(
-        bin,
-        &["version".to_string()],
-        Duration::from_secs(VERSION_PROBE_TIMEOUT_SECS),
-    )
-    .ok()?;
-    if !run.succeeded() {
+    let ask = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+        let wait = Duration::from_secs(VERSION_PROBE_TIMEOUT_SECS);
+        let run = run_binary(bin, &args, wait).ok()?;
+        run.succeeded()
+            .then(|| String::from_utf8_lossy(&run.stdout).into_owned())
+    };
+    let text = ask(&["version"])?;
+    let own = text.lines().next()?.trim();
+    if own.is_empty() {
         return None;
     }
-    let text = String::from_utf8_lossy(&run.stdout);
-    let line = text.lines().next()?.trim();
-    (!line.is_empty()).then(|| line.to_string())
+    // A port counts its own releases and says which KiCad it follows.
+    let ported = version_rejection(Some(own))
+        .and_then(|_| ask(&["version", "--format", "about"]))
+        .and_then(|about| ported_version(&about, own));
+    Some(ported.unwrap_or_else(|| own.to_string()))
+}
+
+/// The KiCad release a port of `kicad-cli` follows, from what it says about
+/// itself (`Port of: KiCad 10.0.8`), with the port's name and own version.
+fn ported_version(about: &str, own: &str) -> Option<String> {
+    let field = |name: &str| {
+        about
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(name))
+    };
+    let kicad = field("Port of: KiCad ")?.trim();
+    major_version(kicad)?;
+    let name = field("Application:").map_or("a port", str::trim);
+    Some(format!("{kicad} ({name} {own})"))
 }
 
 pub fn major_version(version: &str) -> Option<u32> {
@@ -291,6 +310,17 @@ impl Drop for ScratchFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_port_is_judged_by_the_kicad_it_follows() {
+        let about = "Application: kelvin\nVersion: 0.2.9\nPort of: KiCad 10.0.8\n";
+        let version = ported_version(about, "0.2.9").expect("a port");
+        assert_eq!(version, "10.0.8 (kelvin 0.2.9)");
+        assert!(version_rejection(Some(&version)).is_none());
+        let old = ported_version("Port of: KiCad 7.0.1", "3.1").expect("a port");
+        assert!(version_rejection(Some(&old)).is_some());
+        assert_eq!(ported_version("Application: kicad-cli", "7.0.11"), None);
+    }
 
     #[test]
     fn major_version_parses_kicad_formats() {
