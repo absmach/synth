@@ -31,6 +31,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use synth_drc::edge_index::EdgeIndex;
+
 use crate::contract::{FabricationPolicy, RouteRequest};
 use crate::pcb_read::{Pad, PcbBoard, Point, Segment, entry_is_copper};
 /// Distance tolerance, in nanometres, for copper that is *meant* to touch.
@@ -935,7 +937,7 @@ pub fn check_plane_splits(board: &PcbBoard) -> Vec<String> {
     // like GND does, and matching on names (gnd/vcc/...) silently skips it. The
     // nets that own a filled zone are the plane nets, and a track on one of them
     // is plane distribution, not a signal that needs a return path.
-    let mut plane_copper: BTreeMap<&str, Vec<&Vec<Point>>> = BTreeMap::new();
+    let mut plane_copper: BTreeMap<&str, Vec<Fill<'_>>> = BTreeMap::new();
     let mut plane_nets: BTreeSet<String> = BTreeSet::new();
     for zone in &board.zones {
         if zone.fills.is_empty() {
@@ -951,7 +953,7 @@ pub fn check_plane_splits(board: &PcbBoard) -> Vec<String> {
                 plane_copper
                     .entry(layer.as_str())
                     .or_default()
-                    .push(polygon);
+                    .push(Fill::new(polygon));
             }
         }
     }
@@ -988,9 +990,7 @@ pub fn check_plane_splits(board: &PcbBoard) -> Vec<String> {
             // No plane adjacent to this layer: nothing is referenced.
             continue;
         }
-        let fills = adjacent
-            .iter()
-            .flat_map(|layer| plane_copper[layer].iter().map(|p| p.as_slice()));
+        let fills = adjacent.iter().flat_map(|layer| &plane_copper[layer]);
         if let Some(uncovered) = first_plane_gap(segment.start, segment.end, fills) {
             // Say the pour is there and the track crosses a gap in it: "no
             // plane copper under it" reads as "the board has no pour" to an
@@ -1166,13 +1166,72 @@ fn reaches(board: &PcbBoard, pads: &[&Pad], item: &Item, layer: &str, polygon: &
 /// reaches it.
 const PAD_OUTLINE_STEP_NM: f64 = 100_000.0;
 
+/// A filled polygon, with its edges by where they are along the lines tracks
+/// run on. A plane has tens of thousands of edges, and a track meets few.
+struct Fill<'a> {
+    points: &'a [Point],
+    low: Point,
+    high: Point,
+    /// By `y`, for a level track; by `x`, for an upright one; by `y - x` and
+    /// `y + x`, for the two diagonals.
+    rows: [EdgeIndex; 4],
+}
+
+impl<'a> Fill<'a> {
+    const AXES: [fn(Point) -> i64; 4] = [
+        |p| p.y_nm,
+        |p| p.x_nm,
+        |p| p.y_nm - p.x_nm,
+        |p| p.y_nm + p.x_nm,
+    ];
+
+    fn new(points: &'a [Point]) -> Self {
+        let end = |pick: fn(i64, i64) -> i64, from: i64| {
+            points.iter().fold(Point::new(from, from), |q, p| {
+                Point::new(pick(q.x_nm, p.x_nm), pick(q.y_nm, p.y_nm))
+            })
+        };
+        Self {
+            points,
+            low: end(i64::min, i64::MAX),
+            high: end(i64::max, i64::MIN),
+            rows: Self::AXES.map(|axis| EdgeIndex::new(points, axis)),
+        }
+    }
+
+    /// Whether the box round the polygon meets the one round the track.
+    fn near(&self, a: Point, b: Point) -> bool {
+        a.x_nm.min(b.x_nm) <= self.high.x_nm
+            && a.x_nm.max(b.x_nm) >= self.low.x_nm
+            && a.y_nm.min(b.y_nm) <= self.high.y_nm
+            && a.y_nm.max(b.y_nm) >= self.low.y_nm
+    }
+
+    /// The edges that may meet the endless line through `a` and `b`, or all
+    /// of them where it runs at another angle.
+    fn edges(&self, a: Point, b: Point) -> impl Iterator<Item = (Point, Point)> {
+        let along = Self::AXES.iter().position(|axis| axis(a) == axis(b));
+        let some = along.map_or(&[][..], |i| self.rows[i].near(Self::AXES[i](a)));
+        let all = if along.is_none() {
+            self.points.len()
+        } else {
+            0
+        };
+        let count = self.points.len();
+        some.iter()
+            .map(|&i| i as usize)
+            .chain(0..all)
+            .map(move |i| (self.points[i], self.points[(i + 1) % count]))
+    }
+}
+
 /// Sweep the trace through the filled polygons. A fixed sampling interval
 /// can miss an entire routing channel between two probes.
 #[allow(clippy::cast_possible_truncation)]
 fn first_plane_gap<'a>(
     start: Point,
     end: Point,
-    mut fills: impl Iterator<Item = &'a [Point]>,
+    mut fills: impl Iterator<Item = &'a Fill<'a>>,
 ) -> Option<Point> {
     let relative = |p: Point| {
         (
@@ -1182,7 +1241,7 @@ fn first_plane_gap<'a>(
     };
     let (dx, dy) = relative(end);
     if dx == 0 && dy == 0 {
-        return (!fills.any(|polygon| point_in_polygon(&start, polygon))).then_some(start);
+        return (!fills.any(|fill| point_in_polygon(&start, fill.points))).then_some(start);
     }
     let project = |(x, y): (i128, i128)| {
         if dx.abs() >= dy.abs() {
@@ -1194,11 +1253,12 @@ fn first_plane_gap<'a>(
     let side = |(x, y): (i128, i128)| dx * y - dy * x;
     let mut spans = Vec::new();
     let mut crossings = Vec::new();
-    for polygon in fills {
+    // A fill beside the track covers none of it.
+    for fill in fills.filter(|fill| fill.near(start, end)) {
         crossings.clear();
         // Sort crossings on the infinite line before clipping. A track
         // entirely inside a pour has no crossings on the finite segment.
-        for (&a, &b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
+        for (a, b) in fill.edges(start, end) {
             let (a, b) = (relative(a), relative(b));
             let (sa, sb) = (side(a), side(b));
             if sa == 0 && sb == 0 {
@@ -2676,19 +2736,115 @@ mod tests {
         let p = |x: i64, y: i64| Point::new(x * 1_000_000, y * 1_000_000);
         let left = [p(0, 0), p(5, 0), p(5, 10), p(0, 10)];
         let right = [p(5, 0), p(10, 0), p(10, 10), p(5, 10)];
-        let fills = [left.as_slice(), right.as_slice(), left.as_slice()];
+        let fills = [&left, &right, &left].map(|points| Fill::new(points));
         for (start, end) in [
             (p(10, 10), p(0, 0)),
             (p(0, 0), p(10, 0)),
             (p(5, 10), p(5, 0)),
             (p(3, 3), p(3, 3)),
         ] {
-            assert_eq!(first_plane_gap(start, end, fills.into_iter()), None);
+            assert_eq!(first_plane_gap(start, end, fills.iter()), None);
         }
         assert_eq!(
-            first_plane_gap(p(12, 5), p(12, 5), fills.into_iter()),
+            first_plane_gap(p(12, 5), p(12, 5), fills.iter()),
             Some(p(12, 5))
         );
+    }
+
+    /// The sweep as it was, through every edge of every fill.
+    #[allow(clippy::cast_possible_truncation)]
+    fn gap_by_all_edges<'a>(
+        start: Point,
+        end: Point,
+        mut fills: impl Iterator<Item = &'a [Point]>,
+    ) -> Option<Point> {
+        let relative = |p: Point| {
+            (
+                i128::from(p.x_nm) - i128::from(start.x_nm),
+                i128::from(p.y_nm) - i128::from(start.y_nm),
+            )
+        };
+        let (dx, dy) = relative(end);
+        if dx == 0 && dy == 0 {
+            return (!fills.any(|polygon| point_in_polygon(&start, polygon))).then_some(start);
+        }
+        let project = |(x, y): (i128, i128)| {
+            if dx.abs() >= dy.abs() {
+                x as f64 / dx as f64
+            } else {
+                y as f64 / dy as f64
+            }
+        };
+        let side = |(x, y): (i128, i128)| dx * y - dy * x;
+        let mut spans = Vec::new();
+        let mut crossings = Vec::new();
+        for polygon in fills {
+            crossings.clear();
+            // Sort crossings on the infinite line before clipping. A track
+            // entirely inside a pour has no crossings on the finite segment.
+            for (&a, &b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
+                let (a, b) = (relative(a), relative(b));
+                let (sa, sb) = (side(a), side(b));
+                if sa == 0 && sb == 0 {
+                    // A coincident edge is covered from either direction.
+                    let (u, v) = (project(a), project(b));
+                    spans.push((u.min(v), u.max(v)));
+                } else if (sa > 0) != (sb > 0) {
+                    // Half-open edges count a shared vertex once at a crossing
+                    // and an even number of times at a tangent.
+                    crossings.push((a.0 * b.1 - a.1 * b.0) as f64 / (sb - sa) as f64);
+                }
+            }
+            crossings.sort_unstable_by(f64::total_cmp);
+            spans.extend(crossings.as_chunks::<2>().0.iter().map(|p| (p[0], p[1])));
+        }
+        spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut covered = 0.0_f64;
+        let mut limit = 1.0_f64;
+        for (lo, hi) in spans {
+            if lo > covered {
+                limit = lo.min(1.0);
+                break;
+            }
+            covered = covered.max(hi);
+            if covered >= 1.0 {
+                return None;
+            }
+        }
+        // Report a point inside the gap, rounded to the board's nm grid.
+        let t = f64::midpoint(covered, limit);
+        Some(Point::new(
+            start.x_nm + (t * dx as f64).round() as i64,
+            start.y_nm + (t * dy as f64).round() as i64,
+        ))
+    }
+
+    /// Asking only the edges near a track gives the gap that asking all of
+    /// them gives, at every angle and with ends on the fill's own corners.
+    #[test]
+    fn a_plane_gap_is_the_same_by_its_near_edges_as_by_all() {
+        let mut seed = 11_u64;
+        let mut next = |below: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            i64::try_from((seed >> 33) % below).unwrap()
+        };
+        let mut gaps = 0;
+        for _ in 0..200 {
+            let shapes: Vec<Vec<Point>> = (0..3)
+                .map(|_| (0..30).map(|_| Point::new(next(40), next(40))).collect())
+                .collect();
+            let fills: Vec<Fill<'_>> = shapes.iter().map(|s| Fill::new(s)).collect();
+            for _ in 0..50 {
+                let (a, far) = (Point::new(next(50), next(50)), next(30));
+                let (dx, dy) = [(far, 0), (0, far), (far, far), (far, -far), (far, 3)]
+                    [usize::try_from(next(5)).unwrap()];
+                let b = Point::new(a.x_nm + dx, a.y_nm + dy);
+                let all = gap_by_all_edges(a, b, shapes.iter().map(Vec::as_slice));
+                assert_eq!(first_plane_gap(a, b, fills.iter()), all, "{a:?} {b:?}");
+                gaps += usize::from(all.is_some());
+            }
+        }
+        assert!((500..9500).contains(&gaps), "both answers occur: {gaps}");
     }
 
     #[test]
@@ -2706,7 +2862,7 @@ mod tests {
         ];
         for (start, end) in [(p(1, 1), p(9, 9)), (p(9, 9), p(1, 1))] {
             assert_eq!(
-                first_plane_gap(start, end, [shape.as_slice()].into_iter()),
+                first_plane_gap(start, end, [Fill::new(&shape)].iter()),
                 Some(p(5, 5))
             );
         }

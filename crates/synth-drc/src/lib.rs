@@ -64,6 +64,7 @@ mod board_balance;
 pub mod channels;
 pub mod copper;
 pub mod dfm;
+pub mod edge_index;
 mod emc;
 pub mod finished;
 mod geometry;

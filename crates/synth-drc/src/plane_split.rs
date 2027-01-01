@@ -33,6 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use synth_geometry::nm_to_mm;
 use synth_ir::{Board, NetId};
 
+use crate::edge_index::EdgeIndex;
 use crate::pcb_read::{PcbBoard, Point};
 use crate::signal_integrity::{
     ground_net_names, return_path_critical_net_names, return_path_medium_net_names,
@@ -67,9 +68,11 @@ struct ReferenceLayer {
 }
 
 /// A poured polygon with its bounding box, so a probe far outside it skips
-/// the even-odd test.
+/// the even-odd test, and its edges by height, so one inside asks only those
+/// it could cross.
 #[derive(Debug)]
 struct Polygon {
+    rows: EdgeIndex,
     points: Vec<Point>,
     min_x: i64,
     max_x: i64,
@@ -90,6 +93,7 @@ impl Polygon {
             max_y = max_y.max(point.y_nm);
         }
         Self {
+            rows: EdgeIndex::new(&points, |p| p.y_nm),
             points,
             min_x,
             max_x,
@@ -103,7 +107,11 @@ impl Polygon {
             && point.x_nm <= self.max_x
             && point.y_nm >= self.min_y
             && point.y_nm <= self.max_y
-            && contains(&self.points, point)
+            && crossed(
+                &self.points,
+                self.rows.near(point.y_nm).iter().map(|&i| i as usize),
+                point,
+            )
     }
 }
 
@@ -115,9 +123,15 @@ impl ReferenceLayer {
 
 /// Even-odd point-in-polygon test.
 pub(crate) fn contains(polygon: &[Point], point: Point) -> bool {
+    crossed(polygon, 0..polygon.len(), point)
+}
+
+/// [`contains`], asking only the edges given: each that reaches the point's
+/// height, once.
+fn crossed(polygon: &[Point], edges: impl Iterator<Item = usize>, point: Point) -> bool {
     let n = polygon.len();
     let mut inside = false;
-    for i in 0..n {
+    for i in edges {
         let a = polygon[i];
         let b = polygon[(i + 1) % n];
         if (a.y_nm > point.y_nm) != (b.y_nm > point.y_nm)
