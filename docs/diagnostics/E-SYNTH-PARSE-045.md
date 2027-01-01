@@ -25,3 +25,10 @@ list is written:
 ```synth
 keepout tmds_corridor { radius 6mm allow "TMDS_D2+", "TMDS_D2-" }
 ```
+
+To let parts stand in the keepout, so that it bars copper only, write
+`allow parts`:
+
+```synth
+keepout inner_shield { radius 2mm layers "In1.Cu" allow parts }
+```

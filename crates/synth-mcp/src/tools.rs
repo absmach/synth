@@ -1623,8 +1623,8 @@ fn execute_language_reference(_args: &Value) -> Value {
                     "example": "diff_pair USB_DP USB_DN { impedance 90ohm }"
                 },
                 {
-                    "form": "keepout <name> { radius <value><unit> [anchor \"<REFDES>\"] [at <x><unit> <y><unit>] [layers \"<layer>\", …] [allow \"<NET>\", …] }",
-                    "description": "Declares a circular routing rule area. Centre it on a component with `anchor \"REFDES\"` or on an explicit `at x y` board coordinate; without either, the keepout name must match a component's refdes or kind or it cannot be exported (E-SYNTH-KEEPOUT-003). `layers` limits the copper. `allow` makes it a corridor: the listed nets' tracks and vias may pass, every other net is excluded by the exported `.kicad_dru` rules.",
+                    "form": "keepout <name> { radius <value><unit> [anchor \"<REFDES>\"] [at <x><unit> <y><unit>] [layers \"<layer>\", …] [allow \"<NET>\", …] [allow parts] }",
+                    "description": "Declares a circular routing rule area. Centre it on a component with `anchor \"REFDES\"` or on an explicit `at x y` board coordinate; without either, the keepout name must match a component's refdes or kind or it cannot be exported (E-SYNTH-KEEPOUT-003). `layers` limits the copper. `allow` makes it a corridor: the listed nets' tracks and vias may pass, every other net is excluded by the exported `.kicad_dru` rules. `allow parts` lets parts stand in the area, which then bars copper only.",
                     "example": "keepout antenna { radius 15mm anchor \"U3\" layers \"F.Cu\", \"B.Cu\" }"
                 },
                 {

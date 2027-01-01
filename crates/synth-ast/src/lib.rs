@@ -1229,6 +1229,8 @@ pub enum KeepoutAttr {
         nets: Vec<String>,
         span: Span,
     },
+    /// Parts may stand in the keepout: it bars copper only (`allow parts`).
+    AllowParts,
 }
 
 /// A numeric literal paired with an engineering unit, e.g. `90ohm`, `20mm`.

@@ -1569,6 +1569,7 @@ impl<'a> LowerCtx<'a> {
         let mut at: Option<(Length, Length)> = None;
         let mut layers: Vec<String> = Vec::new();
         let mut allowed_nets: Vec<String> = Vec::new();
+        let mut allows_parts = false;
         for attr in &k.attrs {
             match attr {
                 KeepoutAttr::Radius(v) => match Length::try_from(v) {
@@ -1586,6 +1587,7 @@ impl<'a> LowerCtx<'a> {
                 }
                 KeepoutAttr::Layers(names) => layers.extend(names.iter().cloned()),
                 KeepoutAttr::Allow { nets, .. } => allowed_nets.extend(nets.iter().cloned()),
+                KeepoutAttr::AllowParts => allows_parts = true,
                 // Non-exhaustive: a future keepout attribute is ignored here
                 // until lowering learns what it means.
                 _ => {}
@@ -1598,6 +1600,7 @@ impl<'a> LowerCtx<'a> {
             at,
             layers,
             allowed_nets,
+            allows_parts,
             source_span: k.span,
         }
     }

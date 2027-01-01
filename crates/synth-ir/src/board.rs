@@ -1114,6 +1114,9 @@ pub struct Keepout {
     /// Nets whose copper the keepout lets through (`allow "TMDS_D2+"`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_nets: Vec<String>,
+    /// Parts may stand in the keepout: it bars copper only (`allow parts`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allows_parts: bool,
     pub source_span: Span,
 }
 

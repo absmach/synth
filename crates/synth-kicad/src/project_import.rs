@@ -3007,6 +3007,9 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
                 .join(", ");
             let _ = writeln!(out, "    layers {layers}");
         }
+        if keepout.parts {
+            out.push_str("    allow parts\n");
+        }
         let _ = writeln!(out, "  }}");
     }
 
@@ -3709,6 +3712,8 @@ struct ImportedKeepout {
     centre: (f64, f64),
     radius: f64,
     layers: Vec<String>,
+    /// The rule area lets footprints in, as most do: it is about copper.
+    parts: bool,
 }
 
 /// Every rule area on the board that means what a Synth keepout means: tracks
@@ -3831,6 +3836,10 @@ fn import_keepouts(
             centre,
             radius,
             layers,
+            parts: zone
+                .keepout
+                .iter()
+                .any(|(what, value)| what == "footprints" && value == "allowed"),
         });
     }
     report.keepouts = out.len();

@@ -3487,7 +3487,7 @@ impl Parser {
                         self.peek().span,
                         "E-SYNTH-PARSE-020",
                         "unexpected attribute inside keepout",
-                        "`radius <value><unit>`, `anchor \"REFDES\"`, `allow \"NET\", …`",
+                        "`radius <value><unit>`, `anchor \"REFDES\"`, `allow \"NET\", …`, `allow parts`",
                         self.describe_current(),
                         None,
                     );
@@ -3509,10 +3509,14 @@ impl Parser {
     /// `anchor "U1"` — the component the keepout is centred on.
     /// `allow "TMDS_D2+", "TMDS_D2-"` — the nets the keepout must let
     /// through. One or more quoted net names, comma-separated like a
-    /// netclass `layers` list.
+    /// netclass `layers` list. `allow parts` lets parts stand in it.
     fn parse_keepout_allow(&mut self) -> Option<KeepoutAttr> {
         let word = self.peek().span;
         self.bump(); // consume `allow`
+        if matches!(self.peek_kind(), TokenKind::Ident(word) if word == "parts") {
+            self.bump();
+            return Some(KeepoutAttr::AllowParts);
+        }
         let mut nets = Vec::new();
         while let TokenKind::StringLit(_) = self.peek_kind() {
             if let Some(net) = self.expect_string("E-SYNTH-PARSE-002", "expected a net name") {
@@ -3527,7 +3531,7 @@ impl Parser {
                 word,
                 "E-SYNTH-PARSE-045",
                 "keepout allow names no net",
-                "`allow \"<net>\", …`",
+                "`allow \"<net>\", …` or `allow parts`",
                 "no quoted net name followed `allow`".to_string(),
                 None,
             );
