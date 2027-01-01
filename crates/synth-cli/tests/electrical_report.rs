@@ -126,7 +126,7 @@ fn a_simulated_measure_is_simulation_evidence_bound_to_the_testbench_hash() {
 }
 
 #[test]
-fn a_design_that_does_not_compile_is_incomplete_and_still_json() {
+fn a_design_that_does_not_compile_is_not_compiled_and_still_json() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("electrical_report_broken_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -137,7 +137,29 @@ fn a_design_that_does_not_compile_is_incomplete_and_still_json() {
     )
     .unwrap();
     let (code, json) = report(&[], &design);
-    assert_eq!(json["state"], "incomplete");
+    assert_eq!(json["state"], "not_compiled");
     assert_eq!(json["checks"].as_array().unwrap().len(), 0);
+    assert!(!json["diagnostics"].as_array().unwrap().is_empty());
     assert_eq!(code, Some(1));
+}
+
+#[test]
+fn the_erc_sidecar_is_bound_into_the_evidence_hash() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("electrical_report_erc_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let design = dir.join("divider.synth");
+    std::fs::copy(divider(), &design).unwrap();
+    let (_, plain) = report(&[], &design);
+    assert!(plain["design"].get("erc_config").is_none());
+    std::fs::write(dir.join("divider.synth.erc.toml"), "# defaults\n").unwrap();
+    let (_, with_sidecar) = report(&[], &design);
+    assert_eq!(
+        with_sidecar["design"]["erc_config"]["path"],
+        "divider.synth.erc.toml"
+    );
+    assert_ne!(
+        with_sidecar["design"]["evidence_sha256"],
+        plain["design"]["evidence_sha256"]
+    );
 }

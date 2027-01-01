@@ -6,6 +6,7 @@
 //! and the hashes that make old evidence stale.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use synth_electrical::report::Model;
@@ -50,6 +51,7 @@ fn report_for(path: &Path, simulation: Simulation, routed: Option<Routed>) -> Re
         routed,
         placement: BTreeMap::new(),
         registry_dirs: vec![root().join("registry/parts")],
+        erc_config: None,
     })
 }
 
@@ -151,8 +153,20 @@ fn a_power_board_reports_value_limit_and_margin_for_its_regulator() {
         .expect("the junction estimate");
     assert_eq!(thermal.state, State::Unknown);
 
-    // DC bias needs curve data nobody has: never a pass.
-    assert_eq!(report.state, ReportState::Incomplete);
+    // The board has no reset pull-up and no programming header: synth
+    // validate refuses it, so the report does too, as ERC findings.
+    for code in ["E-SYNTH-RESET-001", "E-SYNTH-PROG-001"] {
+        let finding = report
+            .checks
+            .iter()
+            .find(|c| c.source.code.as_deref() == Some(code))
+            .unwrap_or_else(|| panic!("{code} is carried"));
+        assert_eq!(
+            (finding.state, finding.title.as_str()),
+            (State::Fail, "ERC finding")
+        );
+    }
+    assert_eq!(report.state, ReportState::Issues);
 }
 
 #[test]
@@ -219,7 +233,7 @@ fn a_mixed_signal_board_computes_its_divider_and_flags_an_overstressed_capacitor
 #[test]
 fn changing_the_design_the_registry_or_the_testbench_changes_the_evidence_hash() {
     let (board, source, file) = compile(&fixture("power_board.synth"));
-    let make = |board: &Board, source: &str, simulation: Simulation| {
+    let make_with = |board: &Board, source: &str, simulation: Simulation, erc: Option<FileHash>| {
         build(Inputs {
             board,
             source,
@@ -229,8 +243,12 @@ fn changing_the_design_the_registry_or_the_testbench_changes_the_evidence_hash()
             routed: None,
             placement: BTreeMap::new(),
             registry_dirs: Vec::new(),
+            erc_config: erc,
         })
         .design
+    };
+    let make = |board: &Board, source: &str, simulation: Simulation| {
+        make_with(board, source, simulation, None)
     };
     let bench = |text: &str| Simulation::NotRun {
         testbench: file_hash(Path::new("power_board.sim.toml"), text.as_bytes()),
@@ -276,8 +294,61 @@ fn changing_the_design_the_registry_or_the_testbench_changes_the_evidence_hash()
     assert_ne!(changed.testbench, base.testbench);
     assert_ne!(changed.evidence_sha256, base.evidence_sha256);
 
+    // The ERC configuration the findings were run with.
+    let erc = |text: &str| {
+        Some(file_hash(
+            Path::new("power_board.synth.erc.toml"),
+            text.as_bytes(),
+        ))
+    };
+    let with_erc = make_with(&board, &source, bench("dc = 12.0"), erc("[rules]\n"));
+    assert_eq!(
+        with_erc.erc_config.as_ref().unwrap().path,
+        "power_board.synth.erc.toml"
+    );
+    assert_ne!(with_erc.evidence_sha256, base.evidence_sha256);
+    let other_erc = make_with(&board, &source, bench("dc = 12.0"), erc("[rules]\nx = 1\n"));
+    assert_ne!(other_erc.evidence_sha256, with_erc.evidence_sha256);
+
     // Nothing changed: the same hashes.
     assert_eq!(make(&board, &source, bench("dc = 12.0")), base);
+}
+
+#[test]
+fn the_evidence_hash_covers_the_compiler_version() {
+    let (board, source, file) = compile(&fixture("power_board.synth"));
+    let design = build(Inputs {
+        board: &board,
+        source: &source,
+        file: &file,
+        diagnostics: &[],
+        simulation: Simulation::NoTestbench,
+        routed: None,
+        placement: BTreeMap::new(),
+        registry_dirs: Vec::new(),
+        erc_config: None,
+    })
+    .design;
+    let mut all = format!(
+        "compiler {}\nsource {}\nnetlist {}\nregistry {}\n",
+        env!("CARGO_PKG_VERSION"),
+        design.source_sha256,
+        design.netlist_sha256,
+        design.registry_sha256
+    );
+    for model in &design.models {
+        let _ = writeln!(
+            all,
+            "model {} {} {}",
+            model.part,
+            model.file,
+            model.sha256.as_deref().unwrap_or("-")
+        );
+    }
+    assert_eq!(
+        design.evidence_sha256,
+        synth_electrical::sha256(all.as_bytes())
+    );
 }
 
 #[test]
@@ -548,15 +619,22 @@ fn validate_findings_fail_when_blocking_wait_for_a_person_when_warnings_and_pass
         "floating reset pin",
     )
     .build();
+    let usb = synth_diagnostics::DiagnosticBuilder::new(
+        "W-SYNTH-USB-002",
+        synth_diagnostics::Severity::Warning,
+        "usb pair",
+    )
+    .build();
     let report = build(Inputs {
         board: &board,
         source: &source,
         file: &file,
-        diagnostics: &[error, warning, waived, unrelated],
+        diagnostics: &[error, warning, waived, unrelated, usb],
         simulation: Simulation::NoTestbench,
         routed: None,
         placement: BTreeMap::new(),
         registry_dirs: Vec::new(),
+        erc_config: None,
     });
     let from = |code: &str| {
         report
@@ -575,8 +653,18 @@ fn validate_findings_fail_when_blocking_wait_for_a_person_when_warnings_and_pass
     let esd = from("E-SYNTH-ESD-001").unwrap();
     assert_eq!(esd.state, State::Pass);
     assert_eq!(esd.waived.as_ref().unwrap().reason, "bench supply only");
-    // Not an electrical finding: left to synth validate.
-    assert!(from("E-SYNTH-RESET-001").is_none());
+    // A blocking code with no entry of its own still fails, as an ERC
+    // finding: a design synth validate refuses never passes here.
+    let reset = from("E-SYNTH-RESET-001").unwrap();
+    assert_eq!(
+        (reset.state, reset.category, reset.title.as_str()),
+        (State::Fail, Category::Power, "ERC finding")
+    );
+    let usb = from("W-SYNTH-USB-002").unwrap();
+    assert_eq!(
+        (usb.state, usb.category, usb.title.as_str()),
+        (State::Unknown, Category::Signal, "ERC finding")
+    );
     assert_eq!(report.state, ReportState::Issues);
 }
 

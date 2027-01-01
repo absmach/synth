@@ -430,14 +430,14 @@ impl<'a> Model<'a> {
         let p = &self.parts[part];
         if p.dnp || INERT.contains(&p.kind.as_str()) {
             (Ok(0.0), ctx.seen.clone())
+        } else if series(p) {
+            self.series_draw(net, part, ctx)
         } else if p.kind == "resistor" {
             (self.resistor_draw(net, part), ctx.seen.clone())
         } else if p.kind == "regulator" {
             self.regulator_draw(part, pin, ctx)
         } else if p.kind == "connector" || p.kind == "jack" {
             (self.connector_draw(net, part, ctx), ctx.seen.clone())
-        } else if series(p) {
-            self.series_draw(net, part, ctx)
         } else if !NOT_IC.contains(&p.kind.as_str()) {
             (ic_draw(p, &p.pins[pin]), ctx.seen.clone())
         } else {
@@ -568,8 +568,8 @@ impl<'a> Model<'a> {
         }
     }
 
-    /// A fuse, ferrite or inductor passes on what the far side draws, unless
-    /// the far side feeds it.
+    /// A fuse, ferrite, inductor or 0 ohm link passes on what the far side
+    /// draws, unless the far side feeds it.
     fn series_draw(&self, net: usize, part: usize, ctx: &Ctx) -> (Known, BTreeSet<usize>) {
         match self.other_net(part, net) {
             Other::One(other) if !self.producing(other) => self.walk(
@@ -690,6 +690,8 @@ impl<'a> Model<'a> {
         let p = &self.parts[part];
         if p.dnp || INERT.contains(&p.kind.as_str()) || p.kind == "connector" || p.kind == "jack" {
             Ok((0.0, None))
+        } else if zero_ohm(p) {
+            Ok((0.0, Some("a 0 ohm link".to_string())))
         } else if p.kind == "resistor" {
             self.resistor_power(part)
                 .map(|(w, how)| (w, Some(how)))
@@ -710,11 +712,7 @@ impl<'a> Model<'a> {
         } else if !NOT_IC.contains(&p.kind.as_str()) && supply_current(p).is_some() {
             self.ic_heat(part)
         } else if !NOT_IC.contains(&p.kind.as_str()) {
-            Err(vec![format!(
-                "{} ({}): its supply current (max_current_ma) is not in the registry",
-                p.refdes,
-                name(p)
-            )])
+            Err(vec![no_supply_current(p)])
         } else {
             Err(vec![format!(
                 "{} ({}): what it dissipates is not in the registry",
@@ -1342,7 +1340,8 @@ impl<'a> Model<'a> {
         let mut out = Vec::new();
         let mut open: Vec<(String, String)> = Vec::new();
         for p in self.sorted_parts() {
-            if p.kind != "resistor" || p.dnp {
+            // A 0 ohm link is a jumper: no resistance to dissipate in.
+            if p.kind != "resistor" || p.dnp || zero_ohm(p) {
                 continue;
             }
             match self.resistor_power(p.idx) {
@@ -2087,6 +2086,17 @@ fn blocking_diode(part: &PartInfo<'_>) -> bool {
 fn series(part: &PartInfo<'_>) -> bool {
     part.kind == "fuse"
         || (matches!(part.kind.as_str(), "inductor" | "ferrite" | "filter") && part.pins.len() == 2)
+        || (zero_ohm(part) && part.pins.len() == 2)
+}
+
+/// A resistor whose value is 0 ohm (`0R`, `0`): a link between two nets.
+fn zero_ohm(part: &PartInfo<'_>) -> bool {
+    part.kind == "resistor"
+        && part
+            .value
+            .as_deref()
+            .and_then(values::resistance)
+            .is_some_and(|ohms| ohms <= 0.0)
 }
 
 fn ceramic(part: &PartInfo<'_>) -> bool {
@@ -2174,17 +2184,35 @@ fn ic_draw(part: &PartInfo<'_>, pin: &PinInfo) -> Known {
     if !power_in(pin) {
         return Ok(0.0);
     }
-    supply_current(part).ok_or_else(|| {
-        vec![format!(
+    supply_current(part).ok_or_else(|| vec![no_supply_current(part)])
+}
+
+/// Why a part's supply current is not known: the registry has no
+/// max_current_ma, or it has one that reads as what the part supplies.
+fn no_supply_current(part: &PartInfo<'_>) -> String {
+    if part.oc.and_then(|oc| oc.max_current_ma).is_some() {
+        format!(
+            "{} ({}): its max_current_ma is read as the current it supplies, not what it draws, because it has a power_output pin; set power_budget = false in its registry entry if that figure is its draw",
+            part.refdes,
+            name(part)
+        )
+    } else {
+        format!(
             "{} ({}): its supply current (max_current_ma) is not in the registry",
             part.refdes,
             name(part)
-        )]
-    })
+        )
+    }
 }
 
 fn resistance(part: &PartInfo<'_>) -> Known {
     match part.value.as_deref().and_then(values::resistance) {
+        // A link has no resistance a current or a divider can be computed
+        // from: the callers that need one treat it as a series part.
+        Some(ohms) if ohms <= 0.0 => Err(vec![format!(
+            "{}: it is a 0 ohm link, not a resistance a current can be computed from",
+            part.refdes
+        )]),
         Some(ohms) => Ok(ohms),
         None => Err(vec![format!(
             "{}: its value {} is not a resistance Synth can read",

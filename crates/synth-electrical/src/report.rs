@@ -282,7 +282,10 @@ pub struct Design {
     pub testbench: Option<FileHash>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<FileHash>,
-    /// SHA-256 over every hash above.
+    /// The `<design>.synth.erc.toml` sidecar the ERC findings used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erc_config: Option<FileHash>,
+    /// SHA-256 over the compiler version and every hash above.
     pub evidence_sha256: String,
 }
 

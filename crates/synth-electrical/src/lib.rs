@@ -20,9 +20,10 @@
 //! Every result carries its inputs, limit, value, margin, unit, provenance
 //! and subject. A missing figure, model, requirement or review makes a
 //! result `unknown`, never `pass`. Simulation evidence is kept apart from
-//! rule estimates, and the report is bound by hash to the source, the
-//! netlist, every registry entry, the testbench and the SPICE model files it
-//! used, so a consumer can tell when its evidence is stale.
+//! rule estimates, and the report is bound by hash to the compiler version,
+//! the source, the netlist, every registry entry, the ERC configuration, the
+//! testbench and the SPICE model files it used, so a consumer can tell when
+//! its evidence is stale.
 
 #![forbid(unsafe_code)]
 
@@ -88,6 +89,9 @@ pub struct Inputs<'a> {
     pub placement: BTreeMap<String, (f64, f64)>,
     /// Registry directories a SPICE model file may be found in.
     pub registry_dirs: Vec<PathBuf>,
+    /// The `<design>.synth.erc.toml` sidecar the ERC findings were run
+    /// with, when the design has one.
+    pub erc_config: Option<FileHash>,
 }
 
 /// SHA-256 of some bytes, as lowercase hex.
@@ -188,8 +192,13 @@ fn design_hashes(
     let board_file = inputs.routed.as_ref().map(|r| r.board.clone());
     let source_sha256 = sha256(source.as_bytes());
     let netlist_sha256 = sha256(&serde_json::to_vec(board).unwrap_or_default());
-    let mut all =
-        format!("source {source_sha256}\nnetlist {netlist_sha256}\nregistry {registry_sha256}\n");
+    let mut all = format!(
+        "compiler {}\nsource {source_sha256}\nnetlist {netlist_sha256}\nregistry {registry_sha256}\n",
+        env!("CARGO_PKG_VERSION")
+    );
+    if let Some(erc) = &inputs.erc_config {
+        let _ = writeln!(all, "erc_config {}", erc.sha256);
+    }
     for model in &models {
         let _ = writeln!(
             all,
@@ -215,6 +224,7 @@ fn design_hashes(
         models,
         testbench,
         board: board_file,
+        erc_config: inputs.erc_config.clone(),
         evidence_sha256: sha256(all.as_bytes()),
     }
 }
@@ -325,16 +335,28 @@ const DIAGNOSTICS: &[(&str, Category, &str)] = &[
     ("IMPEDANCE-002", Category::Signal, "Impedance target"),
 ];
 
-fn diagnostic_kind(code: &str) -> Option<(Category, &'static str)> {
-    let rest = code.splitn(3, '-').nth(2)?;
-    DIAGNOSTICS
-        .iter()
-        .find(|(c, _, _)| *c == rest)
-        .map(|(_, category, title)| (*category, *title))
+/// The category and title of a diagnostic code. A code not listed in
+/// [`DIAGNOSTICS`] is still a finding of `synth validate`: it is an "ERC
+/// finding", filed by its prefix where the prefix says what it is about,
+/// else under power.
+fn diagnostic_kind(code: &str) -> (Category, &'static str) {
+    let rest = code.splitn(3, '-').nth(2).unwrap_or(code);
+    if let Some((_, category, title)) = DIAGNOSTICS.iter().find(|(c, _, _)| *c == rest) {
+        return (*category, *title);
+    }
+    let prefix = rest.split('-').next().unwrap_or(rest);
+    let category = match prefix {
+        "THERMAL" | "CAP" | "LED" => Category::Derating,
+        "ESD" | "DIVIDER" | "ANALOG" | "IMPEDANCE" | "USB" | "CRYSTAL" | "CLOCK" | "I2C"
+        | "SPI" | "UART" | "RS485" | "DIFF" | "RF" | "SI" | "STACKUP" => Category::Signal,
+        _ => Category::Power,
+    };
+    (category, "ERC finding")
 }
 
-/// The electrical findings of `synth validate`, one check each. A blocking
-/// finding fails; a warning is unknown, for a person to judge; a waived one
+/// The findings of `synth validate`, one check each. A blocking finding
+/// fails, whatever its code, so a design `synth validate` refuses never
+/// passes here; a warning is unknown, for a person to judge; a waived one
 /// passes with the waiver recorded.
 fn diagnostic_checks(
     board: &Board,
@@ -347,9 +369,7 @@ fn diagnostic_checks(
         if d.severity == Severity::Info {
             continue;
         }
-        let Some((category, title)) = diagnostic_kind(&d.code) else {
-            continue;
-        };
+        let (category, title) = diagnostic_kind(&d.code);
         let component = d
             .primary_entity
             .iter()

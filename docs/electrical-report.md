@@ -39,11 +39,16 @@ It is never `pass`.
 
 The exit code gives the verdict:
 
-| Exit code | State        | Meaning                                              |
-|-----------|--------------|------------------------------------------------------|
-| 0         | `pass`       | Every check passed.                                  |
-| 1         | `issues`     | At least one check failed, or the design did not compile. |
-| 3         | `incomplete` | Nothing failed, and at least one check is `unknown`. |
+| Exit code | State          | Meaning                                              |
+|-----------|----------------|------------------------------------------------------|
+| 0         | `pass`         | Every check passed.                                  |
+| 1         | `issues`       | At least one check failed.                           |
+| 1         | `not_compiled` | The design did not compile. No check ran.            |
+| 3         | `incomplete`   | Nothing failed, and at least one check is `unknown`. |
+
+Note: A `not_compiled` report has an empty `checks` list. Its
+`diagnostics` field holds the compile errors, and `missing` says what to
+fix.
 
 ## Read the JSON
 
@@ -52,7 +57,7 @@ The format is `synth-electrical-report/1`. The top level holds these fields:
 | Field          | Content                                                          |
 |----------------|------------------------------------------------------------------|
 | `design`       | Name, revision and hashes of the evidence (see below).           |
-| `state`        | `pass`, `issues` or `incomplete`.                                |
+| `state`        | `pass`, `issues`, `incomplete` or `not_compiled`.                |
 | `counts`       | Checks by state: `pass`, `fail`, `unknown` and `total`.          |
 | `checks`       | One entry per check.                                             |
 | `power_budget` | Total and known power, power per rail and per part, and what is missing. |
@@ -86,11 +91,14 @@ The `design` object binds the report to its inputs:
 - `registry_sha256` and `parts`: each registry entry the design uses.
 - `models`: each SPICE model file the parts name.
 - `testbench` and `board`: the testbench and the routed board, when used.
-- `evidence_sha256`: all of the above together.
+- `erc_config`: the `<design>.synth.erc.toml` sidecar the ERC findings
+  used, when the design has one.
+- `evidence_sha256`: the compiler version (`compiler.version`) and all of
+  the above together.
 
 A simulated check carries the testbench hash in `source.model`. When any
-input changes, `evidence_sha256` changes. Treat a stored report with a
-different hash as stale.
+input or the compiler version changes, `evidence_sha256` changes. Treat a
+stored report with a different hash as stale.
 
 ## Supported checks
 
@@ -106,7 +114,7 @@ different hash as stale.
 | Ceramic capacitor DC bias    | derating | Always `unknown`: the registry has no DC-bias curves.       |
 | Resistor power               | derating | V^2/R or I^2 x R at most 50 % of the stated rating.         |
 | ESD protection               | signal   | A TVS or ESD part on each connector net (IEC 61000-4-2).    |
-| ERC findings                 | all      | `POWER`, `THERMAL`, `CAP`, `ESD`, `LED`, `DIVIDER`, `ANALOG` and `IMPEDANCE` codes from `synth validate`. |
+| ERC findings                 | all      | Every error and warning from `synth validate`. A code without its own title is an "ERC finding", filed by its prefix, else under power. |
 | Routed checks                | power, signal | Impedance, trace current, IR drop, return vias and voltage clearance on the `--board` file. |
 | Simulated measures           | simulation | Each testbench measure against its limits.                |
 
@@ -118,8 +126,12 @@ Note: Voltage clearance is judged only on nets above 15 V. Below that, the
 fab's minimum clearance, which the routed DRC already holds, is the larger
 spacing.
 
-Note: An ERC warning is `unknown`, for a person to judge. A waived finding is
-`pass` and carries the waiver reason.
+Note: An ERC error fails, whatever its code, so a design that `synth
+validate` refuses never passes. An ERC warning is `unknown`, for a person
+to judge. A waived finding is `pass` and carries the waiver reason.
+
+Note: A 0 ohm resistor (`0R`) is a link. The power budget passes on what
+is drawn behind it, as through a ferrite, and it gets no power check.
 
 ## What still needs other tools
 

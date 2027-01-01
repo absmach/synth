@@ -27,6 +27,9 @@ courtyard_margin_mm = 0.25
 min_voltage_v = 1.8
 max_voltage_v = 3.6
 max_current_ma = 150.0
+# The power_output pins feed the chip's own core supply: max_current_ma is
+# what the chip draws, not a rail budget.
+power_budget = false
 max_power_mw = 300
 thermal_resistance_c_per_w = 40
 

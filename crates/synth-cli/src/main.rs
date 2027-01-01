@@ -151,8 +151,9 @@ enum Command {
     /// power integrity rules (with `--board`) and the testbench measures
     /// (with `--simulate`), each with its inputs, limit, margin and
     /// provenance. Missing data is `unknown`, never `pass`. Exits 0 when
-    /// every check passes, 1 when one fails, and 3 when nothing failed but
-    /// something is not known. See docs/electrical-report.md.
+    /// every check passes, 1 when one fails or the design does not compile
+    /// (state `not_compiled`), and 3 when nothing failed but something is
+    /// not known. See docs/electrical-report.md.
     ElectricalReport {
         /// Path to a `.synth` source file.
         input: PathBuf,
@@ -5789,7 +5790,7 @@ fn electrical_report(
         if json {
             let payload = serde_json::json!({
                 "format": synth_electrical::FORMAT,
-                "state": "incomplete",
+                "state": "not_compiled",
                 "design": { "source_sha256": synth_electrical::sha256(source.as_bytes()) },
                 "checks": [],
                 "missing": ["the design does not compile: fix the errors in diagnostics"],
@@ -5806,6 +5807,10 @@ fn electrical_report(
     let erc_config = synth_validate::ErcConfig::load_for_design(input)
         .map_err(|e| anyhow::anyhow!("ERC config: {e}"))?
         .unwrap_or_default();
+    let erc_sidecar = synth_validate::ErcConfig::sidecar_path_for(input);
+    let erc_config_hash = std::fs::read(&erc_sidecar)
+        .ok()
+        .map(|bytes| synth_electrical::file_hash(&erc_sidecar, &bytes));
     let mut erc = synth_validate::run_erc_with_config(&board, &file, &erc_config);
     synth_validate::apply_waivers(&board, &file, &mut erc);
 
@@ -5892,6 +5897,7 @@ fn electrical_report(
         routed,
         placement,
         registry_dirs,
+        erc_config: erc_config_hash,
     });
 
     let stdout = std::io::stdout();

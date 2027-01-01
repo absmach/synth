@@ -753,3 +753,75 @@ fn every_unknown_says_what_is_missing_and_every_result_names_its_rule() {
         }
     }
 }
+
+#[test]
+fn a_zero_ohm_link_passes_on_what_is_behind_it_like_a_ferrite() {
+    let b = board(
+        &[
+            ("U1", mcu_drawing(), None, &[]),
+            ("R9", res(), Some("0R"), &[]),
+        ],
+        &[
+            ("GND", None, &["U1.gnd"]),
+            ("+3V3", Some(3.3), &["U1.en", "U1.vdd", "R9.p1"]),
+            ("+3V3A", None, &["R9.p2", "U1.vdda"]),
+        ],
+    );
+    let analysis = analyse(&b);
+    let budget = &analysis.power_budget;
+    assert!(budget.missing.is_empty(), "{:?}", budget.missing);
+    let rail = budget.rails.iter().find(|r| r.net == "+3V3").unwrap();
+    assert!((rail.current_a.unwrap() - 0.02).abs() < 1e-9);
+    // The link dissipates nothing and is not a resistor to rate.
+    assert!(find(&analysis.checks, "Resistor power", "R9").is_none());
+    assert!(!analysis.checks.iter().any(|c| c.detail.contains("R9")));
+}
+
+#[test]
+fn a_part_whose_max_current_reads_as_a_supply_says_why_it_was_not_used() {
+    let mut chip = mcu_drawing();
+    chip["pins"] = pins(&[
+        ("vdd", "power_input"),
+        ("vreg", "power_output"),
+        ("gnd", "power_input"),
+    ]);
+    let b = board(
+        &[("U1", chip, None, &[])],
+        &[
+            ("GND", None, &["U1.gnd"]),
+            ("+3V3", Some(3.3), &["U1.vdd"]),
+            ("VCORE", None, &["U1.vreg"]),
+        ],
+    );
+    let missing = analyse(&b).power_budget.missing;
+    assert!(
+        missing.iter().any(|m| m.contains("U1 (MCU-Y)")
+            && m.contains("read as the current it supplies")
+            && m.contains("power_budget = false")),
+        "{missing:?}"
+    );
+    assert!(
+        !missing.iter().any(|m| m.contains("is not in the registry")),
+        "{missing:?}"
+    );
+
+    // With power_budget = false it is a draw again.
+    let mut chip = mcu_drawing();
+    chip["pins"] = pins(&[
+        ("vdd", "power_input"),
+        ("vreg", "power_output"),
+        ("gnd", "power_input"),
+    ]);
+    chip["operating_conditions"]["power_budget"] = serde_json::json!(false);
+    let b = board(
+        &[("U1", chip, None, &[])],
+        &[
+            ("GND", None, &["U1.gnd"]),
+            ("+3V3", Some(3.3), &["U1.vdd"]),
+            ("VCORE", None, &["U1.vreg"]),
+        ],
+    );
+    let budget = analyse(&b).power_budget;
+    let rail = budget.rails.iter().find(|r| r.net == "+3V3").unwrap();
+    assert!((rail.current_a.unwrap() - 0.02).abs() < 1e-9, "{budget:?}");
+}

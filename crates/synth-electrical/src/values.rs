@@ -20,6 +20,21 @@ fn number(whole: &str, fraction: &str) -> Option<f64> {
     }
 }
 
+/// Where a number found at `pos` of `chars` starts: at a decimal point just
+/// before it when that point follows no digit, so `.1uF` reads as 0.1 uF.
+/// `None` when the digit is inside a number that starts earlier.
+fn number_start(chars: &[(usize, char)], pos: usize) -> Option<usize> {
+    let before = |i: usize| i.checked_sub(1).map(|j| chars[j].1);
+    match before(pos) {
+        Some(c) if c.is_ascii_digit() => None,
+        Some('.') => match before(pos - 1) {
+            Some(c) if c.is_ascii_digit() => None,
+            _ => Some(chars[pos - 1].0),
+        },
+        _ => Some(chars[pos].0),
+    }
+}
+
 /// The leading run of digits and at most one decimal point.
 fn digits(text: &str) -> (&str, &str) {
     let mut seen_point = false;
@@ -38,7 +53,8 @@ fn digits(text: &str) -> (&str, &str) {
 }
 
 /// A resistance in ohms: `330`, `4.7k`, `4k7`, `1M`, `100R`, `10k 1%`,
-/// `2.2kohm`. `None` when the value does not start with one.
+/// `2.2kohm`, `.47R`. `0R` and `0` are a 0 ohm link. `None` when the value
+/// does not start with one.
 pub fn resistance(value: &str) -> Option<f64> {
     let text = value.trim();
     let (whole, rest) = digits(text);
@@ -78,17 +94,20 @@ pub fn resistance(value: &str) -> Option<f64> {
         return None;
     }
     let ohms = number(whole, fraction)? * multiplier;
-    (ohms > 0.0 && ohms.is_finite()).then_some(ohms)
+    (ohms >= 0.0 && ohms.is_finite()).then_some(ohms)
 }
 
 /// A capacitance in farads, found anywhere in the value: `100nF`,
-/// `10uF 25V`, `4u7`, `2n2`, `1p5`.
+/// `10uF 25V`, `4u7`, `2n2`, `1p5`, `.1uF`.
 pub fn capacitance(value: &str) -> Option<f64> {
-    let bytes: Vec<(usize, char)> = value.char_indices().collect();
-    for (pos, &(start, c)) in bytes.iter().enumerate() {
-        if !c.is_ascii_digit() || (pos > 0 && bytes[pos - 1].1.is_ascii_digit()) {
+    let chars: Vec<(usize, char)> = value.char_indices().collect();
+    for (pos, &(_, c)) in chars.iter().enumerate() {
+        if !c.is_ascii_digit() {
             continue;
         }
+        let Some(start) = number_start(&chars, pos) else {
+            continue;
+        };
         let (whole, rest) = digits(&value[start..]);
         let rest = rest.trim_start();
         let mut chars = rest.chars();
@@ -108,16 +127,17 @@ pub fn capacitance(value: &str) -> Option<f64> {
 }
 
 /// A voltage in volts written with a `V` that ends a word: `25V`,
-/// `100uF 25V`, `6.3 V`. `3V3` is not one: the `V` is a decimal point.
+/// `100uF 25V`, `6.3 V`, `.5V`. `3V3` is not one: the `V` is a decimal
+/// point.
 pub fn voltage(value: &str) -> Option<f64> {
     let chars: Vec<(usize, char)> = value.char_indices().collect();
-    for (pos, &(start, c)) in chars.iter().enumerate() {
-        if !c.is_ascii_digit() || (pos > 0 && chars[pos - 1].1.is_ascii_digit()) {
+    for (pos, &(_, c)) in chars.iter().enumerate() {
+        if !c.is_ascii_digit() {
             continue;
         }
-        if pos > 0 && chars[pos - 1].1 == '.' {
+        let Some(start) = number_start(&chars, pos) else {
             continue;
-        }
+        };
         let (whole, rest) = digits(&value[start..]);
         let rest = rest.trim_start();
         let mut it = rest.chars();
@@ -177,7 +197,24 @@ mod tests {
         assert_eq!(resistance("abc"), None);
         assert_eq!(resistance("a lot"), None);
         assert_eq!(resistance("600R@100MHz"), None);
-        assert_eq!(resistance("0"), None);
+        assert!(close(resistance(".47R"), 0.47));
+        assert!(close(resistance(".1k"), 100.0));
+    }
+
+    #[test]
+    fn a_zero_ohm_link_reads_as_zero() {
+        assert_eq!(resistance("0R"), Some(0.0));
+        assert_eq!(resistance("0"), Some(0.0));
+        assert_eq!(resistance("0 ohm"), Some(0.0));
+    }
+
+    #[test]
+    fn a_leading_decimal_point_is_part_of_the_number() {
+        assert!(close(capacitance(".1uF"), 1e-7));
+        assert!(close(capacitance("C .47uF 16V"), 4.7e-7));
+        assert!(close(voltage(".5V"), 0.5));
+        assert!(close(capacitance("0.1uF"), 1e-7));
+        assert!(close(capacitance("10uF"), 1e-5));
     }
 
     #[test]
