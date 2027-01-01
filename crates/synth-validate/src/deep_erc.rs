@@ -1668,15 +1668,11 @@ impl ErcRule for OpenDrainPullupRule {
             }
             // I²C is covered by E-SYNTH-I2C-002.
             let is_i2c = net.endpoints.iter().any(|e| {
-                endpoint_has_any_capability(
-                    board,
-                    e.component,
-                    e.pin,
-                    &[
-                        synth_registry::PinCapability::I2cSda,
-                        synth_registry::PinCapability::I2cScl,
-                    ],
-                )
+                use synth_registry::PinCapability as Cap;
+                board.pin(e.component, e.pin).is_some_and(|pin| {
+                    net.implied_capabilities(pin)
+                        .any(|c| matches!(c, Cap::I2cSda | Cap::I2cScl))
+                })
             });
             if is_i2c {
                 continue;

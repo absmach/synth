@@ -66,24 +66,6 @@ pub(crate) fn is_rail(
     crate::is_supply_net(board, domains, net) || net.endpoints.len() > RAIL_FANOUT
 }
 
-/// A bus function a general-purpose pin can be multiplexed to. Which of the
-/// several I2C, SPI or UART pins a circuit is wired to does not change what the
-/// circuit is, so these do not separate one pin's role from another's.
-fn is_bus_option(capability: synth_registry::PinCapability) -> bool {
-    use synth_registry::PinCapability as C;
-    matches!(
-        capability,
-        C::SpiMosi
-            | C::SpiMiso
-            | C::SpiSck
-            | C::SpiCs
-            | C::I2cSda
-            | C::I2cScl
-            | C::UartTx
-            | C::UartRx
-    )
-}
-
 /// The role a list of pin capabilities gives a pin: the sorted set of every
 /// capability that is not a bus option (so `gpio` and `gpio` + `analog_input`
 /// differ, and the order in the part file does not matter), or the first
@@ -91,7 +73,9 @@ fn is_bus_option(capability: synth_registry::PinCapability) -> bool {
 fn capability_role(capabilities: &[synth_registry::PinCapability]) -> Option<String> {
     let mut functions: Vec<String> = capabilities
         .iter()
-        .filter(|c| !is_bus_option(**c))
+        // Which of the several I2C, SPI or UART pins a circuit is wired to does
+        // not change what the circuit is.
+        .filter(|c| !c.is_bus_option())
         .map(|c| format!("{c:?}"))
         .collect();
     functions.sort();

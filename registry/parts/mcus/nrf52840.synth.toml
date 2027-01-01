@@ -35,8 +35,9 @@ thermal_resistance_c_per_w = 40
 #   GPIOs only with UICR.NFCPINS.PROTECT = Disabled (4.5.1.65, 6.14.3).
 # - AC13 (`reset` below) is P0.18 / nRESET. It is left as the required reset.
 # - `xl1_p0_00`, `xl2_p0_01` are GPIOs when no 32.768 kHz crystal is fitted.
-# - Nordic recommends standard drive and at most 10 kHz, so a slow signal, on
-#   P0.02, P0.03, P0.09, P0.10, P0.28-P0.31, P1.01-P1.07 and P1.10-P1.15.
+# - Nordic recommends these be used only with standard drive and for signals of
+#   10 kHz or less: P0.02, P0.03, P0.09, P0.10, P0.28-P0.31, P1.01-P1.07 and
+#   P1.10-P1.15.
 # - `ain*` pins are also SAADC inputs. `analog_input` needs electrical_type
 #   "analog", which would take away their digital use, so it is not declared.
 

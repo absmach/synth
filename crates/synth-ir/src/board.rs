@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use synth_diagnostics::Span;
-use synth_registry::Part;
+use synth_registry::{Part, PinCapability};
 
 use crate::modules::{BusBundle, ModuleDesc};
 use crate::units::{Current, DielectricConstant, Impedance, Length, Voltage};
@@ -922,6 +922,23 @@ pub struct Net {
     /// pin-name heuristics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voltage: Option<Voltage>,
+}
+
+impl Net {
+    /// The capabilities of `pin` that say what this net is. A `gpio` pin can be
+    /// muxed onto any bus, so it says which bus only when the net's name does;
+    /// a dedicated peer on the net speaks through its own capabilities.
+    pub fn implied_capabilities<'a>(
+        &self,
+        pin: &'a synth_registry::Pin,
+    ) -> impl Iterator<Item = PinCapability> + 'a {
+        let named = PinCapability::from_net_name(&self.name);
+        let muxable = pin.capabilities.contains(&PinCapability::Gpio);
+        pin.capabilities
+            .iter()
+            .copied()
+            .filter(move |&c| !muxable || !c.is_bus_option() || named == Some(c))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

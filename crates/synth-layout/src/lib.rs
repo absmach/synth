@@ -6631,23 +6631,39 @@ pub(crate) fn pick_net_label_with_source(
         })?;
         Some(name.to_string())
     };
-    for ep in &net.endpoints {
-        let Some(component) = board.component(ep.component) else {
-            continue;
-        };
-        let Some(part) = component.part.as_ref() else {
-            continue;
-        };
-        if !active_kinds.contains(&part.kind.as_str()) {
-            continue;
+    let active_pins = || {
+        net.endpoints.iter().filter_map(|ep| {
+            let part = board.component(ep.component)?.part.as_ref()?;
+            if !active_kinds.contains(&part.kind.as_str()) {
+                return None;
+            }
+            Some((ep.component, part.pins.get(ep.pin.0 as usize)?))
+        })
+    };
+    if let Some((component, pin)) = active_pins().next() {
+        let implied: Vec<_> = net.implied_capabilities(pin).collect();
+        if let Some(sem) = semantic(&implied) {
+            return Some((sem, component));
         }
-        let Some(pin) = part.pins.get(ep.pin.0 as usize) else {
-            continue;
-        };
-        if let Some(sem) = semantic(&pin.capabilities) {
-            return Some((sem, ep.component));
+        // A muxable pin takes the bus a peer declares, if it can carry it.
+        // UART crosses over: its transmitter faces the peer's receiver.
+        let from_peer = active_pins()
+            .flat_map(|(_, peer)| net.implied_capabilities(peer))
+            .filter(|c| c.is_bus_option())
+            .find_map(|peer| {
+                let mine = match peer {
+                    PinCapability::UartTx => PinCapability::UartRx,
+                    PinCapability::UartRx => PinCapability::UartTx,
+                    other => other,
+                };
+                [mine, peer]
+                    .into_iter()
+                    .find(|c| pin.capabilities.contains(c))
+            });
+        if let Some(sem) = from_peer.and_then(|c| semantic(&[c])) {
+            return Some((sem, component));
         }
-        return Some((pin.name.to_ascii_uppercase(), ep.component));
+        return Some((pin.name.to_ascii_uppercase(), component));
     }
     // Fallback: any endpoint's pin name.
     let ep = net.endpoints.first()?;

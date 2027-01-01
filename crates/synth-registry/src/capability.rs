@@ -312,6 +312,22 @@ impl PinCapability {
         }
     }
 
+    /// A serial bus function, the kind a general-purpose pin can be muxed to.
+    #[must_use]
+    pub fn is_bus_option(self) -> bool {
+        matches!(
+            self,
+            Self::SpiMosi
+                | Self::SpiMiso
+                | Self::SpiSck
+                | Self::SpiCs
+                | Self::I2cSda
+                | Self::I2cScl
+                | Self::UartTx
+                | Self::UartRx
+        )
+    }
+
     /// Infer the function a **net name** denotes, e.g. `I2C1_SCL` →
     /// [`PinCapability::I2cScl`], `UART0_TX` → `UartTx`,
     /// `USB_DP` → `UsbDp`, `SPI1_MOSI` → `SpiMosi`.

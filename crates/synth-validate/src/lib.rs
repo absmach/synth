@@ -6072,7 +6072,7 @@ fn infer_generic_value(board: &Board, component: &Component, kind: &str) -> (Str
                 net.endpoints.iter().any(|ep| {
                     board
                         .pin(ep.component, ep.pin)
-                        .is_some_and(|p| p.capabilities.iter().any(|c| caps.contains(c)))
+                        .is_some_and(|p| net.implied_capabilities(p).any(|c| caps.contains(&c)))
                 })
             })
         };
