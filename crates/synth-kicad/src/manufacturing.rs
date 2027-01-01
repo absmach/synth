@@ -183,7 +183,7 @@ pub fn build_jlcpcb_cpl_csv(
         )?;
         let at = crate::pnp::assembly_position(component.part.as_ref(), item);
         let (mut x_nm, mut y_nm) = (at.x_nm, at.y_nm);
-        let mut rotation = f64::from(item.rotation.degrees());
+        let mut rotation = crate::pnp::assembly_rotation(component.part.as_ref(), item);
         if let Some(correction) = correction {
             // The assembler's correction nudges the row it receives, so it is
             // in the assembly file's frame, not the board's.

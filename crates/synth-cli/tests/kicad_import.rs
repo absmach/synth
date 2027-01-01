@@ -855,3 +855,114 @@ fn named_areas_and_the_rule_on_them_are_imported_as_areas_with_limits() {
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::remove_dir_all(&again);
 }
+
+/// The angle of every part, by reference, and its second pad's place, in a
+/// board file.
+fn part_angles(pcb: &str) -> std::collections::BTreeMap<String, (f64, Vec<f64>)> {
+    let pcb = pcb.split_whitespace().collect::<Vec<_>>().join(" ");
+    let place = |text: &str| -> Vec<f64> {
+        let rest = &text[text.find("(at ").expect("a place") + 4..];
+        rest[..rest.find(')').unwrap()]
+            .split_whitespace()
+            .map(|word| word.parse().expect("a number"))
+            .collect()
+    };
+    pcb.split("(footprint ")
+        .skip(1)
+        .map(|part| {
+            let name = part.split("\"Reference\" \"").nth(1).expect("a reference");
+            let name = name[..name.find('"').unwrap()].to_string();
+            let pad = part.split("(pad \"2\"").nth(1).expect("a pad 2");
+            (
+                name,
+                (place(part).get(2).copied().unwrap_or(0.0), place(pad)),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_part_at_an_odd_angle_leaves_at_that_angle() {
+    let root = repo();
+    let out = scratch("odd_angles");
+    std::fs::create_dir_all(&out).expect("a folder");
+    // The same footprint straight, at 30 degrees, and at -45 on the back. Pads
+    // are where KiCad has them: a part's own frame, mirrored on the back.
+    let part = |name: &str, side: &str, x: u32, turn: i32, y: f64| {
+        format!(
+            "  (footprint \"Resistor_SMD:R_0603_1608Metric\" (layer \"{side}.Cu\") (at {x} 15 {turn})\n\
+             (property \"Reference\" \"{name}\" (at 0 -1.5 {turn}) (layer \"{side}.SilkS\"))\n\
+             (property \"Value\" \"10k\" (at 0 1.5 {turn}) (layer \"{side}.Fab\"))\n\
+             (pad \"1\" smd rect (at -0.825 {y} {turn}) (size 0.8 0.95) (layers \"{side}.Cu\" \"{side}.Mask\") (net 1 \"A\"))\n\
+             (pad \"2\" smd rect (at 0.825 {y} {turn}) (size 0.8 0.95) (layers \"{side}.Cu\" \"{side}.Mask\") (net 2 \"B\")))\n"
+        )
+    };
+    let board = out.join("odd.kicad_pcb");
+    std::fs::write(
+        &board,
+        format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n  (general (thickness 1.6))\n  \
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (36 \"B.SilkS\" user) (37 \"F.SilkS\" user) (44 \"Edge.Cuts\" user) (48 \"B.Fab\" user) (49 \"F.Fab\" user))\n  \
+             (net 0 \"\") (net 1 \"A\") (net 2 \"B\")\n{}{}{}  \
+             (gr_rect (start 0 0) (end 50 30) (stroke (width 0.05) (type solid)) (fill none) (layer \"Edge.Cuts\")))\n",
+            part("R1", "F", 10, 0, 0.0),
+            part("R2", "F", 25, 30, 0.2),
+            part("R3", "B", 40, -45, 0.2),
+        ),
+    )
+    .expect("the board is written");
+    let imported = out.join("imported");
+    let run = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&board)
+        .arg("--out")
+        .arg(&imported)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .output()
+        .expect("the CLI runs");
+    assert!(run.status.success(), "{run:?}");
+    let exported = out.join("kicad");
+    let run = registry_isolation::synth()
+        .args([
+            "export-kicad",
+            "--pcb-only",
+            "--pnp",
+            "--force",
+            "--allow-incomplete",
+        ])
+        .arg(imported.join("odd.synth"))
+        .arg("--out")
+        .arg(&exported)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .output()
+        .expect("the CLI runs");
+    let pcb = std::fs::read_to_string(exported.join("odd.kicad_pcb"))
+        .unwrap_or_else(|_| panic!("no board: {run:?}"));
+    let angles = part_angles(&pcb);
+    for (name, angle) in [("R1", 0.0), ("R2", 30.0), ("R3", -45.0)] {
+        assert!((angles[name].0 - angle).abs() < 1e-6, "{name}: {angles:?}");
+    }
+    // The pads are as the part's library draws them, in the turned part.
+    for (name, want) in [("R2", [0.825, 0.2, 30.0]), ("R3", [0.825, 0.2, 315.0])] {
+        let pad = &angles[name].1;
+        assert!(
+            pad.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-5),
+            "{name}: {pad:?}"
+        );
+    }
+    assert!(!pcb.contains("Synth turn"), "{pcb}");
+    let rows = std::fs::read_to_string(exported.join("pnp.csv")).expect("the assembly file");
+    for (name, end) in [
+        ("R1", ",0,\"Top\""),
+        ("R2", ",30,\"Top\""),
+        ("R3", ",315,\"Bottom\""),
+    ] {
+        let row = rows
+            .lines()
+            .find(|row| row.starts_with(&format!("\"{name}\"")))
+            .expect("a row");
+        assert!(row.ends_with(end), "{row}");
+    }
+}

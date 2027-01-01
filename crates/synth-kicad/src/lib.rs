@@ -72,6 +72,7 @@ pub mod schematic;
 pub mod sexp;
 mod silk_labels;
 mod symbol_lib;
+mod turned_copy;
 pub use synth_pcb::uuid_v5;
 
 pub use erc_validate::{

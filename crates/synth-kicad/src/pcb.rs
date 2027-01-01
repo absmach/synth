@@ -5067,7 +5067,18 @@ fn build_footprint_instance(
     let origin = synth_place::footprint_origin(Some(part), placement);
     let x = nm_to_mm(origin.x_nm);
     let y = nm_to_mm(origin.y_nm);
-    let angle = f64::from(placement.rotation.degrees());
+    // Resolve the bundled/user footprint body up front so we can decide whether
+    // the module is fully inlined (no `(footprint "lib:name")` reference, which
+    // would otherwise force KiCad to look the library up in fp-lib-table).
+    let inlined_body = synth_layout::kicad_footprint_loader::inline_body(lib_id);
+    // An imported part at an odd angle is placed at a quarter turn, with the
+    // rest of its turn in its footprint copy. The board file has the part's
+    // real angle and the footprint as its library draws it.
+    let (inlined_body, own_turn) = match inlined_body.as_deref().map(crate::turned_copy::undone) {
+        Some((body, turn)) => (Some(body), turn),
+        None => (None, 0.0),
+    };
+    let angle = f64::from(placement.rotation.degrees()) + own_turn;
     // Only a Bottom placement goes on the back of the board: the inner layers
     // cannot hold components, and silently treating one as Bottom would emit
     // back-side geometry with a mismatched footprint layer.
@@ -5089,13 +5100,8 @@ fn build_footprint_instance(
     };
     let fp_uuid = derive_entity_uuid(project, "footprint", &component.refdes);
 
-    // Resolve the bundled/user footprint body up front so we can decide whether
-    // the module is fully inlined (no `(footprint "lib:name")` reference, which
-    // would otherwise force KiCad to look the library up in fp-lib-table).
-    let inlined_body = synth_layout::kicad_footprint_loader::inline_body(lib_id);
-
     let mut at_args = vec![num(x), num(y)];
-    if placement.rotation != Rotation::Zero {
+    if placement.rotation != Rotation::Zero || own_turn != 0.0 {
         at_args.push(num(instance_angle));
     }
 
@@ -5114,6 +5120,8 @@ fn build_footprint_instance(
     // top-bottom flip negates local y; text also takes a half turn on top of
     // the angle reflection, and KiCad marks back-side text as mirrored so it
     // reads correctly from the bottom.
+    let (ref_local_x, ref_local_y) =
+        crate::turned_copy::turned((ref_local_x, ref_local_y), -own_turn);
     let (ref_y, ref_angle) = if bottom {
         (mirrored(ref_local_y), mirrored_text_angle(ref_text_angle))
     } else {
@@ -5133,6 +5141,8 @@ fn build_footprint_instance(
         Rotation::OneEighty => (0.0, -(half_h + text_margin), 180.0),
         Rotation::TwoSeventy => (-(half_w + text_margin), 0.0, 90.0),
     };
+    let (val_local_x, val_local_y) =
+        crate::turned_copy::turned((val_local_x, val_local_y), -own_turn);
     let (val_y, val_angle) = if bottom {
         (mirrored(val_local_y), mirrored_text_angle(val_text_angle))
     } else {
@@ -6411,7 +6421,7 @@ fn inject_pad_nets(body: &str, component: ComponentId, lookup: &PadNetLookup) ->
 
 /// Byte-level scan: return the offset *one past* the matching
 /// close paren that pairs with the `(` at `from`.
-fn balanced_close(text: &str, from: usize) -> Option<usize> {
+pub(crate) fn balanced_close(text: &str, from: usize) -> Option<usize> {
     let bytes = text.as_bytes();
     if bytes.get(from) != Some(&b'(') {
         return None;
