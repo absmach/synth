@@ -54,6 +54,10 @@ module "SensorChannel" (vdd: power, gnd: ground, i2c: I2C, alert: output) {
 
   connect U1.vdd -> vdd
   connect U1.gnd -> gnd
+  connect U1.vddio -> vdd
+  connect U1.gnd2 -> gnd
+  connect U1.csb -> vdd // I2C, not SPI
+  connect U1.sdo -> gnd // address 0x76
   connect U1.sda -> i2c.sda
   connect U1.scl -> i2c.scl
   connect U1.int -> alert

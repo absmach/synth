@@ -89,6 +89,11 @@ board "sensor_logger" {
   connect U2.pc4_sda -> U4.sda
   connect U2.pc5_scl -> U3.scl
   connect U2.pc5_scl -> U4.scl
+  // BMP280: CSB=VDD selects I2C; SDO=VDD selects addr 0x77, apart from the BME680's 0x76
+  connect U3.vdd -> U3.csb
+  connect U3.vdd -> U3.sdo
+  connect U3.vdd -> U3.vddio
+  connect U3.gnd -> U3.gnd2
   // BME680 interface mode select: CSB=VDD selects I2C; SDO=GND selects addr 0x76
   connect U4.vdd -> U4.csb
   connect U4.gnd -> U4.sdo

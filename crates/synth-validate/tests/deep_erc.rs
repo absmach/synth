@@ -2541,3 +2541,31 @@ fn a_logic_supply_below_the_main_one_is_clean() {
         codes(&diags, "E-SYNTH-POWER-018")
     );
 }
+
+/// A BMP280 wired by its supply and its bus alone does not work: it needs its
+/// I/O supply, and CSB and SDO choose the bus and the address. Such a board
+/// used to pass.
+#[test]
+fn a_bmp280_without_its_io_supply_and_mode_pins_is_an_error() {
+    let src = r#"board "t" {
+      layers 2
+      component U2: mcu "atmega328p"
+      component U3: sensor "bmp280_pressure"
+      connect U2.pc4_sda -> U3.sda
+      connect U2.pc5_scl -> U3.scl
+      connect U2.vcc -> U3.vdd
+      connect U2.gnd -> U3.gnd
+    }"#;
+    let found: Vec<String> = codes(&validate(src), "E-SYNTH-CONNECT-001")
+        .iter()
+        .filter_map(|d| d.found.clone())
+        .filter(|found| found.contains("`U3."))
+        .collect();
+    for pin in ["vddio", "gnd2", "csb", "sdo"] {
+        let pin = format!("`U3.{pin}`");
+        assert!(
+            found.iter().any(|f| f.contains(&pin)),
+            "{pin} left open is not reported: {found:?}"
+        );
+    }
+}

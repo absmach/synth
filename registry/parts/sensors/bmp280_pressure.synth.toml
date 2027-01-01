@@ -52,21 +52,25 @@ count = 1
 name = "vddio"
 number = "6"
 electrical_type = "power_input"
+required = true
 
 [[pins]]
 name = "gnd2"
 number = "7"
 electrical_type = "power_input"
+required = true
 
 [[pins]]
 name = "csb"
 number = "2"
 electrical_type = "input"
+required = true
 
 [[pins]]
 name = "sdo"
 number = "5"
 electrical_type = "input"
+required = true
 
 [provenance]
 source = "seed"
