@@ -4668,12 +4668,10 @@ impl ErcRule for SpiDirectionRule {
         let mut out = Vec::new();
         for net in &board.nets {
             let has_spi = net.endpoints.iter().any(|e| {
-                endpoint_has_any_capability(
-                    board,
-                    e.component,
-                    e.pin,
-                    &[PinCapability::SpiMosi, PinCapability::SpiMiso],
-                )
+                board.pin(e.component, e.pin).is_some_and(|pin| {
+                    net.implied_capabilities(pin)
+                        .any(|c| matches!(c, PinCapability::SpiMosi | PinCapability::SpiMiso))
+                })
             });
             if !has_spi {
                 continue;
@@ -6072,7 +6070,7 @@ fn infer_generic_value(board: &Board, component: &Component, kind: &str) -> (Str
                 net.endpoints.iter().any(|ep| {
                     board
                         .pin(ep.component, ep.pin)
-                        .is_some_and(|p| p.capabilities.iter().any(|c| caps.contains(c)))
+                        .is_some_and(|p| net.implied_capabilities(p).any(|c| caps.contains(&c)))
                 })
             })
         };

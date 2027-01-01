@@ -1646,7 +1646,7 @@ expression: schematic
 		(stroke
 			(width 0)
 			(type default)
-			(color 0 158 115 1)
+			(color 0 114 178 1)
 		)
 		(uuid "8b58be5d-7379-59d8-a72c-9ac886b94f90")
 	)
@@ -1658,7 +1658,7 @@ expression: schematic
 		(stroke
 			(width 0)
 			(type default)
-			(color 0 158 115 1)
+			(color 0 114 178 1)
 		)
 		(uuid "65371d8a-4269-55a9-947e-1c82bdfb46b8")
 	)
@@ -1670,18 +1670,18 @@ expression: schematic
 		(stroke
 			(width 0)
 			(type default)
-			(color 0 158 115 1)
+			(color 0 114 178 1)
 		)
 		(uuid "20219e2e-795d-5cd5-9395-266e7d835d75")
 	)
 	(global_label
-		"CS"
+		"NET_SCL"
 		(shape output)
 		(at 78.74 33.02 0)
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 0 158 115 1)
+				(color 0 114 178 1)
 			)
 			(justify left)
 		)
@@ -1695,18 +1695,18 @@ expression: schematic
 		(stroke
 			(width 0)
 			(type default)
-			(color 0 158 115 1)
+			(color 0 114 178 1)
 		)
 		(uuid "8cf4ceae-150d-5112-9007-3a1bcf352c72")
 	)
 	(global_label
-		"CS"
+		"NET_SCL"
 		(shape output)
 		(at 121.92 71.12 0)
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 0 158 115 1)
+				(color 0 114 178 1)
 			)
 			(justify left)
 		)

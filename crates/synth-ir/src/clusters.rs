@@ -679,14 +679,23 @@ impl Recognizer {
             let Some(part) = component.part.as_ref() else {
                 continue;
             };
-            let sda = part
-                .pins
-                .iter()
-                .position(|p| p.capabilities.contains(&PinCapability::I2cSda));
-            let scl = part
-                .pins
-                .iter()
-                .position(|p| p.capabilities.contains(&PinCapability::I2cScl));
+            // Every pin of a muxable MCU lists both, so only one whose net is
+            // wired as that line counts.
+            let line = |want: PinCapability| {
+                part.pins.iter().enumerate().position(|(idx, p)| {
+                    let id = PinId(u32::try_from(idx).unwrap_or(0));
+                    p.capabilities.contains(&want)
+                        && (!p.is_muxable()
+                            || board.nets_containing(component.id, id).any(|(_, net)| {
+                                net.endpoints.iter().any(|ep| {
+                                    board.pin(ep.component, ep.pin).is_some_and(|peer| {
+                                        net.implied_capabilities(peer).any(|c| c == want)
+                                    })
+                                })
+                            }))
+                })
+            };
+            let (sda, scl) = (line(PinCapability::I2cSda), line(PinCapability::I2cScl));
             let (Some(sda), Some(scl)) = (sda, scl) else {
                 continue;
             };
@@ -1713,6 +1722,50 @@ mod tests {
             .filter(|m| m.component.0 == 1)
             .count();
         assert_eq!(claims, 1, "C1 must be claimed exactly once");
+    }
+
+    /// A muxable MCU lists SDA and SCL on every pin, so the bus pins are the
+    /// ones whose nets are wired as SDA and SCL, never the first pin twice.
+    #[test]
+    fn an_i2c_bus_on_muxable_pins_takes_the_wired_sda_and_scl() {
+        use synth_registry::PinCapability as Cap;
+        let any: &[Cap] = &[Cap::Gpio, Cap::I2cSda, Cap::I2cScl];
+        let u1 = component(
+            0,
+            "U1",
+            part(
+                "mcu",
+                vec![
+                    pin_with("p0", ElectricalType::Bidirectional, any),
+                    pin_with("p1", ElectricalType::Bidirectional, any),
+                    pin_with("p2", ElectricalType::Bidirectional, any),
+                    pin("vdd", ElectricalType::PowerInput),
+                ],
+            ),
+        );
+        let resistor = |id, refdes| {
+            component(
+                id,
+                refdes,
+                part("resistor", vec![passive_pin("p1"), passive_pin("p2")]),
+            )
+        };
+        let b = plain_board(
+            vec![u1, resistor(1, "R1"), resistor(2, "R2")],
+            vec![
+                net(0, "I2C_SDA", &[(0, 1), (1, 0)]),
+                net(1, "I2C_SCL", &[(0, 2), (2, 0)]),
+                net(2, "3V3", &[(0, 3), (1, 1), (2, 1)]),
+            ],
+        );
+        let mut recognizer = Recognizer::new(&b);
+        recognizer.i2c_buses(&b);
+        let anchors: Vec<_> = recognizer.clusters[0]
+            .members
+            .iter()
+            .map(|m| m.binding.anchor_pin)
+            .collect();
+        assert_eq!(anchors, [PinId(1), PinId(2)]);
     }
 
     /// The IC block pass takes precedence over the I²C pass: an I²C host

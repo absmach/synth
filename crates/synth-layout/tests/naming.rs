@@ -16,6 +16,7 @@
 
 use synth_diagnostics::Span;
 use synth_ir::{Component, ComponentId, Net, NetEndpoint, NetId, PinId};
+use synth_layout::netclass::classify_nets;
 use synth_layout::pick_net_label;
 use synth_registry::{
     ElectricalType, Lifecycle, Part, PartId, Pin as RegPin, PinCapability, PinNumber,
@@ -462,4 +463,50 @@ fn a_declared_name_keeps_the_bare_label_over_a_pin_derived_token() {
     };
     assert_eq!(text_of(4), Some("SDA"));
     assert_eq!(text_of(2), Some("SDA_U1"));
+}
+
+/// A `gpio` MCU pin that can be muxed onto any bus, wired to `peer`.
+fn muxed_net(name: &str, mcu_caps: &[PinCapability], peer: &[PinCapability]) -> synth_ir::Board {
+    let mut caps = vec![PinCapability::Gpio];
+    caps.extend_from_slice(mcu_caps);
+    let sensor = component(1, "U2", part("sensor", vec![pin("s", peer)]));
+    board(
+        vec![mcu_with_pin("p0_13", &caps), sensor],
+        vec![net(0, name, &[(0, 0), (1, 0)])],
+    )
+}
+
+#[test]
+fn a_muxable_pin_takes_its_bus_from_the_peer_not_from_its_list() {
+    use PinCapability::{I2cSda, SpiSck, UartRx, UartTx};
+    let any = [SpiSck, I2cSda, UartTx, UartRx];
+    let cases: [(&[PinCapability], &[PinCapability], &str, &str); 5] = [
+        // Nothing says this is a bus.
+        (&any, &[], "P0_13", "Default"),
+        (&any, &[I2cSda], "SDA", "I2C"),
+        // UART crosses over: the MCU's transmitter drives the peer's receiver.
+        (&any, &[UartRx], "TX", "UART"),
+        // A pin that cannot carry the peer's bus keeps its own name.
+        (&[UartTx, UartRx], &[I2cSda], "P0_13", "I2C"),
+        // One bus function leaves nothing to mux to, so the pin speaks.
+        (&[I2cSda], &[], "SDA", "I2C"),
+    ];
+    for (mcu, peer, label, class) in cases {
+        let b = muxed_net("net_0", mcu, peer);
+        assert_eq!(
+            pick_net_label(&b, &b.nets[0]).as_deref(),
+            Some(label),
+            "{mcu:?} {peer:?}"
+        );
+        assert_eq!(classify_nets(&b)[0].class, class, "{mcu:?} {peer:?}");
+    }
+}
+
+#[test]
+fn a_net_name_says_which_bus_a_muxable_pin_is_on() {
+    use PinCapability::{I2cSda, SpiSck};
+    let b = muxed_net("I2C_SDA", &[SpiSck, I2cSda], &[]);
+    assert_eq!(classify_nets(&b)[0].class, "I2C");
+    let b = muxed_net("LED", &[SpiSck, I2cSda], &[]);
+    assert_eq!(classify_nets(&b)[0].class, "Default");
 }

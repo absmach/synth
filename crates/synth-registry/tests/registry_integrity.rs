@@ -313,3 +313,45 @@ fn every_part_drawn_as_an_led_is_an_led() {
         "parts drawn as an LED but not of kind led: {mislabelled:?}"
     );
 }
+
+/// nRF52840 routes SPI, TWI and UART to any GPIO through `PSEL`
+/// (Product Specification v1.11, section 6.9), so every port pin declares them.
+#[test]
+fn every_nrf52840_port_pin_can_take_any_serial_function() {
+    use synth_registry::PinCapability as C;
+
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("the registry");
+    let part = registry.lookup("nrf52840").expect("nrf52840");
+    // A port pin's name ends `p<port>_<nn>`: `p0_06`, `ain0_p0_02`.
+    let port_pins: Vec<_> = part
+        .pins
+        .iter()
+        .filter(|pin| {
+            let mut words = pin.name.rsplit('_');
+            words.next().is_some_and(|n| n.parse::<u8>().is_ok())
+                && matches!(words.next(), Some("p0" | "p1"))
+        })
+        .collect();
+    // 48 GPIOs on the aQFN73, less P0.18, which this part declares as `reset`.
+    assert_eq!(port_pins.len(), 47);
+    for pin in port_pins {
+        for capability in [
+            C::Gpio,
+            C::SpiSck,
+            C::SpiMosi,
+            C::SpiMiso,
+            C::SpiCs,
+            C::I2cSda,
+            C::I2cScl,
+            C::UartTx,
+            C::UartRx,
+        ] {
+            assert!(
+                pin.capabilities.contains(&capability),
+                "{}: {capability:?}",
+                pin.name
+            );
+        }
+    }
+}

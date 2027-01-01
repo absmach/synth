@@ -1873,18 +1873,18 @@ expression: schematic
 		(stroke
 			(width 0)
 			(type default)
-			(color 0 158 115 1)
+			(color 0 114 178 1)
 		)
 		(uuid "12803670-16eb-51d8-8dec-aee2572b5aea")
 	)
 	(global_label
-		"MISO"
+		"SDA"
 		(shape output)
 		(at 78.74 30.48 0)
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 0 158 115 1)
+				(color 0 114 178 1)
 			)
 			(justify left)
 		)
@@ -1898,18 +1898,18 @@ expression: schematic
 		(stroke
 			(width 0)
 			(type default)
-			(color 0 158 115 1)
+			(color 0 114 178 1)
 		)
 		(uuid "cfb5f9b8-19ac-5f8c-b5fc-5ba63c2680cd")
 	)
 	(global_label
-		"MISO"
+		"SDA"
 		(shape output)
 		(at 121.92 66.04 0)
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 0 158 115 1)
+				(color 0 114 178 1)
 			)
 			(justify left)
 		)
@@ -1923,18 +1923,18 @@ expression: schematic
 		(stroke
 			(width 0)
 			(type default)
-			(color 0 158 115 1)
+			(color 0 114 178 1)
 		)
 		(uuid "bed0b06f-284e-5cd9-a70b-fd0e85e58540")
 	)
 	(global_label
-		"MISO"
+		"SDA"
 		(shape output)
 		(at 161.29 68.58 180)
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 0 158 115 1)
+				(color 0 114 178 1)
 			)
 			(justify right)
 		)

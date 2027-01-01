@@ -123,7 +123,7 @@ fn semantic_class(board: &Board, net: &Net) -> &'static str {
         let Some(pin) = board.pin(ep.component, ep.pin) else {
             continue;
         };
-        for cap in &pin.capabilities {
+        for cap in net.implied_capabilities(pin) {
             let class = match cap {
                 PinCapability::I2cSda | PinCapability::I2cScl => "I2C",
                 PinCapability::SpiMosi
