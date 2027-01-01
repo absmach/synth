@@ -2512,7 +2512,7 @@ fn capability_descriptor() -> serde_json::Value {
             "routing_constraints": {
                 "netclass": ["trace_width", "clearance", "color", "impedance", "current", "plane", "plane_on", "max_length", "max_skew", "via_diameter", "via_drill", "edge_rate", "layers", "voltage", "protection", "target_length", "reference"],
                 "diff_pair": ["impedance", "max_skew", "couple"],
-                "keepout": ["radius", "anchor", "at", "layers", "allow"],
+                "keepout": ["radius", "anchor", "at", "layers", "allow", "allow_parts"],
                 "component": ["placement_hint", "escape"],
                 "requires": ["via_in_pad", "double_sided_assembly"]
             },

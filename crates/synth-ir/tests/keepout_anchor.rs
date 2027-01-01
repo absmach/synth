@@ -80,6 +80,22 @@ fn a_keepout_without_the_new_attributes_keeps_them_empty() {
 }
 
 #[test]
+fn allow_parts_lets_parts_in_and_no_net() {
+    let keepouts = lower_keepouts(
+        r#"board "b" {
+            layers 4
+            keepout shield { radius 2mm layers "In1.Cu" allow parts }
+            keepout antenna { radius 5mm }
+        }"#,
+    );
+    let [shield, antenna] = keepouts.as_slice() else {
+        panic!("two keepouts expected, got {keepouts:?}");
+    };
+    assert!(shield.allows_parts && shield.allowed_nets.is_empty());
+    assert!(!antenna.allows_parts);
+}
+
+#[test]
 fn allow_may_name_one_net() {
     let keepouts = lower_keepouts(
         r#"board "b" {

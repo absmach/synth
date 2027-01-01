@@ -8144,8 +8144,11 @@ fn enforce_edge_copper_clearance(
 /// Whether a keepout shuts component `id` out. One that lets nets through
 /// (`allow`) is a corridor for those nets: a part with every connected pin on
 /// them belongs inside, and any other part would have a pad in there that no
-/// track may reach.
+/// track may reach. One that says `allow parts` shuts none out.
 pub fn keepout_bars(board: &Board, keepout: &synth_ir::Keepout, id: ComponentId) -> bool {
+    if keepout.allows_parts {
+        return false;
+    }
     if keepout.allowed_nets.is_empty() {
         return true;
     }
@@ -15632,6 +15635,11 @@ board "ring" {
             "MID is not let through"
         );
         assert!(keepout_bars(&board, keepout, id("R1")));
+        let copper_only = synth_ir::Keepout {
+            allows_parts: true,
+            ..keepout.clone()
+        };
+        assert!(!keepout_bars(&board, &copper_only, id("R1")));
 
         // U1 well off the board's centre; the resistor beside it or far away.
         let layout = |r1_mm: (f64, f64)| Placement {
