@@ -3826,6 +3826,9 @@ impl ErcRule for RequiredProcessOfferedRule {
                     !profile.via_in_pad && !self.via_in_pad_override
                 }
                 synth_ir::ProcessRequirement::DoubleSidedAssembly => !profile.double_sided_assembly,
+                synth_ir::ProcessRequirement::CastellatedHoles => {
+                    profile.castellated_min_drill_nm == 0
+                }
             })
             .map(|requirement| {
                 DiagnosticBuilder::new(
@@ -3849,6 +3852,9 @@ impl ErcRule for RequiredProcessOfferedRule {
                         }
                         synth_ir::ProcessRequirement::DoubleSidedAssembly => {
                             synth_drc::ManufacturerProfile::OFFERING_DOUBLE_SIDED_ASSEMBLY
+                        }
+                        synth_ir::ProcessRequirement::CastellatedHoles => {
+                            synth_drc::ManufacturerProfile::OFFERING_CASTELLATED_HOLES
                         }
                     }
                     .join("\"` or `manufacturer \"")

@@ -2471,6 +2471,20 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
             "(rule \"manufacturer ring around a part's plated hole\"\n  (constraint annular_width (min {ring}mm))\n  (condition \"A.Pad_Type == 'Through-hole'\"))"
         );
     }
+    // KiCad holds a castellated pad to no edge clearance, so the limits that
+    // do apply to it are stated: the process must cut a hole of that size.
+    // A process with none refuses `requires castellated_holes` before this.
+    if board
+        .required_processes
+        .contains(&synth_ir::ProcessRequirement::CastellatedHoles)
+        && profile.castellated_min_drill_nm > 0
+    {
+        let drill = synth_geometry::nm_to_mm(profile.castellated_min_drill_nm);
+        let _ = writeln!(
+            rules,
+            "(rule \"manufacturer castellated hole\"\n  (constraint hole_size (min {drill}mm))\n  (condition \"A.Fabrication_Property == 'Castellated pad' && A.Pad_Type == 'Through-hole'\"))"
+        );
+    }
     // The limits of each `area`, after the board's own rules, which they
     // replace inside the area, and before the rules below, which are each
     // narrower than a place on the board and so still win there.
