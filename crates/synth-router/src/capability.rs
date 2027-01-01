@@ -313,9 +313,16 @@ pub(crate) fn probe_version(binary: &Path, args: &[&str]) -> Option<String> {
     if !invocation.succeeded() {
         return None;
     }
-    let mut text = invocation.stderr.clone();
-    text.push_str(&invocation.stdout);
-    text.lines()
+    version_line(&invocation.stdout, &invocation.stderr)
+}
+
+/// The first line a tool answered with. Warnings go to standard error, and
+/// KiCad writes one for each folder it cannot make, so what is there counts
+/// only for a tool that prints its version nowhere else, as Java does.
+fn version_line(stdout: &str, stderr: &str) -> Option<String> {
+    stdout
+        .lines()
+        .chain(stderr.lines())
         .map(str::trim)
         .find(|line| !line.is_empty())
         .map(ToString::to_string)
@@ -1005,6 +1012,14 @@ fn version_file(repo: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_warning_is_not_taken_for_the_version() {
+        let warning = "18:32:07: Error: Directory '/data/kicad' couldn't be created\n";
+        assert_eq!(version_line("10.0.5\n", warning).unwrap(), "10.0.5");
+        assert_eq!(version_line("\n", "openjdk 21\n").unwrap(), "openjdk 21");
+        assert_eq!(version_line("", " \n"), None);
+    }
 
     #[test]
     fn versioned_system_pythons_are_candidates_newest_first() {
