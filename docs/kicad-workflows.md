@@ -110,7 +110,7 @@ A net class that asks for less than a stated limit, where no copper on the board
 )
 ```
 
-The import reads every rule area that has a name and forbids nothing, and imports only area rules whose condition matches the constraint's scope: pairwise `clearance` needs `A.intersectsArea('X') || B.intersectsArea('X')`; unary `track_width` needs an A-side intersection; `hole_size`, `via_diameter` and `annular_width` need an A-side intersection explicitly restricted to `A.Type == 'Via'`. `enclosedByArea` means full containment, so it is not treated as an intersection; the legacy `insideArea` predicate is also left unmapped rather than assumed equivalent. Each area is written as an `area` with its outline, its layers where it is not on all of them, and the limits of the rules that name it:
+The import reads every rule area that has a name and forbids nothing, and the rules that hold an item in one to a limit. The condition may be `A.intersectsArea('X')`, the same with `|| B.intersectsArea('X')`, either for several areas, or for vias alone `A.Type == 'Via' && A.intersectsArea('X')`. KiCad tries a clearance both ways round, so the first two mean the same. `enclosedByArea` means full containment, so it is not treated as an intersection; the legacy `insideArea` predicate is also left unmapped rather than assumed equivalent. Each area is written as an `area` with its outline, its layers where it is not on all of them, and the limits of the rules that name it:
 
 ```synth
 area "underFPGA" {
@@ -135,13 +135,13 @@ A rule that names several areas gives each of them its limits. A named area no r
 
 Nothing of such a rule is dropped in silence. Each of these is reported as `W-SYNTH-KICAD-103` with the rule's name and what was left out:
 
-- a condition that does not match the scope required by its constraints, or uses `enclosedByArea`/`insideArea`: the rule is not imported;
+- any other condition, such as one with `enclosedByArea` or `insideArea`: the rule is not imported;
 - a rule held to some layers (`(layer outer)`) or one that only warns (`(severity warning)`): not imported, since an area's limits hold on all its layers and fail the board;
 - a constraint an area has no limit for (`diff_pair_gap`, `length`), or the `max` or `opt` of one it has: left out, and the rest of the rule is imported;
 - a rule that names an area the board does not have as a rule area;
 - a second rule area of a name already read.
 
-An area's limits hold for copper with any part in it, which is what `intersectsArea` asks. For a clearance, either item of the pair may intersect the area. Via drill and annular limits are emitted for vias only; KiCad's corresponding constraints also cover plated through-hole pads, which Synth areas do not override.
+An area's limits hold for copper with any part in it, which is what `intersectsArea` asks. For a clearance, either item of the pair may intersect the area. Via drill and annular limits are emitted for vias only; KiCad's corresponding constraints also cover plated through-hole pads, which Synth areas do not override: the import reports that part of a rule that is not for vias alone.
 
 The check of the board's own copper against its limits (`W-SYNTH-KICAD-110`) judges each via and track by the limit that holds where it lies. A via drilled 0.2 mm inside an area whose rule allows 0.2 mm breaks nothing, under a board-wide 0.3 mm. Copper below an area's own limit is reported with the area's name. See [limits inside an area](manufacturing-limits.md#limits-inside-an-area) for how the areas are exported again.
 
