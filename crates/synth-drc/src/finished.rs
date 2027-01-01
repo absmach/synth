@@ -33,6 +33,9 @@ pub struct FinishedPlacement {
     /// degrees. The rules that read a part's orientation cannot judge them,
     /// so they are absent from [`Self::placement`] and reported here.
     pub off_quarter: Vec<(String, f64)>,
+    /// Parts whose courtyard the board's own file draws, so that KiCad's
+    /// check of that file judges them.
+    pub drawn_courtyards: std::collections::BTreeSet<String>,
 }
 
 /// Every placement finding on a finished board.
@@ -40,7 +43,7 @@ pub struct FinishedPlacement {
 pub fn check_finished_placement(board: &Board, finished: &FinishedPlacement) -> Vec<Violation> {
     let placement = &finished.placement;
     let mut violations = Vec::new();
-    violations.extend(crate::rules::check_courtyard_overlap(board, placement));
+    violations.extend(check_courtyards(board, finished));
     violations.extend(crate::rules::check_connector_orientation(board, placement));
     violations.extend(crate::rules::check_connector_depth(board, placement));
     violations.extend(crate::rules::check_edge_mount(board, placement));
@@ -50,6 +53,26 @@ pub fn check_finished_placement(board: &Board, finished: &FinishedPlacement) -> 
     violations.extend(check_bottom_side(board, placement));
     violations.extend(check_outline_size(board, placement));
     violations
+}
+
+/// Courtyards that meet, and pins that come through under a part on the other
+/// side. Code: `E-SYNTH-DRC-008`.
+///
+/// Where the board's file draws both courtyards on one side, KiCad judges them
+/// beside this, by their true shapes and with the design's `override`s; the
+/// boxes round them, compared here, would only add overlaps that are not
+/// there. A courtyard nobody gives is no ground to fault anything, and pads
+/// that touch are KiCad's to find, which knows their nets and shapes.
+fn check_courtyards(board: &Board, finished: &FinishedPlacement) -> Vec<Violation> {
+    let known = |c: &synth_ir::Component| {
+        c.part
+            .as_ref()
+            .is_some_and(|part| synth_layout::known_courtyard(part).is_some())
+    };
+    let drawn = |c: &synth_ir::Component| finished.drawn_courtyards.contains(&c.refdes);
+    crate::rules::check_courtyards(board, &finished.placement, |a, b, same_side| {
+        known(a) && known(b) && !(same_side && drawn(a) && drawn(b))
+    })
 }
 
 /// A part that must face a board edge, turned so that it cannot.
@@ -263,6 +286,7 @@ mod tests {
                 components,
             },
             off_quarter: Vec::new(),
+            drawn_courtyards: std::collections::BTreeSet::new(),
         }
     }
 
@@ -277,6 +301,33 @@ mod tests {
             codes(&check_finished_placement(&board, &finished(&board, &[]))),
             Vec::<&str>::new()
         );
+    }
+
+    /// R1 and TP1 on one spot of one side.
+    fn stacked(board: &Board) -> FinishedPlacement {
+        finished(board, &[("TP1", (11.0, 30.0), Rotation::Zero, Layer::Top)])
+    }
+
+    #[test]
+    fn courtyards_the_file_draws_are_left_to_kicad_and_the_rest_are_judged() {
+        let board = design("");
+        let mut placed = stacked(&board);
+        let meets = vec!["E-SYNTH-DRC-008"];
+        assert_eq!(codes(&check_finished_placement(&board, &placed)), meets);
+        placed.drawn_courtyards.insert("R1".into());
+        assert_eq!(codes(&check_finished_placement(&board, &placed)), meets);
+        placed.drawn_courtyards.insert("TP1".into());
+        assert!(check_finished_placement(&board, &placed).is_empty());
+    }
+
+    #[test]
+    fn a_part_nobody_gives_a_size_for_overlaps_nothing() {
+        let mut board = design("");
+        let placed = stacked(&board);
+        let point = board.components.iter_mut().find(|c| c.refdes == "TP1");
+        let part = point.and_then(|c| c.part.as_mut()).expect("part");
+        part.footprint_dimensions = None;
+        assert!(check_finished_placement(&board, &placed).is_empty());
     }
 
     #[test]

@@ -2802,6 +2802,13 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
     if !filled.is_empty() {
         let _ = writeln!(out, "  requires via_in_pad");
     }
+    // The designer put parts on both sides.
+    if has_parts_on_the_back(board)
+        && synth_drc::ManufacturerProfile::for_layers("jlc-standard", report.layers)
+            .double_sided_assembly
+    {
+        let _ = writeln!(out, "  requires double_sided_assembly");
+    }
     if let Some(outline) = outline {
         match outline.rectangle {
             Some((width, height)) if layout_fits(width, height, matched) => {
@@ -4473,6 +4480,14 @@ fn quarter_turn(degrees: f64) -> (synth_layout::Rotation, bool) {
     )
 }
 
+/// Whether a part is assembled on the back. A footprint of one pad, a test
+/// point, has nothing to assemble, and a logo has no pad at all.
+fn has_parts_on_the_back(board: &PcbBoard) -> bool {
+    board.footprints.iter().any(|footprint| {
+        footprint.layer.to_ascii_lowercase().starts_with("b.") && footprint.pads.len() > 1
+    })
+}
+
 /// The parts whose surface pads fully contain the copper land of a via on
 /// the pad's own net.
 fn parts_with_vias_in_pads(board: &PcbBoard) -> BTreeSet<String> {
@@ -5287,6 +5302,26 @@ mod tests {
 
     /// A via of the pad's own net inside the pad is the designer's via in
     /// pad. One beside it, or one of another net, is not.
+    #[test]
+    fn only_a_part_to_assemble_on_the_back_makes_a_board_two_sided() {
+        let two_sided = |layer: &str, pads: usize| {
+            let pad = |n| {
+                format!("(pad \"{n}\" smd rect (at {n} 0) (size 0.5 0.5) (layers \"{layer}\"))")
+            };
+            let pads = (0..pads).map(pad).collect::<Vec<_>>().join(" ");
+            let text = format!(
+                "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n  \
+                 (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n  \
+                 (footprint \"L:P\" (layer \"{layer}\") (at 10 10) \
+                 (property \"Reference\" \"R1\" (at 0 0)) {pads}))"
+            );
+            super::has_parts_on_the_back(&super::PcbBoard::parse(&text).expect("board"))
+        };
+        assert!(two_sided("B.Cu", 2));
+        assert!(!two_sided("B.Cu", 1), "a test point");
+        assert!(!two_sided("F.Cu", 2));
+    }
+
     #[test]
     fn a_via_inside_a_pad_of_its_net_is_counted() {
         let board = |via: &str| {

@@ -903,8 +903,18 @@ pub fn check_min_drill_to_copper(
 /// sit under a USB socket between its pins. A part whose footprint cannot be
 /// read occupies both faces whole.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
+    check_courtyards(board, placement, |_, _, _| true)
+}
+
+/// [`check_courtyard_overlap`] for the pairs `judged` picks, given both parts
+/// and whether they are on one side.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn check_courtyards(
+    board: &synth_ir::Board,
+    placement: &Placement,
+    judged: impl Fn(&synth_ir::Component, &synth_ir::Component, bool) -> bool,
+) -> Vec<Violation> {
     let mut violations = Vec::new();
     // Resolve each footprint once, outside the pairwise geometry checks.
     let drilled: Vec<_> = placement
@@ -957,6 +967,10 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
                 (drilled[i] && meets(part_i, cp_i, &rect_j))
                     || (drilled[j] && meets(part_j, cp_j, &rect_i))
             };
+            let same_side = cp_i.layer == cp_j.layer;
+            if !judged(comp_i, comp_j, same_side) {
+                continue;
+            }
             if overlap {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-008".to_string(),
@@ -979,7 +993,7 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
                         rotation_deg: 0,
                     }),
                 });
-            } else {
+            } else if same_side {
                 // Pad clearance check: pads are footprint-local, so they are
                 // measured from the footprint origin through the placement's
                 // rotation (and layer), as `underpad_pads` does. Adding the
