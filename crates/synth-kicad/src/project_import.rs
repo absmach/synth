@@ -2788,6 +2788,17 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
     );
     let _ = writeln!(out, "board \"{board_name}\" {{");
     let _ = writeln!(out, "  layers {}", report.layers);
+    // The designer drilled vias that stop inside the board. One process does
+    // that, and a board that does not name it is held to through vias.
+    let hdi = synth_drc::ManufacturerProfile::jlc_hdi();
+    let partial_vias = partial_vias(board);
+    if partial_vias > 0 && hdi.supports_layers(report.layers) {
+        let _ = writeln!(
+            out,
+            "  // {partial_vias} via(s) of the board stop inside it, which needs this process."
+        );
+        let _ = writeln!(out, "  manufacturer \"{}\"", hdi.name);
+    }
     // The designer put vias in pads, so the board is built by a process that
     // fills them. Said only where the default process offers it on this many
     // layers: elsewhere it would name a process nobody chose to pay for.
@@ -2864,8 +2875,8 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
         let _ = writeln!(out, "  }}");
     }
 
-    // The import names no manufacturer, so the board is held to its own
-    // limits, the ones its KiCad project states.
+    // The board is held to its own limits, the ones its KiCad project states,
+    // whatever process it names.
     if !net_classes.limits.is_empty() {
         out.push('\n');
         let _ = writeln!(out, "  limits {{");
@@ -4471,6 +4482,16 @@ fn quarter_turn(degrees: f64) -> (synth_layout::Rotation, bool) {
         synth_layout::Rotation::from_degrees(degrees).unwrap_or_default(),
         false,
     )
+}
+
+/// How many vias of the board do not go through all its copper layers.
+fn partial_vias(board: &PcbBoard) -> usize {
+    let copper = board.copper_layers();
+    board
+        .vias
+        .iter()
+        .filter(|via| copper.iter().any(|layer| !via.layers.contains(layer)))
+        .count()
 }
 
 /// The parts whose surface pads fully contain the copper land of a via on
