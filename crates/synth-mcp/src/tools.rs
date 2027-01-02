@@ -11150,6 +11150,23 @@ mod import_project_tests {
         );
     }
 
+    /// The fixture's designer drilled one via that stops inside the board. The
+    /// import names the process that does that; without the name the same
+    /// board is refused for it.
+    #[test]
+    fn a_board_with_a_blind_via_is_imported_with_the_process_it_needs() {
+        let line = "  manufacturer \"jlc-hdi\"\n";
+        let exported = edit_and_export("no-hdi", |source, _| {
+            assert_eq!(source.matches(line).count(), 1, "{source}");
+            *source = source.replace(line, "");
+        });
+        let reasons = exported["routing"]["validation"]["blocking_reasons"].to_string();
+        assert!(
+            reasons.contains("1 via(s) do not go through the whole board"),
+            "{exported}"
+        );
+    }
+
     /// Import the copper fixture, apply `edit` to its source and placement
     /// sidecar, and export the edited project as a draft.
     fn edit_and_export(
