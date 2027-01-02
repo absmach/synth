@@ -175,3 +175,11 @@ user_registry = "reproduce/user-registry"
 # reviewed (component review signed off 2026-12-07, README Parts); the RF,
 # USB and fabrication gates stay open, so the board is not qualified.
 rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from JLC's JLC04161H-3313 stackup to a Johanson chip antenna on a board-edge tab, USB-C with a TPD4E05U06 ESD array and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Component review passed and signed off (all populated parts sourced and checked); not fabricated or RF-tuned, and the RF, USB and fabrication gates remain open, so the board stays `experimental` and is not qualified."
+
+[[board]]
+id = "handheld-barometer"
+path = "qualification/class-b/handheld-barometer/handheld_barometer.synth"
+class = "B"
+status = "experimental"
+skip_reason = "not run by this job: the committed package comes from a local FastRoute 0.1.14 export at main 5234fabd (KiCad 10.0.8), and the matrix pins a different router, so no verdict is asserted here. The route and DRC result are in the board README."
+rationale = "USB-C rechargeable handheld barometer: ESP32-C3-MINI, BMP280 on I2C, an OLED header, a BQ24074 LiPo charger and an AP7361C 3.3 V LDO. Four copper layers, 40 BOM rows, 65 x 74 mm. KiCad DRC 0 errors and 0 unconnected on the committed board. Not fabricated, not reviewed; see its README for what is and is not claimed."
