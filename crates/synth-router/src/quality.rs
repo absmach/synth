@@ -253,4 +253,34 @@ mod tests {
         assert!(!quality.drc_clean);
         assert_eq!(quality.unavailable_checks, ["independent route validation"]);
     }
+
+    #[test]
+    fn a_later_finding_takes_the_verdict_back_everywhere() {
+        let dir = std::env::temp_dir().join(format!("synth-withhold-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch");
+        let quality = dir.join("demo.quality.json");
+        let record = dir.join("demo.routing.json");
+        let mut report = report(Some(valid(Some(DrcCounts::default()))));
+        report.artifacts.quality_report = Some(quality.clone());
+        crate::write_json(&quality, &RouteQuality::from_report(&report)).expect("quality");
+        report.write_to(&record).expect("record");
+
+        report.withhold(Vec::new());
+        assert!(report.is_fabrication_ready(), "nothing was found");
+        assert!(RouteQuality::from_report(&report).passed);
+
+        report.withhold(vec!["E-SYNTH-DRC-025: too close".to_string()]);
+        let on_disk = RouteReport::read_from(&record).expect("the record reads back");
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&quality).expect("quality"))
+                .expect("json");
+        std::fs::remove_dir_all(&dir).ok();
+        for report in [&report, &on_disk] {
+            assert!(!report.is_fabrication_ready());
+            let validation = report.validation.as_ref().expect("validated");
+            assert!(!validation.fabrication_ready);
+            assert_eq!(validation.blocking_reasons, ["E-SYNTH-DRC-025: too close"]);
+        }
+        assert_eq!(written["passed"], false, "{written}");
+    }
 }

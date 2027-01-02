@@ -4903,7 +4903,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     let process_warnings = grant_processes(&mut request, &board);
     request.input_hash = sha256_of(&res.pcb_path);
     let mut copper_report = None;
-    let routing = if let Some(sidecar) = &copper_sidecar {
+    let mut routing = if let Some(sidecar) = &copper_sidecar {
         let un_routed = std::fs::read_to_string(&res.pcb_path)
             .map_err(|e| format!("could not read the exported board back: {e}"))?;
         let exported_parts: std::collections::BTreeMap<String, String> = board
@@ -4994,6 +4994,17 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         .iter()
         .filter(|violation| violation.is_blocking())
         .count();
+    // The route was judged before these checks ran: a finding here takes its
+    // verdict back, so that no reader of the record finds "ready" in it.
+    routing.withhold(
+        signal_integrity
+            .violations
+            .iter()
+            .filter(|violation| violation.is_blocking())
+            .map(|violation| format!("{}: {}", violation.code, violation.message))
+            .collect(),
+    );
+    let route_complete = routing.is_fabrication_ready();
     if si_blocking > 0 && !allow_incomplete {
         let mut payload = route_report_payload(&routing);
         payload["signal_integrity"] = serde_json::json!(&signal_integrity.violations);
@@ -7038,8 +7049,12 @@ fn splice_layers(source: &str, file_name: &str, layers: u32) -> String {
 }
 
 fn export_is_ready(result: &Value) -> bool {
-    result["verdict"].as_str() == Some("READY")
-        || result["validation"]["fabrication_ready"].as_bool() == Some(true)
+    // The verdict weighs every gate. The route's own readiness is one of them,
+    // and stands in only where no verdict was given.
+    match result["verdict"].as_str() {
+        Some(verdict) => verdict == "READY",
+        None => result["validation"]["fabrication_ready"].as_bool() == Some(true),
+    }
 }
 
 /// `synth_build`: design-to-PCB with minimal interaction. Compiles once,
@@ -11188,6 +11203,59 @@ mod import_project_tests {
             None,
         )
         .expect("the edited project should export")
+    }
+
+    /// KiCad's checks pass this board: only Synth knows that 8 A burns a 0.2 mm
+    /// track. The route is judged before that check runs, so the verdict has
+    /// to be taken back, or `synth_build` reads the board as READY.
+    #[test]
+    fn a_board_only_synths_own_check_blocks_is_never_ready() {
+        let out = scratch("ampacity");
+        let registry = repo().join("registry/parts");
+        call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": fixture("copper.kicad_pcb").to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        let source_path = out.join("copper.synth");
+        let source = std::fs::read_to_string(&source_path).expect("the source is written");
+        let net = "net \"MID\" {";
+        assert_eq!(source.matches(net).count(), 1, "{source}");
+        let heavy = "netclass \"HEAVY\" { current 8A }\n\n  net \"MID\" class \"HEAVY\" {";
+        std::fs::write(&source_path, source.replace(net, heavy)).expect("the source is editable");
+
+        let export = scratch("ampacity_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": source_path.to_str().unwrap(),
+                "out_dir": export.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the export runs");
+        let validation = &exported["validation"];
+        assert_eq!(validation["kicad_drc"]["errors"], 0, "{exported}");
+        assert_eq!(exported["verdict"], "NOT_READY", "{exported}");
+        assert_eq!(exported["state"], "validation_failed", "{exported}");
+        assert_eq!(validation["fabrication_ready"], false, "{exported}");
+        let reasons = validation["blocking_reasons"].to_string();
+        assert!(reasons.contains("E-SYNTH-DRC-015"), "{exported}");
+        assert!(!export_is_ready(&exported), "{exported}");
+        for (file, key, held) in [
+            ("copper.routing.json", "state", json!("validation_failed")),
+            ("copper.quality.json", "passed", json!(false)),
+        ] {
+            let text = std::fs::read_to_string(export.join(file)).expect("the record is kept");
+            let record: serde_json::Value = serde_json::from_str(&text).expect("json");
+            assert_eq!(record[key], held, "{file} still says ready: {record}");
+        }
     }
 
     /// Count the copper items in an exported board, by kind.

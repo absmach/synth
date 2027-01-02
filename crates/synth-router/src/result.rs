@@ -524,6 +524,52 @@ impl RouteReport {
         self.state.is_fabrication_ready()
     }
 
+    /// Take back the verdict for findings of checks that ran after the
+    /// route's own.
+    ///
+    /// The route is judged before the checks that need the finished copper:
+    /// signal and power integrity, and Synth's placement rules. What they find
+    /// counts as much, so the state, the readiness and the reasons say so too.
+    /// The quality report and the run record are written again when they are
+    /// already on disk, so a file never says ready where this report does not.
+    pub fn withhold(&mut self, reasons: Vec<String>) {
+        if reasons.is_empty() {
+            return;
+        }
+        if let Some(validation) = self.validation.as_mut() {
+            validation.fabrication_ready = false;
+            validation.blocking_reasons.extend(reasons);
+        }
+        if self.state != RouteState::RouterUnavailable {
+            self.state = RouteState::ValidationFailed;
+        }
+        let rewritten = |path: &Path, written: std::io::Result<()>| {
+            if let Err(error) = written {
+                tracing::warn!(
+                    "{} still holds the earlier verdict: {error}",
+                    path.display()
+                );
+            }
+        };
+        if let (Some(path), Some(validation)) =
+            (&self.artifacts.connectivity_report, &self.validation)
+        {
+            rewritten(path, crate::write_json(path, validation));
+        }
+        if let Some(path) = &self.artifacts.quality_report {
+            let quality = crate::quality::RouteQuality::from_report(self);
+            rewritten(path, crate::write_json(path, &quality));
+            // The run record lies beside the quality report.
+            let name = path.file_name().and_then(|name| name.to_str());
+            if let Some(stem) = name.and_then(|name| name.strip_suffix(".quality.json")) {
+                let record = path.with_file_name(format!("{stem}.routing.json"));
+                if record.is_file() {
+                    rewritten(&record, self.write_to(&record));
+                }
+            }
+        }
+    }
+
     /// Ordering key for choosing between engines' attempts on one board.
     ///
     /// Larger is better. The state leads because a validated route beats a

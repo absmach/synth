@@ -6261,7 +6261,7 @@ fn dump_route(
         }
         None => None,
     };
-    let (report, signal_integrity, channel_evidence) = route_design(
+    let (mut report, signal_integrity, channel_evidence) = route_design(
         input,
         registry_dir,
         engine,
@@ -6299,6 +6299,7 @@ fn dump_route(
             copper.zones.len()
         );
     }
+    report.withhold(blocking_findings(&signal_integrity));
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -6322,6 +6323,15 @@ fn dump_route(
     } else {
         EXIT_VALIDATION_ERRORS
     })
+}
+
+/// The findings that stop a release, in the words the verdict lists them in.
+fn blocking_findings(violations: &[synth_drc::Violation]) -> Vec<String> {
+    violations
+        .iter()
+        .filter(|violation| violation.is_blocking())
+        .map(|violation| format!("{}: {}", violation.code, violation.message))
+        .collect()
 }
 
 /// Print the routed signal/power-integrity findings, one per line, and return
@@ -6807,8 +6817,9 @@ fn dump_drc(
             pretty,
         );
     }
-    let (report, signal_integrity, channel_evidence) =
+    let (mut report, signal_integrity, channel_evidence) =
         route_design(input, registry_dir, engine, options, Engines::One, None)?;
+    report.withhold(blocking_findings(&signal_integrity));
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -6862,14 +6873,13 @@ fn dump_finished_board(
         .preserve_baseline()
         .map_err(|f| anyhow::anyhow!(f.to_string()))?;
     std::fs::write(&result.pcb_path, &finished_text)?;
-    let report = synth_router::route_imported(&request);
-    print_route_report(&report);
+    let mut report = synth_router::route_imported(&request);
 
     let profile = synth_drc::ManufacturerProfile::for_board(&board);
     let channel_evidence =
         synth_drc::channels::report_from_kicad(&board, &candidate, &profile.name);
     let signal_integrity = synth_drc_on_routed(&board, &result.pcb_path, &profile);
-    let si_blocking = print_signal_integrity(&signal_integrity);
+    print_signal_integrity(&signal_integrity);
 
     let baseline_text = std::fs::read_to_string(request.baseline_path())?;
     let baseline = synth_router::pcb_read::PcbBoard::parse(&baseline_text)
@@ -6900,11 +6910,7 @@ fn dump_finished_board(
         });
         (findings, diagnostics, finished.off_quarter)
     };
-    let placement_blocking = print_signal_integrity(&placement_findings);
-    let diagnostic_errors = placement_diagnostics
-        .iter()
-        .filter(|d| d.severity == synth_diagnostics::Severity::Error)
-        .count();
+    print_signal_integrity(&placement_findings);
     write_diagnostics_to_stderr(&placement_diagnostics)?;
     for (refdes, degrees) in &off_quarter {
         info!(
@@ -6912,6 +6918,19 @@ fn dump_finished_board(
              that read orientation did not judge it"
         );
     }
+
+    // The route was judged before these checks ran. What they found counts in
+    // the verdict as much, so it is settled, and printed, only now.
+    let mut blocking = blocking_findings(&signal_integrity);
+    blocking.extend(blocking_findings(&placement_findings));
+    blocking.extend(
+        placement_diagnostics
+            .iter()
+            .filter(|d| d.severity == synth_diagnostics::Severity::Error)
+            .map(|d| format!("{}: {}", d.code, d.title)),
+    );
+    report.withhold(blocking);
+    print_route_report(&report);
 
     let mut value = serde_json::to_value(&report)?;
     value["signal_integrity"] = serde_json::json!(signal_integrity);
@@ -6924,10 +6943,7 @@ fn dump_finished_board(
             .map(|(refdes, degrees)| serde_json::json!({"refdes": refdes, "degrees": degrees}))
             .collect::<Vec<_>>()
     );
-    let clean = report.is_fabrication_ready()
-        && si_blocking == 0
-        && placement_blocking == 0
-        && diagnostic_errors == 0;
+    let clean = report.is_fabrication_ready();
     value["drc_clean"] = serde_json::json!(clean);
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
