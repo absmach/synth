@@ -829,7 +829,7 @@ pub(crate) fn build_sheet_schematic(
                     "stroke",
                     vec![
                         Sexp::list("width", vec![num(0.254)]),
-                        Sexp::list("type", vec![Sexp::atom("solid")]),
+                        Sexp::list("type", vec![Sexp::atom("dot")]),
                         Sexp::list(
                             "color",
                             vec![
@@ -4259,7 +4259,7 @@ mod tests {
         let project = crate::uuid_v5::project_namespace(&board.name);
         let text = build_schematic(&board, &project).to_string_pretty();
         // Sanity: the styled forms are present before we ask KiCad.
-        assert!(text.contains("(type solid)"), "solid stroke");
+        assert!(text.contains("(type dot)"), "dotted stroke");
         assert!(text.contains("(polyline"), "outline line");
         assert!(text.contains("bold"), "bold caption");
         assert!(text.contains("Keep leads short."), "in-box note line");
@@ -4298,11 +4298,8 @@ mod tests {
         let text = build_schematic(&board, &project).to_string_pretty();
         assert!(text.contains("(polyline"), "group outline must render");
         assert!(text.contains("\"Input\""), "group caption must render");
-        // Thin solid stroke in the one region colour.
-        assert!(
-            text.contains("(type solid)"),
-            "outline stroke must be solid"
-        );
+        // Thin dotted stroke in the one region colour.
+        assert!(text.contains("(type dot)"), "outline stroke must be dotted");
         // Phase B4: the caption renders bold.
         assert!(
             text.contains("bold"),
