@@ -7,7 +7,9 @@
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -32,6 +34,46 @@ fn file_names(value: &serde_json::Value) -> Vec<String> {
                 .to_string()
         })
         .collect()
+}
+
+/// Call an MCP tool in a server of its own, with an empty registry of its own.
+/// Called inside this process it would read and write the contributor's.
+fn mcp_tool(name: &str, arguments: &serde_json::Value) -> serde_json::Value {
+    // By output folder: tests of one process run at the same time.
+    let registry = PathBuf::from(format!(
+        "{}-registry",
+        arguments["out_dir"].as_str().expect("an output folder")
+    ));
+    let _ = std::fs::remove_dir_all(&registry);
+    std::fs::create_dir_all(&registry).expect("the server's registry dir");
+    let mut server = registry_isolation::synth()
+        .args(["mcp", "--stdio"])
+        .env("SYNTH_USER_REGISTRY_DIR", &registry)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the MCP server starts");
+    let call = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    });
+    // Closing its input ends the server once it has answered.
+    writeln!(server.stdin.take().expect("its input"), "{call}").expect("the call is sent");
+    let output = server.wait_with_output().expect("the MCP server ends");
+    let _ = std::fs::remove_dir_all(&registry);
+    let said = String::from_utf8_lossy(&output.stdout);
+    let answer: serde_json::Value = said
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .find(|line: &serde_json::Value| line["id"] == 1)
+        .unwrap_or_else(|| panic!("no answer: {said}"));
+    let text = answer["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the tool failed: {answer}"));
+    serde_json::from_str(text).unwrap_or_else(|_| panic!("not a report: {text}"))
 }
 
 #[test]
@@ -63,7 +105,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
     let cli: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
 
-    let mcp = synth_mcp::tools::call_tool(
+    let mcp = mcp_tool(
         "synth_import_project",
         &serde_json::json!({
             "board_path": board.to_str().unwrap(),
@@ -71,9 +113,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
             "out_dir": mcp_out.to_str().unwrap(),
             "registry_path": registry.to_str().unwrap(),
         }),
-        None,
-    )
-    .expect("the MCP tool imports");
+    );
 
     for key in ["status", "parts", "sheets", "skipped", "no_groups_reason"] {
         assert_eq!(cli[key], mcp[key], "`{key}` differs between the surfaces");
@@ -111,16 +151,14 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
     let cli: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
 
-    let mcp = synth_mcp::tools::call_tool(
+    let mcp = mcp_tool(
         "synth_import_project",
         &serde_json::json!({
             "board_path": board.to_str().unwrap(),
             "out_dir": mcp_out.to_str().unwrap(),
             "registry_path": registry.to_str().unwrap(),
         }),
-        None,
-    )
-    .expect("the MCP tool imports");
+    );
 
     for key in [
         "status",
