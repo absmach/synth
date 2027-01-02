@@ -295,6 +295,7 @@ pub fn build_pcb_with(
             project,
             &pad_net_lookup,
             labels[&component.id],
+            label_font(label_overrides.get(&component.refdes)),
             board.labels,
             roles.has(component.id, synth_place::roles::PartRole::Rf),
         ));
@@ -4994,6 +4995,7 @@ fn label_parts(
                 refdes: component.refdes.clone(),
                 origin: synth_place::footprint_origin(Some(part), placement),
                 rotation: placement.rotation,
+                bottom: placement.layer == Layer::Bottom,
                 courtyard: synth_geometry::Rect::new(
                     synth_geometry::Point::new(c.x_nm - half_w, c.y_nm - half_h),
                     synth_geometry::Point::new(c.x_nm + half_w, c.y_nm + half_h),
@@ -5035,6 +5037,18 @@ fn label_overrides_by_id(
         .collect()
 }
 
+/// Height and stroke of a label's letters, in millimetres.
+fn label_font(entry: Option<&synth_layout::sidecar::SidecarLabel>) -> (f64, f64) {
+    (
+        entry
+            .and_then(|o| o.size)
+            .unwrap_or(silk_labels::LABEL_FONT_MM),
+        entry
+            .and_then(|o| o.stroke)
+            .unwrap_or(silk_labels::LABEL_STROKE_MM),
+    )
+}
+
 /// A sidecar label entry as the placer sees it. A missing `dx` or `dy` counts
 /// as 0; with neither there is no offset, so `angle` and `priority` have
 /// nothing to apply to.
@@ -5046,6 +5060,7 @@ fn label_override(entry: &synth_layout::sidecar::SidecarLabel) -> silk_labels::L
         angle_deg: entry.angle,
         hide: entry.hide,
         hard: entry.priority == synth_layout::sidecar::OverridePriority::Hard,
+        from_origin: entry.from == synth_layout::sidecar::LabelFrom::Origin,
     }
 }
 
@@ -5058,6 +5073,7 @@ fn build_footprint_instance(
     project: &Uuid,
     pad_net_lookup: &PadNetLookup,
     ref_label: silk_labels::LabelPos,
+    ref_font: (f64, f64),
     labels_on: bool,
     rf: bool,
 ) -> Sexp {
@@ -5226,14 +5242,8 @@ fn build_footprint_instance(
         reference_property.push(Sexp::list("hide", vec![Sexp::atom("yes")]));
     }
     reference_property.push(text_effects(vec![
-        Sexp::list(
-            "size",
-            vec![
-                num(silk_labels::LABEL_FONT_MM),
-                num(silk_labels::LABEL_FONT_MM),
-            ],
-        ),
-        Sexp::list("thickness", vec![num(silk_labels::LABEL_STROKE_MM)]),
+        Sexp::list("size", vec![num(ref_font.0), num(ref_font.0)]),
+        Sexp::list("thickness", vec![num(ref_font.1)]),
     ]));
 
     let mut children = vec![
@@ -6998,6 +7008,9 @@ mod tests {
             angle: 0.0,
             hide: None,
             priority: synth_layout::sidecar::OverridePriority::Soft,
+            from: synth_layout::sidecar::LabelFrom::Courtyard,
+            size: None,
+            stroke: None,
         }
     }
 
@@ -7256,6 +7269,7 @@ mod tests {
                 angle_deg: 0.0,
                 hidden: false,
             },
+            (silk_labels::LABEL_FONT_MM, silk_labels::LABEL_STROKE_MM),
             true,
             false,
         )
@@ -7441,6 +7455,7 @@ mod tests {
                 angle_deg: 0.0,
                 hidden: false,
             },
+            (silk_labels::LABEL_FONT_MM, silk_labels::LABEL_STROKE_MM),
             true,
             false,
         )
@@ -7663,6 +7678,7 @@ mod tests {
                 angle_deg: 0.0,
                 hidden: false,
             },
+            (silk_labels::LABEL_FONT_MM, silk_labels::LABEL_STROKE_MM),
             true,
             false,
         )
@@ -7728,6 +7744,7 @@ mod tests {
                 angle_deg: 0.0,
                 hidden: false,
             },
+            (silk_labels::LABEL_FONT_MM, silk_labels::LABEL_STROKE_MM),
             true,
             false,
         );
@@ -8313,6 +8330,7 @@ mod tests {
                     angle_deg: 0.0,
                     hidden: false,
                 },
+                (silk_labels::LABEL_FONT_MM, silk_labels::LABEL_STROKE_MM),
                 true,
                 false,
             )
