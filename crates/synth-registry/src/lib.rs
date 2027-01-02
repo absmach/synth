@@ -37,7 +37,7 @@ pub mod vector_search;
 
 pub use capability::{ElectricalType, PinCapability};
 pub use loader::{
-    LoadError, LoadResult, LoadWarning, create_part_stub, embedded_registry, load_dir,
+    LoadError, LoadResult, LoadWarning, Stamp, create_part_stub, embedded_registry, load_dir,
     load_from_strs, load_tiered, load_user_overlay, shipped_registry_dir, user_registry_dir,
     write_embedded_seed,
 };

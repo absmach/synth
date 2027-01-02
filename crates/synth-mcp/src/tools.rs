@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use synth_diagnostics::{Gate, GateReport};
 
 use crate::outcome::{Outcome, hash_written, refusal, write_verified};
@@ -1403,15 +1404,50 @@ fn resolve_user_registry_opt(args: &Value) -> Option<PathBuf> {
 /// on top. Before this fallback every registry search failed outright
 /// in that configuration. An *explicitly given* registry path still
 /// errors when missing.
+///
+/// The server keeps the registry it loaded last and reads the files again only
+/// when one of them changed: an agent asks for every part of a board by itself,
+/// and each question cost a load of the whole registry.
 fn load_registry_tiered(
     args: &Value,
     default_registry: Option<&Path>,
-) -> Result<synth_registry::Registry, synth_registry::LoadError> {
+) -> Result<Arc<synth_registry::Registry>, synth_registry::LoadError> {
+    type Kept = (
+        (PathBuf, bool, Option<PathBuf>),
+        synth_registry::Stamp,
+        Arc<synth_registry::Registry>,
+    );
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+
     synth_layout::kicad_footprint_loader::clear_cache();
     let tier1 = resolve_registry(args, default_registry);
     let tier2 = resolve_user_registry_opt(args);
     let explicit = registry_path_is_explicit(args, default_registry);
-    load_registry_from(&tier1, explicit, tier2.as_deref())
+
+    // Looked at before the load: a file that changes during it has another
+    // stamp the next time.
+    let roots: Vec<&Path> = std::iter::once(tier1.as_path())
+        .chain(tier2.as_deref())
+        .collect();
+    let stamp = synth_registry::Stamp::of(&roots);
+    let key = (tier1.clone(), explicit, tier2.clone());
+    let mut kept = KEPT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((for_key, at, registry)) = kept.as_ref()
+        && *for_key == key
+        && Some(at) == stamp.as_ref()
+    {
+        if let Some(user) = tier2.as_deref() {
+            synth_layout::kicad_footprint_loader::register_user_footprint_dir(
+                user.join("footprints"),
+            );
+        }
+        return Ok(Arc::clone(registry));
+    }
+    let registry = Arc::new(load_registry_from(&tier1, explicit, tier2.as_deref())?);
+    *kept = stamp.map(|stamp| (key, stamp, Arc::clone(&registry)));
+    Ok(registry)
 }
 
 /// Load the merged registry from already-resolved paths: on-disk
@@ -9527,6 +9563,82 @@ fn infer_kind(lib_id: &str) -> String {
         "ic"
     }
     .to_string()
+}
+
+#[cfg(test)]
+mod kept_registry_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    const PART: &str = "id = \"kept_a\"\nkind = \"ic\"\ndescription = \"first\"\n";
+
+    /// Write a part file as if it had been there for `age` seconds.
+    fn part(dir: &Path, name: &str, text: &str, age: u64) {
+        let path = dir.join(name);
+        std::fs::write(&path, text).expect("part");
+        let file = std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .expect("open");
+        let then = SystemTime::now() - Duration::from_secs(age);
+        file.set_modified(then).expect("time");
+    }
+
+    fn described(registry: &synth_registry::Registry, id: &str) -> Option<String> {
+        let (_, part) = registry.iter().find(|(_, part)| part.id.as_str() == id)?;
+        part.description.clone()
+    }
+
+    /// The kept registry saves the load and never hides a change: an edited,
+    /// an added and a removed part all show in the next question.
+    #[test]
+    fn a_kept_registry_is_read_again_when_a_part_changes() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let none = dir.path().join("no-user-registry");
+        let root = dir.path().join("parts");
+        std::fs::create_dir_all(&root).expect("parts");
+        part(&root, "kept_a.synth.toml", PART, 100);
+        let args = serde_json::json!({
+            "registry_path": root.to_str().unwrap(),
+            "user_registry": none.to_str().unwrap(),
+        });
+        let load = || load_registry_tiered(&args, None).expect("loads");
+
+        // Another test of this process may ask for its own registry between.
+        let kept = (0..50).any(|_| Arc::ptr_eq(&load(), &load()));
+        assert!(kept, "an unchanged registry is not read twice");
+        assert_eq!(described(&load(), "kept_a").as_deref(), Some("first"));
+
+        part(
+            &root,
+            "kept_a.synth.toml",
+            &PART.replace("first", "other"),
+            50,
+        );
+        assert_eq!(described(&load(), "kept_a").as_deref(), Some("other"));
+
+        part(
+            &root,
+            "kept_b.synth.toml",
+            &PART.replace("kept_a", "kept_b"),
+            40,
+        );
+        assert!(described(&load(), "kept_b").is_some(), "an added part");
+
+        std::fs::remove_file(root.join("kept_b.synth.toml")).expect("remove");
+        assert!(described(&load(), "kept_b").is_none(), "a removed part");
+
+        // Changed a moment ago: the same time and size could hide a change.
+        part(&root, "kept_a.synth.toml", PART, 0);
+        assert_eq!(described(&load(), "kept_a").as_deref(), Some("first"));
+        part(
+            &root,
+            "kept_a.synth.toml",
+            &PART.replace("first", "third"),
+            0,
+        );
+        assert_eq!(described(&load(), "kept_a").as_deref(), Some("third"));
+    }
 }
 
 #[cfg(test)]
