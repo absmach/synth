@@ -762,6 +762,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(I2cPeerCapabilityRule),
         Box::new(I2cPullupMissingRule),
         Box::new(SpiPeerCapabilityRule),
+        Box::new(MemoryChipSelectPullupRule),
         Box::new(UartPeerCapabilityRule),
         Box::new(DiffPairImpedanceRule),
         Box::new(DiffPairSelfReferenceRule),
@@ -1876,6 +1877,98 @@ impl ErcRule for SpiPeerCapabilityRule {
 }
 
 // -----------------------------------------------------------------------------
+// W-SYNTH-SPI-003 — memory chip select floats while the controller is in reset
+// -----------------------------------------------------------------------------
+
+struct MemoryChipSelectPullupRule;
+
+impl ErcRule for MemoryChipSelectPullupRule {
+    fn code(&self) -> &'static str {
+        "W-SYNTH-SPI-003"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Protocol
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        for component in &board.components {
+            if component.dnp || component_kind(component) != "memory" {
+                continue;
+            }
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+            // An SDRAM has a chip select too, but no serial clock.
+            if capability_pin(part, PinCapability::SpiSck).is_none() {
+                continue;
+            }
+            let Some(select) = capability_pin(part, PinCapability::SpiCs) else {
+                continue;
+            };
+            let Some((_, net)) = board.nets_containing(component.id, select).next() else {
+                continue;
+            };
+            // Tied to a rail, or driven by a controller's own flash port,
+            // which holds the select itself: neither one floats.
+            if net_is_ground(board, net)
+                || net_is_supply(board, net)
+                || net.endpoints.iter().any(|endpoint| {
+                    endpoint.component != component.id
+                        && board
+                            .pin(endpoint.component, endpoint.pin)
+                            .is_some_and(|pin| {
+                                pin.electrical_type == ElectricalType::Output
+                                    && !pin.capabilities.contains(&PinCapability::Gpio)
+                            })
+                })
+            {
+                continue;
+            }
+            let pin = component.describe_pin(&part.pins[select.0 as usize].name);
+            let (message, expected, state) = match pin_strap_bias(board, component.id, select) {
+                StrapBias::High => continue,
+                StrapBias::Conflict => (
+                    "memory chip select is not guaranteed high",
+                    format!("only a pull-up, typically 10k, from {pin} to the memory's supply"),
+                    "is pulled both up and down, so it is not guaranteed high",
+                ),
+                StrapBias::Low => (
+                    "memory chip select has no pull-up",
+                    format!("a resistor, typically 10k, from {pin} to the memory's supply"),
+                    "is pulled low",
+                ),
+                StrapBias::Floating => (
+                    "memory chip select has no pull-up",
+                    format!("a resistor, typically 10k, from {pin} to the memory's supply"),
+                    "floats",
+                ),
+            };
+            out.push(
+                DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Warning,
+                    message,
+                )
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .primary_entity(EntityRef::Component {
+                    id: component.refdes.clone(),
+                })
+                .expected(expected)
+                .found(format!(
+                    "{pin} on net `{}` {state} while the controller is in reset or being programmed, so the memory can answer on the shared bus",
+                    net.name
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .build(),
+            );
+        }
+        out
+    }
+}
+
+// -----------------------------------------------------------------------------
 // E-SYNTH-UART-001 — UART capability consistency across endpoints
 // -----------------------------------------------------------------------------
 
@@ -2917,7 +3010,8 @@ fn net_is_ground(board: &Board, net: &synth_ir::Net) -> bool {
 /// How a boot strap pin's net is biased at reset, following series
 /// resistors (a pull-up/pull-down is the normal way a strap gets its
 /// level). `Conflict` means the net reaches both rails (e.g. a divider),
-/// so its level is not defined by the topology alone.
+/// so its level is not defined by the topology alone. A rail ends the walk:
+/// what else hangs off it (another part's divider) does not bias this pin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StrapBias {
     Low,
@@ -2944,8 +3038,11 @@ fn pin_strap_bias(board: &Board, component: ComponentId, pin: PinId) -> StrapBia
         };
         if net_is_ground(board, net) {
             low = true;
-        } else if net_is_supply(board, net) {
+            continue;
+        }
+        if net_is_supply(board, net) {
             high = true;
+            continue;
         }
         if depth >= 4 {
             continue;

@@ -93,169 +93,169 @@ capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 name = "gp2"
 number = "4"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "spi_sck", "uart_tx"]
+capabilities = ["gpio", "spi_sck", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp3"
 number = "5"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "spi_mosi", "uart_rx"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp4"
 number = "7"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_miso", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp5"
 number = "8"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp6"
 number = "9"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_sck", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp7"
 number = "10"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp8"
 number = "12"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_miso", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp9"
 number = "13"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp10"
 number = "14"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_sck", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp11"
 number = "15"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp12"
 number = "16"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_miso", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp13"
 number = "17"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp14"
 number = "18"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_sck", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp15"
 number = "19"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp16"
 number = "27"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_miso", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp17"
 number = "28"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp18"
 number = "29"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_sck", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp19"
 number = "31"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp20"
 number = "32"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_miso", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp21"
 number = "33"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp22"
 number = "34"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_sck", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp23"
 number = "35"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp24"
 number = "36"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_miso", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp25"
 number = "37"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp26"
 number = "40"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_sck", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp27"
 number = "41"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "gp28"
 number = "42"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_miso", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "gp29"
 number = "43"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "spi_cs", "uart_rx", "i2c_scl"]
 
 # --- Control ---
 

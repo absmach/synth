@@ -1,0 +1,62 @@
+id = "header_2x3_isp"
+kind = "connector"
+description = "2x3 through-hole pin header, 2.54 mm pitch, vertical, AVR ISP programming port in the standard 6-pin order: 1 MISO, 2 VCC, 3 SCK, 4 MOSI, 5 RESET, 6 GND. No current rating asserted; no MPN or LCSC number asserted."
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+required_decoupling = []
+kicad_symbol = "Connector_Generic:Conn_02x03_Odd_Even"
+kicad_footprint = "Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical"
+
+[[pins]]
+name = "miso"
+number = "1"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "vcc"
+number = "2"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "sck"
+number = "3"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "mosi"
+number = "4"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "reset"
+number = "5"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "gnd"
+number = "6"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[footprint_dimensions]
+width_mm = 5.59
+height_mm = 8.12
+courtyard_margin_mm = 0.25
+
+[provenance]
+source = "authored"
+generator = "synth_author_part"
+reviewed_by = ""
