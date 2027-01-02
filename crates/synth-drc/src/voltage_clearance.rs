@@ -285,8 +285,11 @@ fn collect(pcb: &PcbBoard, approved_refs: &BTreeSet<String>) -> Vec<Item> {
         let part_voltage_clearance_approved = approved_refs.contains(&fp.reference);
         for pad in &fp.pads {
             let net = name(pad.net, pad.net_name.as_ref());
-            let outline = pad.outline_points_nm(PAD_OUTLINE_STEP_NM);
-            for layer in layers.iter().filter(|l| pad.copper_on(l)) {
+            // A pad's box is larger than the pad where it is drawn with a
+            // rounded end or a cut corner, and would read as too close.
+            let outlines = pad.copper_outlines_nm(PAD_OUTLINE_STEP_NM);
+            let on = layers.iter().filter(|l| pad.copper_on(l));
+            for (layer, (outline, half)) in on.flat_map(|l| outlines.iter().map(move |o| (l, o))) {
                 items.push(Item {
                     part: Some(part),
                     part_voltage_clearance_approved,
@@ -295,8 +298,8 @@ fn collect(pcb: &PcbBoard, approved_refs: &BTreeSet<String>) -> Vec<Item> {
                         layer,
                         Kind::Copper,
                         format!("pad {}", pad.id()),
-                        closed(&outline),
-                        0.0,
+                        closed(outline),
+                        *half,
                     )
                 });
             }
@@ -893,6 +896,37 @@ electrical_type = "ground_reference"
             &pcb(gap_mm, extra),
             &ManufacturerProfile::jlc_standard(),
         )
+    }
+
+    /// A chip's pads drawn with a rounded end or a cut corner keep their
+    /// distance where the boxes around them would not.
+    #[test]
+    fn a_custom_pad_is_measured_by_its_copper_not_the_box_around_it() {
+        // VIN ends round at x 0.5 and needs 0.3 mm. The GND pad's corner is 0.31 mm
+        // from the curve and 0.23 mm from the corner of the box.
+        let found = |shape: &str, x: f64, y: f64| {
+            let parts = format!(
+                r#"(footprint "P:Q" (layer "F.Cu") (at 20 20 90) (property "Reference" "U1" (at 0 -1) (layer "F.SilkS"))
+    (pad "1" smd custom (at 0 0 90) (size 0.6 0.4) (layers "F.Cu") (net 1 "VIN")
+      (options (clearance outline) (anchor rect)) (primitives {shape}))
+    (pad "2" smd rect (at {x} {y} 90) (size 0.2 0.2) (layers "F.Cu") (net 2 "GND")))"#
+            );
+            run("", 5.0, &parts)
+        };
+        let round = "(gr_circle (center 0.3 0) (end 0.5 0) (width 0) (fill yes))";
+        assert!(found(round, 0.761, 0.461).is_empty());
+        assert_eq!(found(round, 0.55, 0.0).len(), 1, "the pads overlap");
+        assert_eq!(found(round, 0.65, 0.0).len(), 1, "0.05 mm from the end");
+        // A ring round a mounting hole: its line reaches 0.3 mm each way.
+        let ring = "(gr_circle (center -1 0) (end 0.2 0) (width 0.6) (fill no))";
+        assert!(
+            found(ring, 0.385, 1.385).is_empty(),
+            "past the curve, in the box"
+        );
+        assert_eq!(found(ring, 0.65, 0.0).len(), 1);
+        // A shape that is not read leaves the box, which is never too small.
+        let arc = format!("{round} (gr_arc (start 0.3 0.2) (mid 0.5 0) (end 0.3 -0.2) (width 0))");
+        assert_eq!(found(&arc, 0.761, 0.461).len(), 1);
     }
 
     /// A same-footprint spacing remains checked until that component has an
