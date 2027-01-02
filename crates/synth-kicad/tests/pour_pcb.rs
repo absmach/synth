@@ -336,6 +336,16 @@ fn regions_over_half_an_inner_layer_make_it_a_plane_layer() {
 }
 
 #[test]
+fn a_layer_named_for_signals_stays_one_under_a_pour() {
+    let source = REGIONS.replacen("layers 6", "layers 6 signal \"In2.Cu\"", 1);
+    assert_ne!(source, REGIONS);
+    let text = exported(&source);
+    assert_eq!(layer_kind(&text, "In2.Cu"), "signal");
+    // The copper is still poured there.
+    assert!(!zone_on(&text, "HI", "In2.Cu").is_empty());
+}
+
+#[test]
 fn copper_drawn_past_the_board_edge_does_not_make_a_plane_layer() {
     // 60 mm by 50 mm, but only a 5 mm strip of it is on the board.
     let source = REGIONS.replace(
@@ -360,6 +370,11 @@ struct Imported {
 /// two supplies, a local fill on `F.Cu`, one outline on both faces, and a
 /// local ground fill with a cutout.
 fn imported_split_layer() -> Imported {
+    imported_with("")
+}
+
+/// The same board with `copper` added to it.
+fn imported_with(copper: &str) -> Imported {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
@@ -369,8 +384,13 @@ fn imported_split_layer() -> Imported {
     let dir = tempfile::tempdir().expect("tempdir");
     let project = dir.path().join("project");
     let parts = dir.path().join("parts");
+    let fixture = std::fs::read_to_string(root.join("fixtures/kicad-import/split_layer.kicad_pcb"))
+        .expect("the fixture reads");
+    let end = fixture.rfind(')').expect("a board");
+    let file = dir.path().join("split_layer.kicad_pcb");
+    std::fs::write(&file, format!("{}{copper})\n", &fixture[..end])).expect("the board writes");
     let report = synth_kicad::import_kicad_project(&synth_kicad::ProjectImportRequest {
-        board: &root.join("fixtures/kicad-import/split_layer.kicad_pcb"),
+        board: &file,
         schematic: None,
         out_dir: &project,
         registry: &registry,
@@ -445,6 +465,41 @@ fn an_imported_board_keeps_its_split_layer_and_its_local_fills_as_pours() {
         .filter(|d| d.code == "E-SYNTH-POUR-001")
         .collect();
     assert!(refused.is_empty(), "{refused:?}");
+}
+
+/// `rows` tracks of 36 mm on the ground layer, on a net that is not ground.
+fn tracks_on_the_ground_layer(rows: u32) -> String {
+    (0..rows)
+        .map(|row| {
+            let y = 82 + 3 * row;
+            format!(
+                "(segment (start 102 {y}) (end 138 {y}) (width 0.2) (layer \"In1.Cu\") (net 4))"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat()
+}
+
+#[test]
+fn a_poured_layer_the_designer_routed_on_is_imported_as_a_signal_layer() {
+    // 108 mm of signal on a board of 40 mm by 30 mm: this is a signal layer
+    // with ground poured into what the tracks leave.
+    let routed = imported_with(&tracks_on_the_ground_layer(3)).source;
+    assert!(
+        routed.contains("  layers 4 signal \"In1.Cu\"\n"),
+        "{routed}"
+    );
+    assert!(!routed.contains("plane \"In1.Cu\""), "{routed}");
+    let ground = pour_statements(&routed)
+        .into_iter()
+        .filter(|pour| pour.starts_with("pour \"GND\"") && pour.contains("\"In1.Cu\""))
+        .count();
+    assert_eq!(ground, 1, "the pour is kept: {routed}");
+
+    // One track across it leaves it the plane it was.
+    let crossed = imported_with(&tracks_on_the_ground_layer(1)).source;
+    assert!(crossed.contains("  layers 4\n"), "{crossed}");
+    assert!(crossed.contains("plane \"In1.Cu\""), "{crossed}");
 }
 
 #[test]

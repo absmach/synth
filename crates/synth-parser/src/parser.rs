@@ -5422,6 +5422,27 @@ mod tests {
     }
 
     #[test]
+    fn parse_layers_with_signal_layers() {
+        let res = parse(
+            lex(r#"board "b" { layers 6 signal "In2.Cu", "In3.Cu" }"#),
+            "test.synth".into(),
+        );
+        assert!(res.diagnostics.is_empty(), "{:?}", res.diagnostics);
+        let ast = res.ast.expect("a board");
+        let text = format!("{ast:?}");
+        assert!(text.contains(r#"signal: ["In2.Cu", "In3.Cu"]"#), "{text}");
+
+        let res = parse(lex(r#"board "b" { layers 6 signal }"#), "test.synth".into());
+        assert!(
+            res.diagnostics
+                .iter()
+                .any(|d| d.code == "E-SYNTH-PARSE-019"),
+            "{:?}",
+            res.diagnostics
+        );
+    }
+
+    #[test]
     fn parse_netclass_color_attribute() {
         let src = r##"board "b" {
             netclass "PWR" {

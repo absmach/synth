@@ -19,6 +19,7 @@ const NAMED: usize = 8;
 /// The inner layers that are ground planes: typed as planes by the design's own
 /// export and covered by ground. A layer the design gives to signals
 /// (`layers 6 signal "In3.Cu"`) is not typed as one.
+#[allow(clippy::cast_precision_loss)] // board sizes are exact in f64
 fn ground_planes<'a>(baseline: &'a PcbBoard, ground: &[String]) -> Vec<&'a str> {
     let (mut low, mut high) = ([i64::MAX; 2], [i64::MIN; 2]);
     for point in baseline.edge_cuts.iter().flat_map(|(a, b)| [a, b]) {
@@ -124,6 +125,7 @@ fn net_name<'a>(board: &'a PcbBoard, net: Option<u32>, name: Option<&'a str>) ->
 }
 
 /// Area of a closed polygon, in square nanometres.
+#[allow(clippy::cast_precision_loss)] // board sizes are exact in f64
 fn area(points: &[Point]) -> f64 {
     let next = points.iter().cycle().skip(1);
     let twice: f64 = points
