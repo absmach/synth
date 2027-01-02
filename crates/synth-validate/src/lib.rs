@@ -270,6 +270,51 @@ pub fn mask_window(target: &str) -> Option<(&str, &str)> {
     Some((*part, *net))
 }
 
+/// The finding an `override` may accept between a part's own pads and the
+/// board edge. A connector soldered to the edge has its pads there, where the
+/// part puts them, and no routing moves them. Copper the edge cuts through,
+/// and a track, a via or a zone near it, is never accepted.
+pub const EDGE_PAD_CODE: &str = "copper_edge_clearance";
+
+/// The finding an `override` may accept of a part of a finished board whose
+/// courtyard reaches past the board edge, as a connector's does. The part
+/// itself has to sit on the board: see [`placement::accept_past_the_edge`].
+pub const PAST_THE_EDGE_CODE: &str = "E-SYNTH-PLACE-002";
+
+/// The finding an `override` may accept between a part's own pad and its own
+/// hole without plating: a standoff soldered by a ring round its hole is drawn
+/// so, and no routing moves either. A track, a via, a zone or a pad of another
+/// part near the hole is never accepted.
+pub const OWN_HOLE_CODE: &str = "hole_clearance";
+
+/// The codes whose override names one part: where its own copper is.
+const ONE_PART_CODES: &[&str] = &[EDGE_PAD_CODE, PAST_THE_EDGE_CODE, OWN_HOLE_CODE];
+
+/// The part an override of [`EDGE_PAD_CODE`], [`PAST_THE_EDGE_CODE`] or
+/// [`OWN_HOLE_CODE`] names, written `"J1"`.
+#[must_use]
+pub fn edge_pads(target: &str) -> Option<&str> {
+    let parts = override_parts(target);
+    let [part] = parts.as_slice() else {
+        return None;
+    };
+    (!part.contains('.')).then_some(*part)
+}
+
+/// The two pads an override of [`MASK_WINDOW_CODE`] names, written
+/// `"R57.1 R58.1"`: the solder mask between them is narrower than the
+/// manufacturer holds. How close two parts sit is their designer's.
+#[must_use]
+pub fn mask_web(target: &str) -> Option<[(&str, &str); 2]> {
+    let parts = override_parts(target);
+    let [first, second] = parts.as_slice() else {
+        return None;
+    };
+    let (a, b) = (first.split_once('.')?, second.split_once('.')?);
+    let named = |(part, pad): (&str, &str)| !part.is_empty() && !pad.is_empty();
+    (named(a) && named(b) && a != b).then_some([a, b])
+}
+
 /// Whether `code` on `target` is a finding an override may accept at all.
 #[must_use]
 pub fn overridable(code: &str, target: &str) -> bool {
@@ -277,6 +322,7 @@ pub fn overridable(code: &str, target: &str) -> bool {
         || (code == PAD_GAP_CODE && pad_gap(target).is_some())
         || (OWN_COPPER_CODES.contains(&code) && own_copper(target).is_some())
         || (code == MASK_WINDOW_CODE && mask_window(target).is_some())
+        || (ONE_PART_CODES.contains(&code) && edge_pads(target).is_some())
 }
 
 /// The parts an override is between: its target, split at spaces and commas.
@@ -423,8 +469,10 @@ fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mu
         let own = waiver.code == PAD_GAP_CODE
             || OWN_COPPER_CODES.contains(&waiver.code.as_str())
             || waiver.code == MASK_WINDOW_CODE;
-        let expected = if own {
-            "two pads of one part, as \"J15.A4 J15.B8\"; a pad and its part for the part's own drawn copper, as \"RP1.1 RP1\"; or a part and the net of one of its pads for its window in the solder mask, as \"RP1 +1V1\"".to_string()
+        let expected = if ONE_PART_CODES.contains(&waiver.code.as_str()) {
+            "the one part it is about, as \"J1\"".to_string()
+        } else if own {
+            "two pads of one part, as \"J15.A4 J15.B8\"; a pad and its part for the part's own drawn copper, as \"RP1.1 RP1\"; or a part and the net of one of its pads for its window in the solder mask, as \"RP1 +1V1\"; or two pads for the solder mask between them, as \"R57.1 R58.1\"".to_string()
         } else {
             format!("one of: {}", OVERRIDABLE_CODES.join(", "))
         };
@@ -449,16 +497,25 @@ fn check_override(board: &Board, file: &str, waiver: &synth_ir::Waiver, out: &mu
     // A finding about one part's own pads, copper or window is checked by
     // that part; whether it has those pads is for the board check, which
     // names them in the finding it raises.
+    let web = (waiver.code == MASK_WINDOW_CODE)
+        .then(|| mask_web(&waiver.target))
+        .flatten();
     let own = if waiver.code == MASK_WINDOW_CODE {
         mask_window(&waiver.target).map(|(part, _)| part)
-    } else if OVERRIDABLE_CODES.contains(&waiver.code.as_str()) {
+    } else if OVERRIDABLE_CODES.contains(&waiver.code.as_str())
+        || ONE_PART_CODES.contains(&waiver.code.as_str())
+    {
         None
     } else {
         pad_gap(&waiver.target)
             .map(|(part, _)| part)
             .or_else(|| own_copper(&waiver.target).map(|(part, _)| part))
     };
-    let named: Vec<&str> = own.map_or_else(|| parts.clone(), |part| vec![part]);
+    let named: Vec<&str> = match (web, own) {
+        (Some([(a, _), (b, _)]), _) => vec![a, b],
+        (None, Some(part)) => vec![part],
+        (None, None) => parts.clone(),
+    };
     let missing: Vec<&str> = named
         .iter()
         .copied()

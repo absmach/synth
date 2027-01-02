@@ -6862,7 +6862,7 @@ fn dump_finished_board(
         .preserve_baseline()
         .map_err(|f| anyhow::anyhow!(f.to_string()))?;
     std::fs::write(&result.pcb_path, &finished_text)?;
-    let report = synth_router::route_imported(&request);
+    let mut report = synth_router::route_imported(&request);
     print_route_report(&report);
 
     let profile = synth_drc::ManufacturerProfile::for_board(&board);
@@ -6898,6 +6898,17 @@ fn dump_finished_board(
                             .is_some_and(|dims| dims.mating_face.is_some())
                 })
         });
+        let accepted = synth_validate::placement::accept_past_the_edge(
+            &board,
+            &finished.placement,
+            &mut diagnostics,
+        );
+        for line in &accepted {
+            info!("{line}");
+        }
+        if let Some(validation) = report.validation.as_mut() {
+            validation.advisories.extend(accepted);
+        }
         (findings, diagnostics, finished.off_quarter)
     };
     let placement_blocking = print_signal_integrity(&placement_findings);

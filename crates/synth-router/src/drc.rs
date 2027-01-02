@@ -148,6 +148,50 @@ impl DrcFinding {
         Some(vec![part, net])
     }
 
+    /// The part whose own pad is near the board edge. Nothing for a track, a
+    /// via or a zone, and nothing where the edge runs through the copper.
+    #[must_use]
+    pub fn edge_pad(&self) -> Option<Vec<String>> {
+        let [first, second] = self.items.as_slice() else {
+            return None;
+        };
+        let edge = |item: &str| item.ends_with(" on Edge.Cuts") && !item.contains('[');
+        let (part, _) = match (edge(first), edge(second)) {
+            (true, false) => pad_of(second)?,
+            (false, true) => pad_of(first)?,
+            _ => return None,
+        };
+        (self.actual_nm()? > 0).then(|| vec![part])
+    }
+
+    /// The part whose own pad is near its own hole without plating.
+    #[must_use]
+    pub fn own_hole(&self) -> Option<Vec<String>> {
+        let [first, second] = self.items.as_slice() else {
+            return None;
+        };
+        let hole = |item: &str| {
+            let (_, part) = item.strip_prefix("NPTH pad ")?.split_once("of ")?;
+            part.split_whitespace().next().map(str::to_string)
+        };
+        let (part, (owner, _)) = match (hole(first), hole(second)) {
+            (Some(part), None) => (part, pad_of(second)?),
+            (None, Some(part)) => (part, pad_of(first)?),
+            _ => return None,
+        };
+        (part == owner).then(|| vec![part])
+    }
+
+    /// Two pads with too little solder mask between them, as `REF.PAD`.
+    #[must_use]
+    pub fn mask_web(&self) -> Option<Vec<String>> {
+        let [first, second] = self.items.as_slice() else {
+            return None;
+        };
+        let (a, b) = (pad_of(first)?, pad_of(second)?);
+        (a != b).then(|| vec![format!("{}.{}", a.0, a.1), format!("{}.{}", b.0, b.1)])
+    }
+
     /// The size KiCad measured, in nanometres, for a finding that states one
     /// (`…; actual 0.2000 mm)`).
     #[must_use]
@@ -334,7 +378,17 @@ impl DrcReport {
                 };
                 parts
             } else if code == synth_validate::MASK_WINDOW_CODE {
-                let Some(parts) = finding.mask_window() else {
+                let Some(parts) = finding.mask_window().or_else(|| finding.mask_web()) else {
+                    continue;
+                };
+                parts
+            } else if code == synth_validate::OWN_HOLE_CODE {
+                let Some(parts) = finding.own_hole() else {
+                    continue;
+                };
+                parts
+            } else if code == synth_validate::EDGE_PAD_CODE {
+                let Some(parts) = finding.edge_pad() else {
                     continue;
                 };
                 parts
@@ -348,6 +402,28 @@ impl DrcReport {
                 finding.severity = OVERRIDDEN.to_string();
             }
         }
+    }
+
+    /// The findings the design accepted with `override`, each once, as the
+    /// run's record lists them.
+    #[must_use]
+    pub fn accepted(&self) -> Vec<String> {
+        let mut listed: Vec<String> = self
+            .findings
+            .iter()
+            .filter(|f| f.severity == OVERRIDDEN)
+            .map(|f| {
+                format!(
+                    "accepted by override: {}: {} ({})",
+                    f.violation_type,
+                    f.description,
+                    f.items.join(" / ")
+                )
+            })
+            .collect();
+        listed.sort();
+        listed.dedup();
+        listed
     }
 
     /// How many findings the design accepted with `override`.
@@ -1141,6 +1217,100 @@ mod tests {
             ),
             ..finding("clearance", items)
         }
+    }
+
+    #[test]
+    fn a_pad_at_the_edge_and_the_mask_between_two_pads_can_be_accepted() {
+        let accept = |code: &str, parts: &[&str]| crate::contract::OverriddenFinding {
+            code: code.to_string(),
+            parts: parts.iter().map(|p| (*p).to_string()).collect(),
+            at_least_nm: None,
+        };
+        let finding = |kind: &str, actual: &str, items: &[&str]| DrcFinding {
+            violation_type: kind.to_string(),
+            ..gap(actual, items)
+        };
+        let (edge, mask) = ("copper_edge_clearance", "solder_mask_bridge");
+        let cut = "Segment on Edge.Cuts";
+        let mut report = DrcReport {
+            findings: vec![
+                finding(edge, "0.1000", &[cut, "Pad 0 [GND] of J1 on F.Cu"]),
+                finding(
+                    mask,
+                    "0.0000",
+                    &["Pad 1 [DM] of R58 on F.Cu", "Pad 1 [DP] of R57 on F.Cu"],
+                ),
+                // The edge cuts the copper, another part's pad, and copper
+                // that was routed or poured: none of them is accepted.
+                finding(edge, "0.0000", &[cut, "Pad 0 [GND] of J1 on F.Cu"]),
+                finding(edge, "0.1000", &[cut, "Pad 1 [GND] of J2 on F.Cu"]),
+                finding(edge, "0.1000", &[cut, "Track [GND] on F.Cu, length 1 mm"]),
+                finding(edge, "0.1000", &[cut, "Via [GND] on F.Cu - B.Cu"]),
+                finding(edge, "0.1000", &[cut, "Zone [GND] on F.Cu, priority 1"]),
+                finding(
+                    mask,
+                    "0.0000",
+                    &["Pad 2 [A] of R58 on F.Cu", "Pad 2 [B] of R57 on F.Cu"],
+                ),
+                finding(
+                    mask,
+                    "0.0000",
+                    &[
+                        "Pad 1 [DM] of R58 on F.Cu",
+                        "Track [DP] on F.Cu, length 1 mm",
+                    ],
+                ),
+            ],
+            unconnected_items: 0,
+            unavailable_reason: None,
+        };
+        report.accept(
+            &[accept(edge, &["J1"]), accept(mask, &["R57.1", "R58.1"])],
+            Some(127_000),
+        );
+        let kept: Vec<bool> = report
+            .findings
+            .iter()
+            .map(DrcFinding::is_blocking)
+            .collect();
+        assert_eq!(kept[..2], [false, false]);
+        let listed = report.accepted();
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert!(listed[0].starts_with("accepted by override: copper_edge_clearance"));
+        assert!(kept[2..].iter().all(|blocks| *blocks), "{kept:?}");
+    }
+
+    #[test]
+    fn a_pad_at_its_own_parts_bare_hole_can_be_accepted_and_nothing_else_there() {
+        let code = synth_validate::OWN_HOLE_CODE;
+        let hole = "NPTH pad of H5";
+        let near = |items: &[&str]| DrcFinding {
+            violation_type: code.to_string(),
+            ..gap("0.0000", items)
+        };
+        let mut report = DrcReport {
+            findings: vec![
+                near(&["Pad 1 [GND] of H5 on F.Cu", hole]),
+                near(&["Pad 1 [GND] of H6 on F.Cu", hole]),
+                near(&["Track [GND] on F.Cu, length 1 mm", hole]),
+                near(&["Zone [GND] on F.Cu, priority 1", hole]),
+                near(&["Pad 1 [GND] of H5 on F.Cu", "PTH pad 2 [A] of H5"]),
+            ],
+            unconnected_items: 0,
+            unavailable_reason: None,
+        };
+        let accepted = crate::contract::OverriddenFinding {
+            code: code.to_string(),
+            parts: vec!["H5".to_string()],
+            at_least_nm: None,
+        };
+        report.accept(&[accepted], Some(127_000));
+        let blocks: Vec<bool> = report
+            .findings
+            .iter()
+            .map(DrcFinding::is_blocking)
+            .collect();
+        assert_eq!(blocks, [false, true, true, true, true]);
     }
 
     #[test]
