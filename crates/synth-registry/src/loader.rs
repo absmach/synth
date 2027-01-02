@@ -167,6 +167,33 @@ fn collect_paths(root: &Path) -> Result<Vec<PathBuf>, LoadError> {
     Ok(paths)
 }
 
+/// The part files under some directories as they were at one moment: two equal
+/// stamps mean that loading the directories gives the same registry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp(Vec<(PathBuf, std::time::SystemTime, u64)>);
+
+impl Stamp {
+    /// Look at every part file under `roots`; a root that is missing has none.
+    /// `None` when a file cannot be read, or changed so short ago that a second
+    /// change could carry the same time.
+    #[must_use]
+    pub fn of(roots: &[&Path]) -> Option<Self> {
+        const SETTLED: std::time::Duration = std::time::Duration::from_secs(2);
+        let mut files = Vec::new();
+        for root in roots.iter().filter(|root| root.exists()) {
+            for path in collect_paths(root).ok()? {
+                let meta = std::fs::metadata(&path).ok()?;
+                let changed = meta.modified().ok()?;
+                if changed.elapsed().ok()? < SETTLED {
+                    return None;
+                }
+                files.push((path, changed, meta.len()));
+            }
+        }
+        Some(Self(files))
+    }
+}
+
 fn read_source(path: &Path) -> Result<(PathBuf, String), LoadError> {
     let bytes = std::fs::read_to_string(path).map_err(|source| LoadError::ReadFile {
         path: path.to_path_buf(),
