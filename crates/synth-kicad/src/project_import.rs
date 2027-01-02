@@ -354,7 +354,12 @@ pub fn import_kicad_project(
     report.limit_mismatches.clone_from(&net_classes.mismatches);
     net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
     drc_rules.apply(&mut net_classes, &mut report);
-    let planes = planes(&board, &matched, outline.as_ref());
+    let signal_layers = poured_signal_layers(&board, outline.as_ref());
+    let mut planes = planes(&board, &matched, outline.as_ref());
+    for layers in planes.values_mut() {
+        layers.retain(|layer| !signal_layers.contains(layer));
+    }
+    planes.retain(|_, layers| !layers.is_empty());
     for (net, layers) in &planes {
         net_classes.add_plane(net, layers.clone(), net_voltage(net) == Some(0.0));
     }
@@ -373,6 +378,7 @@ pub fn import_kicad_project(
         stackup: stackup.as_deref(),
         net_classes: &net_classes,
         planes: &planes,
+        signal_layers: &signal_layers,
         report: &mut report,
     });
     report.nets = matched.nets.len();
@@ -554,6 +560,7 @@ struct SourceRender<'a, 'board> {
     stackup: Option<&'a [StackupEntry]>,
     net_classes: &'a settings::NetClasses,
     planes: &'a BTreeMap<String, Vec<String>>,
+    signal_layers: &'a [String],
     report: &'a mut ImportReport,
 }
 
@@ -2771,6 +2778,7 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
         stackup,
         net_classes,
         planes,
+        signal_layers,
         report,
     } = input;
     let areas = net_classes.areas.as_slice();
@@ -2787,7 +2795,11 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
         matched.nets.len()
     );
     let _ = writeln!(out, "board \"{board_name}\" {{");
-    let _ = writeln!(out, "  layers {}", report.layers);
+    let _ = write!(out, "  layers {}", report.layers);
+    if !signal_layers.is_empty() {
+        let _ = write!(out, " signal \"{}\"", signal_layers.join("\", \""));
+    }
+    out.push('\n');
     // The designer put vias in pads, so the board is built by a process that
     // fills them. Said only where the default process offers it on this many
     // layers: elsewhere it would name a process nobody chose to pay for.
@@ -3339,6 +3351,49 @@ pub(crate) fn polygon_union_area(polygons: &[CoveragePolygon]) -> f64 {
                 / 2.0
         })
         .sum()
+}
+
+/// The inner layers the designer routed signals on although copper is poured
+/// there: the pour fills what the tracks leave. They carry more signal track
+/// than the board is long and wide together; a real plane has next to none.
+#[allow(clippy::cast_precision_loss)] // board sizes are exact in f64
+fn poured_signal_layers(board: &PcbBoard, outline: Option<&BoardOutline>) -> Vec<String> {
+    let Some(outline) = outline else {
+        return Vec::new();
+    };
+    let (min_x, max_x, min_y, max_y) = bbox(&outline.polygon);
+    let enough = (max_x - min_x) + (max_y - min_y);
+    let copper = board.copper_layers();
+    let inner = copper.get(1..copper.len().saturating_sub(1)).unwrap_or(&[]);
+    inner
+        .iter()
+        .filter(|layer| {
+            let poured: BTreeSet<&str> = board
+                .zones
+                .iter()
+                .filter(|zone| !zone.rule_area && zone.layers.contains(layer))
+                .filter_map(|zone| zone.net_name.as_deref())
+                .collect();
+            let signal_nm: f64 = board
+                .segments
+                .iter()
+                .chain(&board.arc_chords)
+                .filter(|track| track.layer == **layer)
+                .filter(|track| {
+                    !track
+                        .net_name
+                        .as_deref()
+                        .is_some_and(|net| poured.contains(net))
+                })
+                .map(|track| {
+                    ((track.end.x_nm - track.start.x_nm) as f64)
+                        .hypot((track.end.y_nm - track.start.y_nm) as f64)
+                })
+                .sum();
+            !poured.is_empty() && signal_nm / 1e6 > enough
+        })
+        .cloned()
+        .collect()
 }
 
 /// The nets that fill a layer, each with their layers: a supply the inner layers

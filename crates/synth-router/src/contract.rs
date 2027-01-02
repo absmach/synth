@@ -893,6 +893,7 @@ impl RouteRequest {
     /// reason given: the same test the validator applies, so the routing
     /// gate accepts exactly what the validator reports as accepted.
     pub fn use_board_overrides(&mut self, board: &synth_ir::Board) {
+        self.ground_nets = synth_drc::ground_net_names(board);
         self.overrides = board
             .waivers
             .iter()
@@ -1822,6 +1823,7 @@ mod tests {
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
             areas: Vec::new(),
+            signal_layers: Vec::new(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Single-valued board statements: a second `layers` or `manufacturer` is a
-//! duplicate diagnostic and the first declaration stands.
+//! duplicate diagnostic and the first declaration stands. What `layers` may name
+//! as a signal layer is here too.
 
 use synth_diagnostics::{Diagnostic, Severity, Span};
 
@@ -130,4 +131,25 @@ fn a_duplicate_across_an_import_is_diagnosed_and_the_imported_declaration_stands
         diagnostic.location.as_ref().expect("location").span,
         span_of(main_src, "layers 2", 0)
     );
+}
+
+#[test]
+fn a_signal_layer_is_an_inner_layer_of_the_board() {
+    let (board, diagnostics) = lower("board \"b\" {\n  layers 4 signal \"In2.Cu\"\n}\n");
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(board.expect("a board").signal_layers, ["In2.Cu"]);
+
+    // In3.Cu needs six layers, and the faces are signal layers as it is.
+    for name in ["In3.Cu", "F.Cu", "copper"] {
+        let (_, diagnostics) = lower(&format!(
+            "board \"b\" {{\n  layers 4 signal \"{name}\"\n}}\n"
+        ));
+        assert_eq!(diagnostics.len(), 1, "{name}: {diagnostics:?}");
+        assert_eq!(diagnostics[0].code, "E-SYNTH-BOARD-009");
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert_eq!(
+            diagnostics[0].expected.as_deref(),
+            Some("one of: In1.Cu, In2.Cu")
+        );
+    }
 }

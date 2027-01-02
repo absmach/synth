@@ -361,6 +361,10 @@ impl SchematicPaperAst {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LayersStmt {
     pub count: u32,
+    /// `signal "In3.Cu"`: inner layers that carry signals although copper is
+    /// poured over them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signal: Vec<String>,
     pub span: Span,
 }
 
@@ -1373,6 +1377,7 @@ mod tests {
                 name: "hello".into(),
                 statements: vec![StatementAst::Layers(LayersStmt {
                     count: 4,
+                    signal: Vec::new(),
                     span: Span::new(40, 48),
                 })],
                 span: Span::new(22, 60),
@@ -1388,6 +1393,7 @@ mod tests {
     fn statement_tagged_on_stmt_to_avoid_kind_collision() {
         let s = StatementAst::Layers(LayersStmt {
             count: 4,
+            signal: Vec::new(),
             span: Span::new(0, 0),
         });
         let v = serde_json::to_value(&s).unwrap();

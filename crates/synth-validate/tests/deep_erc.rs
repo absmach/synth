@@ -1450,6 +1450,7 @@ fn multi_unit_rails_split_is_an_error() {
         limits: synth_ir::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
         areas: Vec::new(),
+        signal_layers: Vec::new(),
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,

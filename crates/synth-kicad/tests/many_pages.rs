@@ -147,6 +147,7 @@ fn build(
         limits: synth_ir::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
         areas: Vec::new(),
+        signal_layers: Vec::new(),
         schematic_overflow: Some(SchematicOverflow::Hierarchy),
         schematic_paper: paper,
         groups: Vec::new(),

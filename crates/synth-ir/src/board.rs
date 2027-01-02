@@ -333,6 +333,11 @@ pub struct Board {
     /// in source order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub areas: Vec<LimitArea>,
+    /// Inner layers that carry signals although copper is poured over them
+    /// (`layers 6 signal "In3.Cu"`). The export types them for signals, and
+    /// no check takes them for a plane.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signal_layers: Vec<String>,
     pub components: Vec<Component>,
     pub nets: Vec<Net>,
     pub diff_pairs: Vec<DiffPair>,

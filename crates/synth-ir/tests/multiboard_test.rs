@@ -28,6 +28,7 @@ fn create_dummy_board(name: &str, connector_refdes: &str) -> Board {
         limits: synth_ir::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
         areas: Vec::new(),
+        signal_layers: Vec::new(),
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,

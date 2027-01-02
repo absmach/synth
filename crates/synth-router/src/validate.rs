@@ -371,6 +371,11 @@ pub fn validate_paths(
     let mut blocking = Vec::new();
     blocking.extend(verdict.topology.blocking_reasons());
     blocking.extend(verdict.connectivity.blocking_reasons_under(&request.policy));
+    blocking.extend(crate::ground_layers::blocking_reason(
+        &baseline,
+        &routed,
+        &request.ground_nets,
+    ));
     verdict.blocking_reasons = blocking;
 
     // KiCad DRC is the last required check. A DRC that could not run

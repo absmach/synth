@@ -147,6 +147,7 @@ pub fn board(
         limits: crate::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
         areas: Vec::new(),
+        signal_layers: Vec::new(),
         components,
         nets,
         diff_pairs,
