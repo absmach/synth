@@ -55,6 +55,12 @@ const INPUT_KINDS: &[&str] = &["connector", "jack", "terminal_block", "terminal"
 /// Sample spacing along a pad outline, in nanometres.
 const PAD_OUTLINE_STEP_NM: f64 = 25_000.0;
 
+/// How far under the needed spacing a gap may measure and still keep it, in
+/// nanometres. A board file holds rounded coordinates, so copper laid exactly
+/// at the limit reads a few nanometres short. KiCad's own clearance check
+/// allows the same half micrometre.
+const MEASURE_TOLERANCE_NM: f64 = 500.0;
+
 /// The working voltage of one net, as the rule uses it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NetVoltage {
@@ -427,7 +433,7 @@ fn gap(a: &Item, b: &Item, limit_nm: i64) -> Option<(f64, Point)> {
             }
         }
     }
-    best.filter(|(d, _)| *d < limit_nm as f64)
+    best.filter(|(d, _)| *d < limit_nm as f64 - MEASURE_TOLERANCE_NM)
 }
 
 fn show_v(v: NetVoltage) -> String {
@@ -897,6 +903,21 @@ electrical_type = "ground_reference"
 
     /// A same-footprint spacing remains checked until that component has an
     /// explicit datasheet-backed approval; approval does not exempt other parts.
+    /// Copper laid exactly at the limit reads a few nanometres short once its
+    /// coordinates are rounded for the file; a real shortfall is still found.
+    #[test]
+    fn a_rounded_coordinate_is_not_a_clearance_fault() {
+        let volts = NetVoltage {
+            mv: 12_000,
+            unprotected: true,
+        };
+        let (needed, _) = required_nm(&ManufacturerProfile::jlc_standard(), volts, CHASSIS, true);
+        let short_by = |nm: i64| run("", nm_to_mm(needed - nm), "");
+        assert!(short_by(0).is_empty());
+        assert!(short_by(50).is_empty(), "{:?}", short_by(50));
+        assert_eq!(short_by(1_000).len(), 1, "a micrometre short is short");
+    }
+
     #[test]
     fn same_part_pad_clearance_requires_explicit_component_approval() {
         let pad = |number: &str, x: f64, net: &str| {
