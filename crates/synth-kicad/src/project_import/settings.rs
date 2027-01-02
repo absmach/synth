@@ -32,6 +32,10 @@ pub(crate) struct NetClasses {
     /// The board's named rule areas, each with the limits the rules of its
     /// `.kicad_dru` state for copper inside it.
     pub areas: Vec<synth_ir::LimitArea>,
+    /// The hole clearance the board was built to, in mm, and how many via
+    /// holes need it, where the project states none and the default
+    /// manufacturer asks for more.
+    pub hole_gap: Option<(f64, usize)>,
     /// The project file, for diagnostics.
     file: String,
 }
@@ -505,6 +509,49 @@ fn limit_held<'a>(
 }
 
 impl NetClasses {
+    /// Measure the board's via holes where the project states no clearance
+    /// for them, and report a board built closer than the default
+    /// manufacturer allows (`W-SYNTH-KICAD-111`). The default still holds
+    /// until the owner writes the limit.
+    pub(crate) fn check_unstated_hole_gap(
+        &mut self,
+        board: &synth_drc::pcb_read::PcbBoard,
+        report: &mut ImportReport,
+    ) {
+        let limit = "min_hole_clearance";
+        if self.limits.iter().any(|(name, _)| *name == limit) {
+            return;
+        }
+        let default = ManufacturerProfile::jlc_standard();
+        let Some(gap) = super::hole_gap::below(board, default.min_drill_to_copper_nm) else {
+            return;
+        };
+        // Down to a hundredth, so the board passes the limit it is given; a
+        // smaller gap is given as it is.
+        let kept = match gap.smallest_nm / 10_000 * 10_000 {
+            0 => gap.smallest_nm,
+            hundredths => hundredths,
+        };
+        let kept_mm = synth_geometry::nm_to_mm(kept);
+        self.hole_gap = Some((kept_mm, gap.holes));
+        report.warn(
+            "W-SYNTH-KICAD-111",
+            "limit",
+            limit,
+            format!(
+                "{} via hole(s) have other copper closer than the {}mm of {}, the smallest gap {}mm, \
+                 and the project states no limit for it. The {}mm holds; to keep the designer's \
+                 spacing write `{limit} {}mm` in `limits`",
+                gap.holes,
+                super::trim_mm(synth_geometry::nm_to_mm(default.min_drill_to_copper_nm)),
+                default.name,
+                super::trim_mm(synth_geometry::nm_to_mm(gap.smallest_nm)),
+                super::trim_mm(synth_geometry::nm_to_mm(default.min_drill_to_copper_nm)),
+                super::trim_mm(kept_mm),
+            ),
+        );
+    }
+
     /// Compare the limits the project states with the copper the board has,
     /// and report each limit that copper breaks (`W-SYNTH-KICAD-110`).
     ///

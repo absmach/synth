@@ -12,6 +12,7 @@
 //! print or return the same [`ImportReport`]; neither holds import logic.
 
 mod accepted;
+mod hole_gap;
 mod rules;
 mod schematic;
 mod settings;
@@ -342,6 +343,7 @@ pub fn import_kicad_project(
     let drc_rules = rules::read(request.board);
     net_classes.areas = import_areas(&board, &drc_rules, &mut report);
     net_classes.check_limits_against(&copper, &mut report);
+    net_classes.check_unstated_hole_gap(&board, &mut report);
     net_classes.raise_class_vias(&mut report);
     report.limits = net_classes
         .limits
@@ -2911,6 +2913,16 @@ fn render_source(input: SourceRender<'_, '_>) -> String {
             }
         }
         let _ = writeln!(out, "  }}");
+    }
+
+    if let Some((found_mm, holes)) = net_classes.hole_gap {
+        let _ = writeln!(
+            out,
+            "\n  // W-SYNTH-KICAD-111: {holes} via hole(s) have other copper closer than the default\n  \
+             // manufacturer allows, and the project states no limit. To keep the designer's\n  \
+             // spacing, add to `limits`:  min_hole_clearance {}mm",
+            trim_mm(found_mm)
+        );
     }
 
     // The named rule areas, each with the limits the board's rules state
