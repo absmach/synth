@@ -367,8 +367,9 @@ pub struct SidecarPlacement {
 /// A design's say over one part's silkscreen reference label.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SidecarLabel {
-    /// Label centre relative to the part's courtyard centre, in board
-    /// millimetres and board axes. Unset leaves the position to the placer.
+    /// Label centre relative to the part's courtyard centre, or to what `from`
+    /// names, in board millimetres and board axes. Unset leaves the position
+    /// to the placer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dx: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -383,6 +384,35 @@ pub struct SidecarLabel {
     /// to the automatic choice if it would collide.
     #[serde(default = "default_priority")]
     pub priority: OverridePriority,
+    /// What `dx` and `dy` are measured from.
+    #[serde(default, skip_serializing_if = "LabelFrom::is_courtyard")]
+    pub from: LabelFrom,
+    /// Height of the letters in millimetres; unset is Synth's own size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+    /// Width of the letters' stroke in millimetres; unset is Synth's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<f64>,
+}
+
+/// The point of a part a label's offset is measured from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelFrom {
+    /// The centre of the part's courtyard.
+    #[default]
+    Courtyard,
+    /// The footprint's origin. The KiCad import writes this one: it is what a
+    /// KiCad board places a label by, and with `hard` the label stays exactly
+    /// where the board has it.
+    Origin,
+}
+
+impl LabelFrom {
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+    const fn is_courtyard(&self) -> bool {
+        matches!(self, Self::Courtyard)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

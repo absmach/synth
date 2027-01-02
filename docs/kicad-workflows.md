@@ -696,7 +696,17 @@ priority = "hard" # hard: use it as given, kept on the board; soft (default): tr
 
 [labels.C3]
 hide = true       # hide it; `hide = false` shows a part file's hidden label
+
+[labels.U1]       # as `synth import kicad` writes one
+dx = 1.2
+dy = -2.0
+from = "origin"   # measured from the footprint's origin instead of the courtyard
+priority = "hard"
+size = 0.6        # height of the letters, mm; default 0.8
+stroke = 0.1      # width of their stroke, mm; default 0.18
 ```
+
+An imported board keeps its labels: one it hides, or draws on another layer than the silkscreen, stays off the silkscreen, and the others stay where they were in the size they had. A hard label measured from the origin is not moved at all, not even inside the board edge.
 
 A hidden label takes no room. A sidecar entry beats the part file, and a hard offset is not checked for collisions but is pulled back inside the board edge. `angle` and `priority` apply to an offset: without `dx` or `dy` they do nothing, and if only one of the two is given the other counts as 0. A designator that names no part is ignored. A sidecar that does not parse is ignored as a whole, so a typo in one entry (for example `priority = "firm"`) drops every label entry and every part position in that file. The sidecar schema version is unchanged: the `labels` table is optional, and an older file without it loads as before.
 

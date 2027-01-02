@@ -59,6 +59,8 @@ pub(crate) struct LabelPart {
     /// Footprint origin in board coordinates.
     pub origin: Point,
     pub rotation: Rotation,
+    /// On the back, where the footprint's own y axis is mirrored.
+    pub bottom: bool,
     /// Courtyard in board coordinates.
     pub courtyard: Rect,
     /// Half of the unrotated footprint width and height, in millimetres.
@@ -79,6 +81,9 @@ pub(crate) struct LabelOverride {
     pub hide: Option<bool>,
     /// A hard offset is used as given (kept on the board); a soft one is tried first.
     pub hard: bool,
+    /// The offset is from the footprint's origin, as a board made elsewhere
+    /// has it, and a hard one is not pulled inside the board either.
+    pub from_origin: bool,
 }
 
 /// Where a reference label goes: a footprint-local offset and a text angle.
@@ -185,10 +190,15 @@ pub(crate) fn place_labels(
         let from_design = design.and_then(|o| {
             let (dx, dy) = o.offset_mm?;
             let c = part.courtyard;
-            let centre = Point::new(
-                i64::midpoint(c.min.x_nm, c.max.x_nm) + mm_to_nm(dx),
-                i64::midpoint(c.min.y_nm, c.max.y_nm) + mm_to_nm(dy),
-            );
+            let from = if o.from_origin {
+                part.origin
+            } else {
+                Point::new(
+                    i64::midpoint(c.min.x_nm, c.max.x_nm),
+                    i64::midpoint(c.min.y_nm, c.max.y_nm),
+                )
+            };
+            let centre = Point::new(from.x_nm + mm_to_nm(dx), from.y_nm + mm_to_nm(dy));
             Some(local_label(part, centre, o.angle_deg))
         });
         let others = || {
@@ -215,6 +225,7 @@ pub(crate) fn place_labels(
                 .sum()
         };
         let pos = match from_design {
+            Some(forced) if hard && design.is_some_and(|o| o.from_origin) => forced,
             Some(forced) if hard => pulled_inside(part, outline, forced),
             _ => {
                 let candidates: Vec<LabelPos> = from_design
@@ -390,9 +401,10 @@ fn local_label(part: &LabelPart, centre: Point, angle_deg: f64) -> LabelPos {
         Rotation::OneEighty => Rotation::OneEighty,
         Rotation::TwoSeventy => Rotation::Ninety,
     };
+    let down = centre.y_nm - part.origin.y_nm;
     let (x, y) = inverse.rotate_offset(
         centre.x_nm - part.origin.x_nm,
-        centre.y_nm - part.origin.y_nm,
+        if part.bottom { -down } else { down },
     );
     LabelPos {
         local_x_mm: nm_to_mm(x),
@@ -440,6 +452,7 @@ fn label_box(part: &LabelPart, pos: LabelPos) -> Rect {
     let (dx, dy) = part
         .rotation
         .rotate_offset(mm_to_nm(pos.local_x_mm), mm_to_nm(pos.local_y_mm));
+    let dy = if part.bottom { -dy } else { dy };
     let centre = Point::new(part.origin.x_nm + dx, part.origin.y_nm + dy);
     // Axis-aligned bounds of the text rectangle turned by `angle_deg`.
     let (text_w, text_h) = (nm_to_mm(text_width_nm(&part.refdes)), TEXT_HEIGHT_MM);
@@ -500,6 +513,7 @@ mod tests {
             refdes: refdes.to_string(),
             origin: mm(cx, cy),
             rotation: Rotation::Zero,
+            bottom: false,
             courtyard: rect(cx, cy, 2.0, 1.0),
             half_extent_mm: (1.0, 0.5),
             side: None,
@@ -589,6 +603,7 @@ mod tests {
         let marker = resistor(9, "M1", 20.0, 2.0);
         let hard = LabelOverride {
             hard: true,
+            from_origin: false,
             ..soft((0.0, 1.5))
         };
 
@@ -804,6 +819,7 @@ mod tests {
             angle_deg: 0.0,
             hide: None,
             hard: false,
+            from_origin: false,
         }
     }
 
@@ -873,6 +889,7 @@ mod tests {
         let parts = [part.clone(), neighbour];
         let hard = LabelOverride {
             hard: true,
+            from_origin: false,
             ..soft((0.0, 3.0))
         };
         let pos = place_labels(&parts, outline(), &overrides(1, hard), &[])[&part.id];
@@ -939,6 +956,7 @@ mod tests {
         let part = resistor(1, "R1", 20.0, 20.0);
         let hard = LabelOverride {
             hard: true,
+            from_origin: false,
             ..soft((0.0, -25.0))
         };
         let pos = place_labels(
@@ -966,6 +984,7 @@ mod tests {
             angle_deg: 0.0,
             hide: Some(false),
             hard: false,
+            from_origin: false,
         };
         let shown = place_labels(
             std::slice::from_ref(&part),

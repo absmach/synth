@@ -4286,6 +4286,64 @@ fn trim_mm(value: f64) -> String {
     }
 }
 
+/// The reference label of a part as its board has it: hidden, or printed at
+/// one place in one size. A reference on any layer but the silkscreen is not
+/// printed, and Synth prints references nowhere else, so that is hidden too.
+fn board_label(footprint: &Footprint) -> Option<synth_layout::sidecar::SidecarLabel> {
+    let source = &footprint.source;
+    let start = ["(property \"Reference\"", "(fp_text reference "]
+        .iter()
+        .find_map(|head| source.find(head))?;
+    let text = &source[start..list_end(source, start)?];
+    let numbers = |head: &str| -> Option<Vec<f64>> {
+        let at = text.find(head)?;
+        let words = &text[at + head.len()..list_end(text, at)? - 1];
+        Some(
+            words
+                .split_whitespace()
+                .map_while(|word| word.parse().ok())
+                .collect(),
+        )
+    };
+    let mut label = synth_layout::sidecar::SidecarLabel {
+        dx: None,
+        dy: None,
+        angle: 0.0,
+        hide: Some(true),
+        priority: OverridePriority::Hard,
+        from: synth_layout::sidecar::LabelFrom::Origin,
+        size: None,
+        stroke: None,
+    };
+    let hidden = text
+        .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+        .skip_while(|word| *word != "hide")
+        .nth(1)
+        .is_some_and(|word| word != "no");
+    if hidden || !text.contains(".SilkS") {
+        return Some(label);
+    }
+    let place = numbers("(at ")?;
+    let (x, y) = (*place.first()?, *place.get(1)?);
+    let written = place.get(2).copied().unwrap_or(0.0);
+    // As the board file has them, on either side: the footprint turned by its
+    // own angle. Text on the back is written mirrored, half a turn round.
+    let (sin, cos) = footprint.rotation_deg.to_radians().sin_cos();
+    let bottom = footprint.layer.starts_with('B');
+    label.hide = Some(false);
+    label.dx = Some(rounded(x * cos + y * sin));
+    label.dy = Some(rounded(-x * sin + y * cos));
+    label.angle = if bottom { 180.0 - written } else { written }.rem_euclid(360.0);
+    label.size = numbers("(size ").and_then(|size| size.first().copied());
+    label.stroke = numbers("(thickness ").and_then(|stroke| stroke.first().copied());
+    Some(label)
+}
+
+/// A millimetre value to the nanometre.
+fn rounded(mm: f64) -> f64 {
+    (mm * 1e6).round() / 1e6
+}
+
 /// The imported footprint origins, rotations and sides in the existing
 /// placement sidecar, so a normal export reproduces the layout it came from.
 fn placement_sidecar(
@@ -4294,6 +4352,11 @@ fn placement_sidecar(
     report: &mut ImportReport,
 ) -> SidecarLayout {
     let (mut sidecar, snapped) = board_positions(board);
+    for (footprint, refdes) in board.footprints.iter().zip(footprint_names(board)) {
+        if let Some(label) = board_label(footprint) {
+            sidecar.labels.entry(refdes).or_insert(label);
+        }
+    }
     if let Some(outline) = outline {
         sidecar.outline = outline
             .polygon
@@ -4595,6 +4658,47 @@ mod tests {
             module.contains("(pad \"1\" smd rect (at 1.879385 -0.68404 20)"),
             "{module}"
         );
+    }
+
+    #[test]
+    fn a_label_is_imported_as_the_board_has_it() {
+        let label = |layer: &str, turn: f64, text: &str| {
+            let board = PcbBoard::parse(&format!(
+                "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+                 (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n\
+                 (footprint \"Lib:Part\" (layer \"{layer}\") (at 10 10 {turn})\n\
+                 {text}\n(pad \"1\" smd rect (at 2 0 {turn}) (size 1 0.5) (layers \"{layer}\"))))"
+            ))
+            .expect("the board parses");
+            super::board_label(&board.footprints[0]).expect("a label")
+        };
+        let font = "(effects (font (size 0.6 0.6) (thickness 0.1)))";
+        // Turned a quarter, the label's own (0, -1.5) is to the left.
+        let shown = label(
+            "F.Cu",
+            90.0,
+            &format!("(property \"Reference\" \"U1\" (at 0 -1.5 90) (layer \"F.SilkS\") {font})"),
+        );
+        assert_eq!((shown.dx, shown.dy), (Some(-1.5), Some(0.0)));
+        assert_eq!((shown.angle, shown.hide), (90.0, Some(false)));
+        assert_eq!((shown.size, shown.stroke), (Some(0.6), Some(0.1)));
+        // On the back the text is written half a turn round.
+        let back = label(
+            "B.Cu",
+            0.0,
+            &format!("(property \"Reference\" \"U1\" (at 0 -1.5 180) (layer \"B.SilkS\") {font})"),
+        );
+        assert_eq!((back.dx, back.dy, back.angle), (Some(0.0), Some(-1.5), 0.0));
+        for hidden in [
+            format!(
+                "(property \"Reference\" \"U1\" (at 0 0) (layer \"F.SilkS\") (hide yes) {font})"
+            ),
+            format!("(property \"Reference\" \"U1\" (at 0 0) (layer \"F.Fab\") {font})"),
+            format!("(fp_text reference \"U1\" (at 0 0) (layer \"F.SilkS\") hide {font})"),
+        ] {
+            let label = label("F.Cu", 0.0, &hidden);
+            assert_eq!((label.hide, label.dx), (Some(true), None), "{hidden}");
+        }
     }
 
     #[test]
