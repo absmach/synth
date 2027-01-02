@@ -383,7 +383,10 @@ pub fn validate_paths(
     // beside a verdict of `routed`.
     let mut drc = crate::drc::run_detailed(candidate_path, request);
     // What the author accepted with `override` does not hold the board back.
+    // It is listed all the same: a board that passes on its owner's word is
+    // not to read like one with nothing found.
     drc.accept(&request.overrides, request.clearance_floor_nm);
+    verdict.advisories.extend(drc.accepted());
     let counts = if drc.unavailable_reason.is_some() {
         None
     } else {

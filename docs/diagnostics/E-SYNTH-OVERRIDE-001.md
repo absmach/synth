@@ -72,6 +72,39 @@ override "solder_mask_bridge" "RP1 +1V1" "the jumper's window covers its pad"
 ```
 
 
+Two findings about where a part's own pads are can be accepted. The pads of
+a connector at the board edge, closer to it than the manufacturer asks, are
+named by the part, `"J1"`, under `copper_edge_clearance`. The solder mask
+between two pads, narrower than the manufacturer holds, is named by the two
+pads, `"R57.1 R58.1"`, under `solder_mask_bridge`. Copper the edge cuts
+through, and a track, a via or a zone in either place, cannot be overridden.
+
+```synth
+// accepted: the antenna socket is soldered to the board edge
+override "copper_edge_clearance" "P2" "edge-mounted socket, as its maker draws it"
+override "solder_mask_bridge" "R57.1 R58.1" "0.04 mm of mask between the USB resistors"
+```
+
+A part's own pad closer to the part's own hole without plating than the
+manufacturer asks, as the ring a standoff is soldered by, is named by the
+part, `"H5"`, under `hole_clearance`. Any other copper near that hole is a
+fault of the board.
+
+```synth
+// accepted: the standoff's maker draws the ring up to the hole
+override "hole_clearance" "H5" "solder ring of the standoff, as its maker draws it"
+```
+
+A part of a finished board whose courtyard reaches past the board edge, as a
+socket's does, is named by the part under `E-SYNTH-PLACE-002`. The centre of
+the part has to be on the board, and the distance of its pads to the edge is
+checked as before.
+
+```synth
+// accepted: the USB socket opens over the edge
+override "E-SYNTH-PLACE-002" "J3" "the socket stands 2 mm past the edge, as on the designer's board"
+```
+
 ```synth
 // accepted: the board states the limit itself and was built with 0.2 mm vias
 limits { min_drill 0.3mm }

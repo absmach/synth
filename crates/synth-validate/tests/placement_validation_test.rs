@@ -407,3 +407,49 @@ fn courtyard_collisions_follow_the_occupied_faces_in_both_checks() {
         check("J1", a, b, true);
     }
 }
+
+/// A part past the board edge passes on its owner's word alone, and only
+/// while the part itself is on the board.
+#[test]
+fn a_part_past_the_edge_is_accepted_only_by_name_and_on_the_board() {
+    const DESIGN: &str = "examples/sensor_logger/sensor_logger.synth";
+    let mut board = load_board(DESIGN);
+    let mut placement = synth_place::place(&board).expect("placement succeeds");
+    let part = placement.components[0].id;
+    let refdes = board.component(part).expect("the part").refdes.clone();
+    let judged = |board: &Board, placement: &synth_place::Placement| {
+        let mut found = synth_validate::validate_placement(board, placement, DESIGN);
+        found.retain(|d| {
+            d.title == format!("Component `{refdes}` courtyard extends outside board outline")
+        });
+        assert_eq!(found.len(), 1);
+        let accepted =
+            synth_validate::placement::accept_past_the_edge(board, placement, &mut found);
+        (accepted.len(), found.len())
+    };
+    let edge = placement.board_outline.min.x_nm;
+    placement.components[0].center.x_nm = edge + 1;
+    assert_eq!(judged(&board, &placement), (0, 1), "nobody accepted it");
+    let mut owner = synth_ir::Waiver {
+        code: "E-SYNTH-PLACE-002".to_string(),
+        target: "NOT_THIS_ONE".to_string(),
+        reason: "the socket opens over the edge".to_string(),
+        overrides: true,
+        source_span: board.source_span,
+    };
+    board.waivers = vec![owner.clone()];
+    assert_eq!(
+        judged(&board, &placement),
+        (0, 1),
+        "another part's override"
+    );
+    owner.target.clone_from(&refdes);
+    board.waivers = vec![owner];
+    assert_eq!(judged(&board, &placement), (1, 0));
+    placement.components[0].center.x_nm = edge - 1;
+    assert_eq!(
+        judged(&board, &placement),
+        (0, 1),
+        "its centre is off the board"
+    );
+}

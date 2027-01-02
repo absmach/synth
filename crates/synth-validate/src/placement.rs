@@ -55,6 +55,42 @@ pub fn validate_placement_keepouts(
         .collect()
 }
 
+/// Takes out of `diagnostics` the parts whose courtyard reaches past the board
+/// edge and whose owner accepted that with an `override`, and says which. A
+/// part with its centre off the board is not accepted.
+pub fn accept_past_the_edge(
+    board: &Board,
+    placement: &Placement,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<String> {
+    let edge = placement.board_outline;
+    let mut accepted = Vec::new();
+    diagnostics.retain(|d| {
+        let part = placement.components.iter().find_map(|p| {
+            let refdes = &board.component(p.id)?.refdes;
+            let on_the_board = (edge.min.x_nm..=edge.max.x_nm).contains(&p.center.x_nm)
+                && (edge.min.y_nm..=edge.max.y_nm).contains(&p.center.y_nm);
+            (on_the_board && d.title == past_the_edge(refdes)).then_some(refdes)
+        });
+        let Some(part) = part.filter(|_| d.code == crate::PAST_THE_EDGE_CODE) else {
+            return true;
+        };
+        let Some(waiver) = crate::override_for(board, &d.code, &[part]) else {
+            return true;
+        };
+        accepted.push(format!(
+            "accepted by override: {}: {} ({})",
+            d.code, d.title, waiver.reason
+        ));
+        false
+    });
+    accepted
+}
+
+fn past_the_edge(refdes: &str) -> String {
+    format!("Component `{refdes}` courtyard extends outside board outline")
+}
+
 /// Independently validate a placement against the board constraints.
 #[allow(clippy::too_many_lines, clippy::similar_names)]
 pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> Vec<Diagnostic> {
@@ -108,7 +144,7 @@ pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> V
                 DiagnosticBuilder::new(
                     "E-SYNTH-PLACE-002",
                     Severity::Error,
-                    format!("Component `{refdes}` courtyard extends outside board outline"),
+                    past_the_edge(refdes),
                 )
                 .location(Location::from_span(file.to_string(), span))
                 .expected(format!(
