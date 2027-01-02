@@ -69,6 +69,12 @@ jobs:
       - name: Test layer pins in the Specctra export
         run: python3 tools/test_freeroute_layer_pins.py
 
+      - name: Test the pour stitch
+        run: python3 tools/test_freeroute_stitch.py
+
+      - name: Test --open-only leaves unrelated copper alone
+        run: python3 tools/test_freeroute_open_only.py
+
       - name: Test routing-engine setup interpreter discovery
         run: bash scripts/test_setup_routing_engines.sh
 

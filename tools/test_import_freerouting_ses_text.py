@@ -34,14 +34,16 @@ SES = """(session board.ses
 """
 
 
-def run_importer(directory: Path, name: str, board_text: str = BOARD) -> str:
+def run_importer(
+    directory: Path, name: str, board_text: str = BOARD, extra: tuple[str, ...] = ()
+) -> str:
     board = directory / "board.kicad_pcb"
     ses = directory / "board.ses"
     out = directory / name
     board.write_text(board_text)
     ses.write_text(SES)
     subprocess.run(
-        [sys.executable, str(SCRIPT), str(board), str(ses), str(out)],
+        [sys.executable, str(SCRIPT), str(board), str(ses), str(out), *extra],
         check=True,
         capture_output=True,
     )
@@ -198,6 +200,52 @@ class InsertionPoint(unittest.TestCase):
     def test_no_zone(self):
         _text, root = self.merge(BOARD)
         self.assert_at_board_level(root)
+
+
+OLD_COPPER = (
+    '(kicad_pcb\n\t(net 0 "")\n\t(net 1 "A")\n\t(net 2 "B")\n'
+    '\t(segment\n\t\t(start 5 5)\n\t\t(end 6 5)\n\t\t(width 0.2)\n\t\t(layer "F.Cu")\n'
+    '\t\t(net 2)\n\t\t(uuid "00000000-0000-0000-0000-000000000001")\n\t)\n'
+    '\t(via\n\t\t(at 7 5)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n\t\t(layers "F.Cu" "B.Cu")\n'
+    '\t\t(net 2)\n\t\t(uuid "00000000-0000-0000-0000-000000000002")\n\t)\n)\n'
+)
+
+
+class KeepExisting(unittest.TestCase):
+    """--keep-existing adds the SES records to the board's own copper."""
+
+    def merged(self, extra):
+        with tempfile.TemporaryDirectory() as directory:
+            text = run_importer(Path(directory), "out.kicad_pcb", OLD_COPPER, extra)
+        return importer.parse(text)
+
+    def test_the_default_replaces_the_boards_copper(self):
+        root = self.merged(())
+        self.assertEqual(len(items(root, "segment")), 3)
+        self.assertEqual(len(items(root, "via")), 1)
+
+    def test_keep_existing_adds_to_the_boards_copper(self):
+        root = self.merged(("--keep-existing",))
+        self.assertEqual(len(items(root, "segment")), 4)
+        self.assertEqual(len(items(root, "via")), 2)
+
+    def test_the_kept_copper_is_unchanged(self):
+        root = self.merged(("--keep-existing",))
+        kept = [x for x in items(root, "segment") if ["start", "5", "5"] in x]
+        self.assertEqual(len(kept), 1)
+
+    def test_drop_net_takes_that_nets_old_copper_off(self):
+        # A net routed again has its old copper replaced by the SES wires,
+        # not doubled by them; other nets keep theirs.
+        root = self.merged(("--keep-existing", "--drop-net", "B"))
+        self.assertEqual(len(items(root, "segment")), 3)
+        self.assertEqual(len(items(root, "via")), 1)
+        self.assertEqual([x for x in items(root, "segment") if ["start", "5", "5"] in x], [])
+
+    def test_drop_net_of_another_net_leaves_the_copper(self):
+        root = self.merged(("--keep-existing", "--drop-net", "A"))
+        self.assertEqual(len(items(root, "segment")), 4)
+        self.assertEqual(len(items(root, "via")), 2)
 
 
 if __name__ == "__main__":
