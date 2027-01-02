@@ -1981,18 +1981,34 @@ fn clear_power_flag_position(
     let natural = (x + dx * stub_len, y + dy * stub_len);
     let natural_is_clear = !stub_is_blocked(board, flag, placements, layout, (x, y), natural)
         && !power_spot_taken(spots, natural, flag.net);
-    // A ground on a top edge pin would hang its triangle back over its own
-    // stub, so run the stub up and across and let the triangle drop beside
-    // the pin's column.
-    if natural_is_clear && flag.kind == synth_layout::PowerFlagKind::Gnd && dx == 0.0 && dy < 0.0 {
-        for step in [stub_len, -stub_len] {
-            let candidate = (natural.0 + step, natural.1);
-            let hangs = power_flag_rect(candidate.0, candidate.1, upright(flag.kind));
-            if !stub_is_blocked(board, flag, placements, layout, natural, candidate)
-                && !body_is_blocked(board, layout, placements, flag, &hangs)
-                && !power_spot_taken(spots, candidate, flag.net)
-            {
-                return (candidate.0, candidate.1, Some(natural));
+    // A ground always points down. When its triangle would hang over its own
+    // stub (a top edge pin) or land on another net's wire, label or stub, move
+    // the symbol along the stub's cross axis until the triangle is clear.
+    if natural_is_clear && flag.kind == synth_layout::PowerFlagKind::Gnd {
+        let down = upright(flag.kind);
+        let hangs_over_stub = dx == 0.0 && dy < 0.0;
+        let natural_body = power_flag_rect(natural.0, natural.1, down);
+        if hangs_over_stub || body_is_blocked(board, layout, placements, flag, &natural_body) {
+            let steps: &[f64] = if dx == 0.0 {
+                &[stub_len, -stub_len]
+            } else {
+                &[stub_len, 2.0 * stub_len, -stub_len, -2.0 * stub_len]
+            };
+            for step in steps {
+                let candidate = if dx == 0.0 {
+                    (natural.0 + step, natural.1)
+                } else {
+                    (natural.0, natural.1 + step)
+                };
+                let corner = natural;
+                let hangs = power_flag_rect(candidate.0, candidate.1, down);
+                if !stub_is_blocked(board, flag, placements, layout, (x, y), corner)
+                    && !stub_is_blocked(board, flag, placements, layout, corner, candidate)
+                    && !body_is_blocked(board, layout, placements, flag, &hangs)
+                    && !power_spot_taken(spots, candidate, flag.net)
+                {
+                    return (candidate.0, candidate.1, Some(corner));
+                }
             }
         }
     }
@@ -2720,10 +2736,9 @@ fn power_flag_rect(x: f64, y: f64, body: Body) -> field_clear::Rect {
 /// Unturned, a ground triangle drops one pin pitch below its stub, so beside a
 /// column of pins it ends on the next pin's row: across that pin's wire, number
 /// and flag, and its name finds no free spot nearer than the pin after that.
-/// Turned to point along the stub it stays in its own pin's row. It is only
-/// turned when the unturned body would land on a wire of another net or on a
-/// net label (a power net never has one), so a sheet where nothing is in the
-/// way keeps the usual symbol.
+/// Turned to point along the stub it stays in its own pin's row. A supply
+/// arrow is only turned when the unturned body would land on a wire of another
+/// net or on a net label. A ground is never turned: it always points down.
 fn power_body(
     board: &Board,
     layout: &synth_layout::Layout,
@@ -2733,7 +2748,8 @@ fn power_body(
     dx: f64,
 ) -> Body {
     let unturned = upright(flag.kind);
-    if dx == 0.0 {
+    // A ground always points down: the stub is moved clear of it instead.
+    if flag.kind == synth_layout::PowerFlagKind::Gnd || dx == 0.0 {
         return unturned;
     }
     let rect = power_flag_rect(at.0, at.1, unturned);
