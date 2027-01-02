@@ -202,6 +202,8 @@ pub fn build_pcb_with(
             plane_typed_layers.push(layer);
         }
     }
+    // What the design says of a layer stands over what is poured on it.
+    plane_typed_layers.retain(|layer| !board.signal_layers.iter().any(|own| own == layer));
 
     let mut children = vec![
         pair("version", Sexp::atom("20260206")),
@@ -241,6 +243,7 @@ pub fn build_pcb_with(
             board.layers,
             &plane_typed_layers,
             ground_planes_are_declared(board),
+            &board.signal_layers,
         ),
         build_setup_with(
             board.stackup.as_ref(),
@@ -4304,12 +4307,20 @@ fn ground_planes_are_declared(board: &Board) -> bool {
 /// false), `In1.Cu` and `In4.Cu` are planes too, as in the six-layer stackup
 /// the exporter lays ground on. Where it declares them, no other layer is a
 /// plane: a twelve-layer board whose `In4.Cu` carries signals must not have
-/// it typed as a plane, or a router keeps its pairs off the layer.
-fn build_layers(layer_count: u32, power_layers: &[&str], declared: bool) -> Sexp {
+/// it typed as a plane, or a router keeps its pairs off the layer. A layer in
+/// `signal_layers` is one for signals whatever else is said of it.
+fn build_layers(
+    layer_count: u32,
+    power_layers: &[&str],
+    declared: bool,
+    signal_layers: &[String],
+) -> Sexp {
     let mut layers = vec![layer(0, "F.Cu", "signal", None)];
     // KiCad 10 uses even copper IDs.
     for (id, name) in (4..).step_by(2).zip(inner_plane_layers(layer_count)) {
-        let kind = if (!declared && (layer_count == 4 || matches!(name, "In1.Cu" | "In4.Cu")))
+        let kind = if signal_layers.iter().any(|own| own == name) {
+            "signal"
+        } else if (!declared && (layer_count == 4 || matches!(name, "In1.Cu" | "In4.Cu")))
             || power_layers.contains(&name)
         {
             "power"
@@ -7755,7 +7766,7 @@ mod tests {
     #[test]
     fn canonical_layers_have_unique_ids_and_names() {
         for layer_count in (2..=32).step_by(2) {
-            let layers_sexp = build_layers(layer_count, &[], false);
+            let layers_sexp = build_layers(layer_count, &[], false, &[]);
             let mut ids = std::collections::HashSet::new();
             let mut names = std::collections::HashSet::new();
             if let Sexp::List {
@@ -7932,6 +7943,7 @@ mod tests {
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
             areas: Vec::new(),
+            signal_layers: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -8077,6 +8089,7 @@ mod tests {
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
             areas: Vec::new(),
+            signal_layers: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -8179,6 +8192,7 @@ mod tests {
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
             areas: Vec::new(),
+            signal_layers: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -8636,6 +8650,7 @@ mod tests {
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
             areas: Vec::new(),
+            signal_layers: Vec::new(),
             name: "revision_board".to_string(),
             layers: 2,
             outline: None,
@@ -8693,6 +8708,7 @@ mod tests {
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
             areas: Vec::new(),
+            signal_layers: Vec::new(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,

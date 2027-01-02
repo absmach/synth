@@ -181,6 +181,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut groups: Vec<crate::board::Group> = Vec::new();
     let mut layers: u32 = 0;
     let mut layers_declared = false;
+    let mut signal_layers = Vec::new();
     let mut manufacturer: Option<String> = None;
     let mut revision: Option<String> = None;
     let mut company: Option<String> = None;
@@ -233,6 +234,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                 } else {
                     layers_declared = true;
                     layers = l.count;
+                    signal_layers.clone_from(&l.signal);
+                    ctx.check_signal_layers(l);
                 }
             }
             StatementAst::Limits(l) => {
@@ -644,6 +647,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         areas,
         name: ast.board.name.clone(),
         layers,
+        signal_layers,
         manufacturer,
         revision,
         company,
@@ -2183,6 +2187,28 @@ impl<'a> LowerCtx<'a> {
     /// A second `layers` statement on the board. The first one stands; the
     /// duplicate is reported so the layer count cannot silently change the
     /// copper stack (E-SYNTH-BOARD-007).
+    /// `signal` after the layer count names inner layers the board has.
+    fn check_signal_layers(&mut self, stmt: &synth_ast::LayersStmt) {
+        let copper = copper_layer_names(stmt.count);
+        let inner = copper.get(1..copper.len().saturating_sub(1)).unwrap_or(&[]);
+        for name in &stmt.signal {
+            if !inner.contains(name) {
+                self.diagnostics.push(
+                    DiagnosticBuilder::new(
+                        "E-SYNTH-BOARD-009",
+                        Severity::Error,
+                        "`signal` names a layer that is not an inner layer of the board",
+                    )
+                    .location(Location::from_span(self.file.to_string(), stmt.span))
+                    .expected(format!("one of: {}", inner.join(", ")))
+                    .found(format!("`{name}`"))
+                    .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-009")
+                    .build(),
+                );
+            }
+        }
+    }
+
     fn emit_duplicate_layers(&mut self, again: Span) {
         self.diagnostics.push(
             DiagnosticBuilder::new(

@@ -44,3 +44,20 @@ lowered.
   attribute, or no `around` list.
 - [`E-SYNTH-POUR-001`](diagnostics/E-SYNTH-POUR-001.md): the net, a part or a
   layer does not resolve, or the margin is negative.
+
+## Planes and signal layers
+
+An inner layer that ground covers by half or more is a ground plane, and a
+routed board with a signal track on one is not accepted: the track cuts a slot
+in the copper that carries the return current of the signals above and below.
+
+A layer may also be one for signals, with copper poured in the room the tracks
+leave. Say so beside the layer count:
+
+```synth
+layers 6 signal "In3.Cu"
+```
+
+The layer is then typed for signals in the KiCad board, routers use it like any
+other, and no check takes it for a plane. `synth import kicad` writes this for
+each poured inner layer the designer routed signals on.

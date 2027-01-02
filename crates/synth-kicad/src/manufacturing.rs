@@ -380,6 +380,7 @@ mod tests {
             limits: synth_ir::DesignLimits::default(),
             manufacturer_defs: Vec::new(),
             areas: Vec::new(),
+            signal_layers: Vec::new(),
             components: vec![component],
             nets: vec![],
             diff_pairs: vec![],

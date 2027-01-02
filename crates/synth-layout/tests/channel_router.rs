@@ -129,6 +129,7 @@ fn two_row_board_and_layout() -> (Board, Layout) {
         limits: synth_ir::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
         areas: Vec::new(),
+        signal_layers: Vec::new(),
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,

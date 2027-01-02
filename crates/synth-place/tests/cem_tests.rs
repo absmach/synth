@@ -79,6 +79,7 @@ fn create_test_board() -> Board {
         limits: synth_ir::DesignLimits::default(),
         manufacturer_defs: Vec::new(),
         areas: Vec::new(),
+        signal_layers: Vec::new(),
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,

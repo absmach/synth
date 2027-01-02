@@ -468,9 +468,26 @@ impl Parser {
             );
             return None;
         }
+        let mut signal = Vec::new();
+        if matches!(self.peek_kind(), TokenKind::Ident(name) if name == "signal") {
+            self.bump();
+            signal = self.parse_layer_names();
+            if signal.is_empty() {
+                self.emit(
+                    self.peek().span,
+                    "E-SYNTH-PARSE-019",
+                    "`signal` names no layer",
+                    "`layers <count> signal \"<layer>\", …`",
+                    self.describe_current(),
+                    None,
+                );
+                return None;
+            }
+        }
         let end = self.last_offset();
         Some(LayersStmt {
             count: u32::try_from(n).unwrap(),
+            signal,
             span: Span::new(start, end),
         })
     }
