@@ -64,6 +64,7 @@ pub mod placer;
 pub mod qualify_facts;
 pub mod route;
 pub mod score;
+pub mod sections;
 pub mod sheets;
 
 pub use placer::{NativeSemanticPlacer, Placer, default_placer};
@@ -1131,6 +1132,19 @@ pub(crate) fn layout_with_power(board: &Board, power_nets: &HashSet<NetId>) -> L
 }
 
 fn layout_with_overrides_and_power(
+    board: &Board,
+    placer: &dyn Placer,
+    overlay: &dyn Fn(&mut Layout),
+    power_nets: &HashSet<NetId>,
+) -> Layout {
+    // A board that declares no group still reads best in sections.
+    match sections::with_inferred_sections(board) {
+        Some(sectioned) => lay_out(&sectioned, placer, overlay, power_nets),
+        None => lay_out(board, placer, overlay, power_nets),
+    }
+}
+
+fn lay_out(
     board: &Board,
     placer: &dyn Placer,
     overlay: &dyn Fn(&mut Layout),
