@@ -33,6 +33,23 @@ pub fn assembly_position(
     Point::new(origin.x_nm, -origin.y_nm)
 }
 
+/// The angle the part is assembled at, in degrees from 0 to 360, seen from the
+/// side it is on: its placed quarter turn and what its imported footprint copy
+/// is turned past that.
+#[must_use]
+pub fn assembly_rotation(
+    part: Option<&synth_registry::Part>,
+    placement: &ComponentPlacement,
+) -> f64 {
+    let own = part
+        .and_then(|part| part.kicad_footprint.as_deref())
+        .and_then(synth_layout::kicad_footprint_loader::inline_body)
+        .map_or(0.0, |body| crate::turned_copy::turn_of(&body));
+    // Six decimals, so that a turn taken apart and put together reads as it was.
+    let turn = f64::from(placement.rotation.degrees()) + own;
+    ((turn * 1e6).round() / 1e6).rem_euclid(360.0)
+}
+
 /// Build a Pick-and-Place CSV string from `board` and `placement`.
 #[must_use]
 pub fn build_pnp_csv(board: &Board, placement: &Placement) -> String {
@@ -68,10 +85,11 @@ pub fn build_pnp_csv(board: &Board, placement: &Placement) -> String {
         // A footprint on the bottom is flipped, which negates its orientation: the
         // angle the board file carries, and the one KiCad's own position export
         // reports, is the negated rotation.
+        let turned = assembly_rotation(component.part.as_ref(), placement);
         let rot = if placement.layer == Layer::Bottom {
-            (360 - placement.rotation.degrees()).rem_euclid(360)
+            (360.0 - turned).rem_euclid(360.0)
         } else {
-            placement.rotation.degrees()
+            turned
         };
         let layer_str = match placement.layer {
             Layer::Top => "Top",

@@ -929,8 +929,9 @@ fn copy_board_footprint(
     let (library, base) = footprint_copy_id(&footprint.lib_id);
     // The user's footprints are searched before KiCad's. Under the library's
     // own name the copy would stand in for the library's footprint on every
-    // board that uses it.
-    let base = if in_library {
+    // board that uses it. A turned copy would do so for the board's other
+    // parts too, and may not where KiCad's library is not installed either.
+    let base = if in_library || is_odd_turn(footprint) {
         format!("{base}_board")
     } else {
         base
@@ -1517,7 +1518,13 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     let body = bare_holes_unplated(&body);
     let body = strip_pad_nets(&body)?;
     let body = without_stacked_pads(&body);
-    let body = with_closed_courtyards(&with_welded_courtyards(&body));
+    let mut body = with_closed_courtyards(&with_welded_courtyards(&body));
+    if left_deg.abs() >= 1e-6 {
+        // In the footprint's own frame a back-side part turns the other way.
+        let bottom = footprint.layer.starts_with('B');
+        let own_deg = if bottom { -left_deg } else { left_deg };
+        body = crate::turned_copy::mark(&body, own_deg);
+    }
     Some(format!(
         "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
         escape(name),
@@ -2090,7 +2097,7 @@ fn is_odd_turn(footprint: &Footprint) -> bool {
 /// since the board writes it absolute; so is everything inside a pad, which
 /// is in the pad's frame and turns with it. A rectangle becomes a polygon
 /// first: turned by anything but a quarter it is no longer a rectangle.
-fn turn_footprint_body(body: &str, degrees: f64) -> String {
+pub(crate) fn turn_footprint_body(body: &str, degrees: f64) -> String {
     let body = rectangles_as_polygons(body);
     let (sin, cos) = degrees.to_radians().sin_cos();
     let turned = |x: f64, y: f64| (x * cos + y * sin, -x * sin + y * cos);
@@ -4588,6 +4595,20 @@ mod tests {
             module.contains("(pad \"1\" smd rect (at 1.879385 -0.68404 20)"),
             "{module}"
         );
+    }
+
+    #[test]
+    fn a_turned_copy_says_by_how_much_and_turns_back() {
+        // On the back the same turn goes the other way in the footprint's own
+        // frame, so the two sides give opposite signs.
+        for (layer, turn, own) in [("F.Cu", 20.0, 20.0), ("B.Cu", 20.0, -20.0)] {
+            let board = board_with_turned_part(layer, turn);
+            let module = footprint_module(&board.footprints[0], "Part").expect("a copy");
+            let (back, degrees) = crate::turned_copy::undone(&module);
+            assert!((degrees - own).abs() < 1e-9, "{layer}: {degrees}");
+            assert!(back.contains("(pad \"1\" smd rect (at 2 0 0)"), "{back}");
+            assert!(!back.contains("Synth turn"), "{back}");
+        }
     }
 
     #[test]

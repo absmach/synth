@@ -7,7 +7,9 @@
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -32,6 +34,46 @@ fn file_names(value: &serde_json::Value) -> Vec<String> {
                 .to_string()
         })
         .collect()
+}
+
+/// Call an MCP tool in a server of its own, with an empty registry of its own.
+/// Called inside this process it would read and write the contributor's.
+fn mcp_tool(name: &str, arguments: &serde_json::Value) -> serde_json::Value {
+    // By output folder: tests of one process run at the same time.
+    let registry = PathBuf::from(format!(
+        "{}-registry",
+        arguments["out_dir"].as_str().expect("an output folder")
+    ));
+    let _ = std::fs::remove_dir_all(&registry);
+    std::fs::create_dir_all(&registry).expect("the server's registry dir");
+    let mut server = registry_isolation::synth()
+        .args(["mcp", "--stdio"])
+        .env("SYNTH_USER_REGISTRY_DIR", &registry)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the MCP server starts");
+    let call = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    });
+    // Closing its input ends the server once it has answered.
+    writeln!(server.stdin.take().expect("its input"), "{call}").expect("the call is sent");
+    let output = server.wait_with_output().expect("the MCP server ends");
+    let _ = std::fs::remove_dir_all(&registry);
+    let said = String::from_utf8_lossy(&output.stdout);
+    let answer: serde_json::Value = said
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .find(|line: &serde_json::Value| line["id"] == 1)
+        .unwrap_or_else(|| panic!("no answer: {said}"));
+    let text = answer["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the tool failed: {answer}"));
+    serde_json::from_str(text).unwrap_or_else(|_| panic!("not a report: {text}"))
 }
 
 #[test]
@@ -63,7 +105,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
     let cli: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
 
-    let mcp = synth_mcp::tools::call_tool(
+    let mcp = mcp_tool(
         "synth_import_project",
         &serde_json::json!({
             "board_path": board.to_str().unwrap(),
@@ -71,9 +113,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
             "out_dir": mcp_out.to_str().unwrap(),
             "registry_path": registry.to_str().unwrap(),
         }),
-        None,
-    )
-    .expect("the MCP tool imports");
+    );
 
     for key in ["status", "parts", "sheets", "skipped", "no_groups_reason"] {
         assert_eq!(cli[key], mcp[key], "`{key}` differs between the surfaces");
@@ -111,16 +151,14 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
     let cli: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
 
-    let mcp = synth_mcp::tools::call_tool(
+    let mcp = mcp_tool(
         "synth_import_project",
         &serde_json::json!({
             "board_path": board.to_str().unwrap(),
             "out_dir": mcp_out.to_str().unwrap(),
             "registry_path": registry.to_str().unwrap(),
         }),
-        None,
-    )
-    .expect("the MCP tool imports");
+    );
 
     for key in [
         "status",
@@ -854,4 +892,115 @@ fn named_areas_and_the_rule_on_them_are_imported_as_areas_with_limits() {
 
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::remove_dir_all(&again);
+}
+
+/// The angle of every part, by reference, and its second pad's place, in a
+/// board file.
+fn part_angles(pcb: &str) -> std::collections::BTreeMap<String, (f64, Vec<f64>)> {
+    let pcb = pcb.split_whitespace().collect::<Vec<_>>().join(" ");
+    let place = |text: &str| -> Vec<f64> {
+        let rest = &text[text.find("(at ").expect("a place") + 4..];
+        rest[..rest.find(')').unwrap()]
+            .split_whitespace()
+            .map(|word| word.parse().expect("a number"))
+            .collect()
+    };
+    pcb.split("(footprint ")
+        .skip(1)
+        .map(|part| {
+            let name = part.split("\"Reference\" \"").nth(1).expect("a reference");
+            let name = name[..name.find('"').unwrap()].to_string();
+            let pad = part.split("(pad \"2\"").nth(1).expect("a pad 2");
+            (
+                name,
+                (place(part).get(2).copied().unwrap_or(0.0), place(pad)),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_part_at_an_odd_angle_leaves_at_that_angle() {
+    let root = repo();
+    let out = scratch("odd_angles");
+    std::fs::create_dir_all(&out).expect("a folder");
+    // The same footprint straight, at 30 degrees, and at -45 on the back. Pads
+    // are where KiCad has them: a part's own frame, mirrored on the back.
+    let part = |name: &str, side: &str, x: u32, turn: i32, y: f64| {
+        format!(
+            "  (footprint \"Resistor_SMD:R_0603_1608Metric\" (layer \"{side}.Cu\") (at {x} 15 {turn})\n\
+             (property \"Reference\" \"{name}\" (at 0 -1.5 {turn}) (layer \"{side}.SilkS\"))\n\
+             (property \"Value\" \"10k\" (at 0 1.5 {turn}) (layer \"{side}.Fab\"))\n\
+             (pad \"1\" smd rect (at -0.825 {y} {turn}) (size 0.8 0.95) (layers \"{side}.Cu\" \"{side}.Mask\") (net 1 \"A\"))\n\
+             (pad \"2\" smd rect (at 0.825 {y} {turn}) (size 0.8 0.95) (layers \"{side}.Cu\" \"{side}.Mask\") (net 2 \"B\")))\n"
+        )
+    };
+    let board = out.join("odd.kicad_pcb");
+    std::fs::write(
+        &board,
+        format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n  (general (thickness 1.6))\n  \
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (36 \"B.SilkS\" user) (37 \"F.SilkS\" user) (44 \"Edge.Cuts\" user) (48 \"B.Fab\" user) (49 \"F.Fab\" user))\n  \
+             (net 0 \"\") (net 1 \"A\") (net 2 \"B\")\n{}{}{}  \
+             (gr_rect (start 0 0) (end 50 30) (stroke (width 0.05) (type solid)) (fill none) (layer \"Edge.Cuts\")))\n",
+            part("R1", "F", 10, 0, 0.0),
+            part("R2", "F", 25, 30, 0.2),
+            part("R3", "B", 40, -45, 0.2),
+        ),
+    )
+    .expect("the board is written");
+    let imported = out.join("imported");
+    let run = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&board)
+        .arg("--out")
+        .arg(&imported)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .output()
+        .expect("the CLI runs");
+    assert!(run.status.success(), "{run:?}");
+    let exported = out.join("kicad");
+    let run = registry_isolation::synth()
+        .args([
+            "export-kicad",
+            "--pcb-only",
+            "--pnp",
+            "--force",
+            "--allow-incomplete",
+        ])
+        .arg(imported.join("odd.synth"))
+        .arg("--out")
+        .arg(&exported)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .output()
+        .expect("the CLI runs");
+    let pcb = std::fs::read_to_string(exported.join("odd.kicad_pcb"))
+        .unwrap_or_else(|_| panic!("no board: {run:?}"));
+    let angles = part_angles(&pcb);
+    for (name, angle) in [("R1", 0.0), ("R2", 30.0), ("R3", -45.0)] {
+        assert!((angles[name].0 - angle).abs() < 1e-6, "{name}: {angles:?}");
+    }
+    // The pads are as the part's library draws them, in the turned part.
+    for (name, want) in [("R2", [0.825, 0.2, 30.0]), ("R3", [0.825, 0.2, 315.0])] {
+        let pad = &angles[name].1;
+        assert!(
+            pad.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-5),
+            "{name}: {pad:?}"
+        );
+    }
+    assert!(!pcb.contains("Synth turn"), "{pcb}");
+    let rows = std::fs::read_to_string(exported.join("pnp.csv")).expect("the assembly file");
+    for (name, end) in [
+        ("R1", ",0,\"Top\""),
+        ("R2", ",30,\"Top\""),
+        ("R3", ",315,\"Bottom\""),
+    ] {
+        let row = rows
+            .lines()
+            .find(|row| row.starts_with(&format!("\"{name}\"")))
+            .expect("a row");
+        assert!(row.ends_with(end), "{row}");
+    }
 }
