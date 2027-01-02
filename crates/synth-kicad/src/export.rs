@@ -4778,6 +4778,7 @@ mod tests {
         assert!(board.outline.is_none());
 
         let mut layout = synth_layout::sidecar::SidecarLayout::default();
+        #[allow(clippy::cast_precision_loss)] // a few hundred parts
         let spot = |i: usize| ((i % 10) as f64 * STEP_MM, (i / 10) as f64 * STEP_MM);
         for i in 0..PARTS {
             let (x, y) = spot(i);
